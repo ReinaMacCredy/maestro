@@ -273,9 +273,19 @@ requirements without treating them as a demand for duplicate tests.
 - Falsify the test itself: would it still pass if every function it imports
   returned `undefined`? Then it checks nothing; rewrite the assertion around a
   literal observed result or delete the test.
-- A bug needs a reproducer; use an existing failing test when it already catches
-  it. When a new regression test is needed, demonstrate failure before the fix.
-  A small feature may also need tests. Add them for uncovered behavior or risk,
+- A bug needs a reproduction, not a new test. Reproduce it before the fix and
+  show it gone after (a command, a run of the product, a capture); that
+  evidence goes in the reply, not the repository. An existing failing test
+  that already catches it is the reproduction.
+- A fix leaves a permanent test only for a reason beyond "the bug happened",
+  which is true of every bug: the cause cannot be seen at the changed line
+  (timing, ordering, concurrency, focus or window state, state carried across
+  modules), a repeat is costly (data loss, permissions, money), or the bug has
+  come back before. A wrong condition or value, plain at the line that
+  changed, gets none. When a test is warranted, add the assertion to an
+  existing test of that behavior before writing a new case, and demonstrate
+  failure before the fix.
+- A small feature may also need tests. Add them for uncovered behavior or risk,
   not because a file, function, or tier exists. Red-first is useful when a new
   executable check is needed and the contract is clear, not a paperwork gate.
 - Docs may need readback and link checks; refactors may use existing suites and

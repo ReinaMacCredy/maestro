@@ -79,21 +79,25 @@ The smallest change the evidence justifies ships, nothing more.
    evidence layers). Before you report or act on a number you measured, run
    each side at least five times alternating, count errors, confirm the work
    ran, and name what limits it.
-7. Stage the commits so the failing repro lands before the fix in git history.
-   When the bug has a cheap local test path, land the focused regression check
-   first and any sibling coverage after it. Skip a new test when it would be
-   expensive, integration-heavy, or unclear
-   (`~/maestro/WORKFLOW.md#testing-discipline`). This is **Sequence Work into
-   Verifiable Units** (PRINCIPLES.md), the failing check first and the fix on
-   top. Commits happen only under a commit grant (`maestro recipe show opening-a-pr`, The grant); without one, shape the same units in the working tree.
+7. Decide whether the fix carries a test
+   (`~/maestro/WORKFLOW.md#testing-discipline`). The failing-then-passing
+   repro in the reply is the proof of the fix. A permanent regression check
+   needs a reason beyond the bug having happened: a cause that cannot be seen
+   at the changed line, a costly repeat, or a bug that has come back before. A
+   fix whose cause is plain at the changed line carries none. When a check is
+   warranted, extend an existing test before writing a new case, and stage the
+   commits so it lands failing before the fix in git history. This is
+   **Sequence Work into Verifiable Units** (PRINCIPLES.md), the failing check
+   first and the fix on top. Commits happen only under a commit grant (`maestro recipe show opening-a-pr`, The grant); without one, shape the same units in the working tree.
 8. Deliver: `maestro recipe show opening-a-pr`.
 
 ## Reply
 
 What was broken, the root cause, the fix, and how you verified it. Paste the
-failing-then-passing repro output verbatim. Name the regression check, the
-failure it produced before the fix, and the passing run after it. When
-failing-before evidence could not be shown, say why and name the closest
-regression check used instead. A diagnosis-only reply carries the cause, its
+failing-then-passing repro output verbatim. When the fix carries a regression
+check, name it, the failure it produced before the fix, and the passing run
+after it; when it carries none, say which Testing discipline reason was
+missing. When failing-before evidence could not be shown, say why and name
+the closest check used instead. A diagnosis-only reply carries the cause, its
 evidence chain, the reduced repro, the fix direction, and the work note that
 records them.
