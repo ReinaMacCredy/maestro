@@ -285,9 +285,11 @@ requirements without treating them as a demand for duplicate tests.
   changed, gets none. When a test is warranted, add the assertion to an
   existing test of that behavior before writing a new case, and demonstrate
   failure before the fix.
-- A small feature may also need tests. Add them for uncovered behavior or risk,
-  not because a file, function, or tier exists. Red-first is useful when a new
-  executable check is needed and the contract is clear, not a paperwork gate.
+- A small behavior change is proven by one run of the product, shown in the
+  reply. It leaves a test for the same three reasons a fix does, not because
+  the behavior is new, which is true of every change, nor because a file,
+  function, or tier exists. Red-first is useful when a new executable check is
+  needed and the contract is clear, not a paperwork gate.
 - Docs may need readback and link checks; refactors may use existing suites and
   before/after evidence. Add a characterization test only for an actual gap.
   Avoid new fixtures, mocks, files, or frameworks when existing tools suffice.

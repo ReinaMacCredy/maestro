@@ -201,6 +201,7 @@ test("576 [lint] non-SLP procedures share one risk-based workflow without mandat
   expect(testing).toContain("Reuse or extend existing tests first");
   expect(testing).toContain("Stop when acceptance and in-scope risks have sufficient evidence");
   expect(testing).toContain("A bug needs a reproduction, not a new test");
+  expect(testing).toContain("A small behavior change is proven by one run of the product");
   const authority = sectionOf(workflow, "## Authorization boundaries");
   expect(authority).toContain("original user instruction");
   expect(authority).toContain("host permissions");
