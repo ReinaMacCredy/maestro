@@ -113,7 +113,6 @@ readInstallStamp
 readPackageVersion
 readSourceRecord
 recipePlugin
-registerSessionCommand
 registerWorkAdd
 registerWorkBlockers
 registerWorkCancel

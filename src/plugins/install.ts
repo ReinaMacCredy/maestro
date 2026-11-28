@@ -23,7 +23,6 @@ import { resolveHomeDirectory, samePath } from "./home.ts";
 import { installInRoomMessage, isRoom, scaffoldRoom } from "./room.ts";
 import { formatSkillSync, materializeSkills } from "./skills.ts";
 import { modifiedTrackedFiles } from "./git-status.ts";
-import { registerSessionCommand } from "./session-required.ts";
 import { sourceRecordPath, writeSourceRecord } from "./source-record.ts";
 
 interface PluginEntry {
@@ -709,8 +708,7 @@ export const installPlugin: BuiltInPlugin = {
       }),
     );
     context.effect(() =>
-      registerSessionCommand(
-        context,
+      context.cli.register(
         "room forget",
         async (invocation): Promise<CliResult> => {
           const path = resolve(requiredPosition(invocation, 0, "repository path"));
@@ -729,7 +727,7 @@ export const installPlugin: BuiltInPlugin = {
     );
 
     context.effect(() =>
-      registerSessionCommand(context, "install", async (invocation): Promise<CliResult> => {
+      context.cli.register("install", async (invocation): Promise<CliResult> => {
         if (isRoom(context.store.database)) {
           throw new CliError("INSTALL_IN_ROOM", installInRoomMessage);
         }
@@ -850,7 +848,6 @@ export const installPlugin: BuiltInPlugin = {
           type: "install",
           entityType: "repo",
           entityId: repo,
-          sessionId: context.sessions.current().id,
           payload: { runtimeRoot, shim },
         });
         return {

@@ -4,7 +4,6 @@ import {
   type CliResult,
 } from "../../kernel/cli.ts";
 import type { PluginContext } from "../../kernel/loader.ts";
-import { registerSessionCommand } from "../session-required.ts";
 import {
   blockerDetails,
   blockIfNeeded,
@@ -38,7 +37,7 @@ function requireStartable(context: PluginContext, id: string): WorkRecord {
 
 export function registerWorkStart(context: PluginContext, service: WorkService): void {
   context.effect(() =>
-    registerSessionCommand(context, "work start", async (invocation): Promise<CliResult> => {
+    context.cli.register("work start", async (invocation): Promise<CliResult> => {
       const id = requiredPosition(invocation, 0, "work id");
       const work = requireStartable(context, id);
       const result = await context.events.waterfall<WorkGateInput, GateResult>(
@@ -56,7 +55,6 @@ export function registerWorkStart(context: PluginContext, service: WorkService):
           type: "work.start",
           entityType: "work",
           entityId: id,
-          sessionId: context.sessions.current().id,
           payload: {},
         });
         return service.get(id);

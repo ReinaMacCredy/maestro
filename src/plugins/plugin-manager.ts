@@ -3,7 +3,6 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CliError, type CliInvocation, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin, PluginRecord } from "../kernel/loader.ts";
-import { registerSessionCommand } from "./session-required.ts";
 
 interface ConfigEntry {
   config?: unknown;
@@ -64,7 +63,7 @@ export const pluginManagerPlugin: BuiltInPlugin = {
     );
 
     context.effect(() =>
-      registerSessionCommand(context, "plugin enable", async (invocation): Promise<CliResult> => {
+      context.cli.register("plugin enable", async (invocation): Promise<CliResult> => {
         const name = requireName(invocation);
         const record = context.loader.records.find((candidate) => candidate.name === name);
         if (!record) {
@@ -86,7 +85,6 @@ export const pluginManagerPlugin: BuiltInPlugin = {
           type: "plugin.enable",
           entityType: "plugin",
           entityId: name,
-          sessionId: context.sessions.current().id,
         });
         return { data: { name, disabled: false }, text: `${name} enabled` };
       }, {
@@ -96,14 +94,13 @@ export const pluginManagerPlugin: BuiltInPlugin = {
     );
 
     context.effect(() =>
-      registerSessionCommand(context, "plugin disable", async (invocation): Promise<CliResult> => {
+      context.cli.register("plugin disable", async (invocation): Promise<CliResult> => {
         const name = requireName(invocation);
         await updateEntry(configPath, name, true);
         context.log.append({
           type: "plugin.disable",
           entityType: "plugin",
           entityId: name,
-          sessionId: context.sessions.current().id,
         });
         await context.loader.unload(name);
         return { data: { name, disabled: true }, text: `${name} disabled` };

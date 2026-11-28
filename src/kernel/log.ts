@@ -5,7 +5,6 @@ export interface LogEvent<T = unknown> {
   type: string;
   entityType: string | null;
   entityId: string | null;
-  sessionId: string | null;
   payload: T;
   createdAt: string;
 }
@@ -55,21 +54,19 @@ export class EventLog {
     type: string;
     entityType?: string;
     entityId?: string;
-    sessionId?: string;
     payload?: unknown;
   }): number {
     const createdAt = new Date().toISOString();
     this.store.database
       .query(
         `INSERT INTO event_log
-          (type, entity_type, entity_id, session_id, payload, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+          (type, entity_type, entity_id, payload, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
       )
       .run(
         input.type,
         input.entityType ?? null,
         input.entityId ?? null,
-        input.sessionId ?? null,
         JSON.stringify(input.payload ?? {}),
         createdAt,
       );
@@ -92,7 +89,6 @@ export class EventLog {
       type: row.type,
       entityType: row.entity_type,
       entityId: row.entity_id,
-      sessionId: row.session_id,
       payload: JSON.parse(row.payload),
       createdAt: row.created_at,
     }));

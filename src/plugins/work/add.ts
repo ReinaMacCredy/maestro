@@ -7,7 +7,6 @@ import {
   type CliResult,
 } from "../../kernel/cli.ts";
 import type { PluginContext } from "../../kernel/loader.ts";
-import { registerSessionCommand } from "../session-required.ts";
 import {
   blockerDetails,
   blockIfNeeded,
@@ -21,8 +20,7 @@ import {
 
 export function registerWorkAdd(context: PluginContext, service: WorkService): void {
   context.effect(() =>
-    registerSessionCommand(
-      context,
+    context.cli.register(
       "work add",
       async (invocation): Promise<CliResult> => {
         // room d126: there is no per-item collaboration mode. The flag is
@@ -70,7 +68,6 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
     const now = new Date().toISOString();
     const kind = stringOption(invocation, "kind") ?? "task";
     const acceptance = stringOption(invocation, "acceptance") ?? null;
-    const sessionId = context.sessions.current().id;
     const gate = await context.events.waterfall<WorkAddGateInput, GateResult>(
       "work.add",
       { kind, parentId, title },
@@ -131,7 +128,6 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
       type: "work.add",
       entityType: "work",
       entityId: id,
-      sessionId,
       payload: { title, kind, parentId, acceptance, blockers },
     });
     if (!start) return { data: { work: service.get(id) }, text: `${id} added: ${title}` };
@@ -139,7 +135,6 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
       type: "work.start",
       entityType: "work",
       entityId: id,
-      sessionId,
       payload: {},
     });
     return {

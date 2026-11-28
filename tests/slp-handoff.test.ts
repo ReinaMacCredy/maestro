@@ -185,75 +185,25 @@ test("170 bundle close refuses handoff placeholders and passes after replacement
   });
 });
 
-test("462 successor bundle access gates incomplete handoff and resumes a complete packet", async () => {
+test("462 a second bundle open is a duplicate from any shell, and bundle show reads an unfilled handoff", async () => {
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
-    const predecessor = {
-      MAESTRO_SESSION_ID: "handoff-predecessor",
-      MAESTRO_SESSION_PID: String(process.pid),
-    };
-    const successor = {
-      MAESTRO_SESSION_ID: "handoff-successor",
-      MAESTRO_SESSION_PID: String(process.pid),
-    };
-    expect(
-      (await runCli(fixture, ["bundle", "open", "successor-gate"], predecessor)).exitCode,
-    ).toBe(0);
-    expect(
-      (await runCli(fixture, ["handoff", "successor-gate"], predecessor)).exitCode,
-    ).toBe(0);
+    const first = { MAESTRO_SESSION_ID: "handoff-first" };
+    const second = { MAESTRO_SESSION_ID: "handoff-second" };
+    expect((await runCli(fixture, ["bundle", "open", "successor-gate"], first)).exitCode).toBe(0);
+    expect((await runCli(fixture, ["handoff", "successor-gate"], first)).exitCode).toBe(0);
 
-    const predecessorReopen = await runCli(
-      fixture,
-      ["bundle", "open", "successor-gate"],
-      predecessor,
-    );
-    expect(JSON.parse(predecessorReopen.stderr).error.code).toBe("DUPLICATE");
+    for (const shell of [first, second]) {
+      const reopen = await runCli(fixture, ["bundle", "open", "successor-gate"], shell);
+      expect(reopen.exitCode).not.toBe(0);
+      expect(JSON.parse(reopen.stderr).error.code).toBe("DUPLICATE");
+    }
 
-    const blockedShow = await runCli(
-      fixture,
-      ["bundle", "show", "successor-gate"],
-      successor,
-    );
-    expect(blockedShow.exitCode).not.toBe(0);
-    expect(JSON.parse(blockedShow.stderr).error.code).toBe("HANDOFF_INCOMPLETE");
-
-    const blocked = await runCli(
-      fixture,
-      ["bundle", "open", "successor-gate"],
-      successor,
-    );
-    expect(blocked.exitCode).not.toBe(0);
-    const error = JSON.parse(blocked.stderr) as {
-      error: { code: string; command: string; message: string; sections: string[] };
-    };
-    expect(error.error.code).toBe("HANDOFF_INCOMPLETE");
-    expect(error.error.sections).toEqual([
-      "Current State",
-      "Next Action",
-      "Authority",
-      "Failed approaches",
-      "Do not repeat",
-    ]);
-    expect(error.error.message).toContain(
-      "Current State, Next Action, Authority, Failed approaches, Do not repeat",
-    );
-
-    const notesPath = join(fixture.repo, ".maestro", "bundle", "successor-gate", "NOTES.md");
-    await writeFile(
-      notesPath,
-      (await Bun.file(notesPath).text()).replaceAll(placeholder, "filled by predecessor"),
-    );
-    const resumed = await runCli(
-      fixture,
-      error.error.command.split(" ").slice(1),
-      successor,
-    );
-    expect(resumed.exitCode).toBe(0);
-    expect(resumed.stdout).toContain("successor-gate [active]");
-    expect(resumed.stdout).toContain("--- SPEC.md");
-    expect(resumed.stdout).toContain("--- NOTES.md");
-    expect(resumed.stdout).toContain("--- VERIFY.md");
+    const shown = await runCli(fixture, ["bundle", "show", "successor-gate"], second);
+    expect(shown.exitCode).toBe(0);
+    expect(shown.stdout).toContain("successor-gate [active]");
+    expect(shown.stdout).toContain("--- NOTES.md");
+    expect(shown.stdout).toContain(placeholder);
 
     const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
       readonly: true,
@@ -261,11 +211,14 @@ test("462 successor bundle access gates incomplete handoff and resumes a complet
     try {
       expect(
         database
-          .query<{ session_id: string; type: string }, []>(
-            "SELECT type, session_id FROM event_log WHERE entity_type = 'bundle' AND entity_id = 'successor-gate' ORDER BY id DESC LIMIT 1",
+          .query<{ session_id: string | null; type: string }, []>(
+            "SELECT type, session_id FROM event_log WHERE entity_type = 'bundle' AND entity_id = 'successor-gate' ORDER BY id",
           )
-          .get(),
-      ).toEqual({ session_id: "handoff-successor", type: "bundle.resume" });
+          .all(),
+      ).toEqual([
+        { session_id: null, type: "bundle.open" },
+        { session_id: null, type: "bundle.handoff" },
+      ]);
     } finally {
       database.close();
     }

@@ -2,7 +2,6 @@ import { CliError, requiredPosition, type CliInvocation, type CliResult } from "
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
 import { tableExists } from "../kernel/store.ts";
 import { isRoom } from "./room.ts";
-import { registerSessionCommand } from "./session-required.ts";
 import type { WorkService } from "./work.ts";
 
 export interface DecisionRecord {
@@ -288,7 +287,6 @@ export const decisionPlugin: BuiltInPlugin = {
         type: "decision.draft",
         entityType: "decision",
         entityId: id,
-        sessionId: context.sessions.current().id,
         payload: {
           text,
           parentId,
@@ -341,7 +339,6 @@ export const decisionPlugin: BuiltInPlugin = {
           type: "decision.supersede",
           entityType: "decision",
           entityId: id,
-          sessionId: context.sessions.current().id,
           payload: { supersedesId: predecessor.id },
         });
       }
@@ -362,13 +359,12 @@ export const decisionPlugin: BuiltInPlugin = {
         type: "decision.lock",
         entityType: "decision",
         entityId: id,
-        sessionId: context.sessions.current().id,
       });
       return service.get(id) as DecisionRecord;
     };
 
     context.effect(() =>
-      registerSessionCommand(context, "decision add", (invocation): CliResult => {
+      context.cli.register("decision add", (invocation): CliResult => {
         if (invocation.options["needs-owner"] === true) {
           const command = 'maestro decision draft "<text>" --needs-owner';
           throw new CliError(
@@ -396,8 +392,7 @@ export const decisionPlugin: BuiltInPlugin = {
     );
 
     context.effect(() =>
-      registerSessionCommand(
-        context,
+      context.cli.register(
         "decision draft",
         (invocation): CliResult => {
           const first = requiredPosition(invocation, 0, "decision text");
@@ -481,7 +476,6 @@ export const decisionPlugin: BuiltInPlugin = {
                 type: "decision.draft",
                 entityType: "decision",
                 entityId: existing.id,
-                sessionId: context.sessions.current().id,
                 payload: {
                   text,
                   edit: true,
@@ -524,7 +518,7 @@ export const decisionPlugin: BuiltInPlugin = {
     );
 
     context.effect(() =>
-      registerSessionCommand(context, "decision withdraw", (invocation): CliResult => {
+      context.cli.register("decision withdraw", (invocation): CliResult => {
         const id = requiredPosition(invocation, 0, "decision id");
         const reason = option(invocation, "reason");
         if (!reason?.trim()) {
@@ -578,7 +572,6 @@ export const decisionPlugin: BuiltInPlugin = {
             type: "decision.withdraw",
             entityType: "decision",
             entityId: id,
-            sessionId: context.sessions.current().id,
             payload: { reason },
           });
           return service.get(id) as DecisionRecord;
@@ -595,7 +588,7 @@ export const decisionPlugin: BuiltInPlugin = {
     );
 
     context.effect(() =>
-      registerSessionCommand(context, "decision lock", (invocation): CliResult => {
+      context.cli.register("decision lock", (invocation): CliResult => {
         const id = requiredPosition(invocation, 0, "decision id");
         const suppliedDissent = option(invocation, "dissent");
         const locked = context.store.database

@@ -6,7 +6,6 @@ import {
   type CliResult,
 } from "../../kernel/cli.ts";
 import type { PluginContext } from "../../kernel/loader.ts";
-import { registerSessionCommand } from "../session-required.ts";
 import { blockersFor, requireWork, type WorkRecord, type WorkService } from "./records.ts";
 
 export function registerWorkBlockers(context: PluginContext, service: WorkService): void {
@@ -45,8 +44,7 @@ export function registerWorkBlockers(context: PluginContext, service: WorkServic
       .get(id, candidate) !== null;
 
   context.effect(() =>
-    registerSessionCommand(
-      context,
+    context.cli.register(
       "work block",
       (invocation): CliResult => {
         const id = requiredPosition(invocation, 0, "work id");
@@ -81,7 +79,6 @@ export function registerWorkBlockers(context: PluginContext, service: WorkServic
             type: "work.block",
             entityType: "work",
             entityId: id,
-            sessionId: context.sessions.current().id,
             payload: { blockers },
           });
           return blockersFor(context, id);
@@ -101,8 +98,7 @@ export function registerWorkBlockers(context: PluginContext, service: WorkServic
   );
 
   context.effect(() =>
-    registerSessionCommand(
-      context,
+    context.cli.register(
       "work unblock",
       (invocation): CliResult => {
         const id = requiredPosition(invocation, 0, "work id");
@@ -124,7 +120,6 @@ export function registerWorkBlockers(context: PluginContext, service: WorkServic
             type: "work.unblock",
             entityType: "work",
             entityId: id,
-            sessionId: context.sessions.current().id,
             payload: { blockers },
           });
           return blockersFor(context, id);

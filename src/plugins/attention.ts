@@ -262,7 +262,6 @@ function raise(context: PluginContext, detection: Detection): AttentionFinding {
       type: "attention.raise",
       entityType: detection.entityType,
       entityId: detection.entityId,
-      sessionId: context.sessions.current().id,
       payload: {
         fingerprint: detection.fingerprint,
         kind: detection.kind,

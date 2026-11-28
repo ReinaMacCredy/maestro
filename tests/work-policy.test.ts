@@ -399,8 +399,6 @@ test("work add --start refuses like work start and leaves no card behind (d919)"
     const blocker = idFrom(await runCli(fixture, ["work", "add", "first"]));
     const blocked = await runCli(fixture, ["work", "add", "second", "--blocked-by", blocker, "--start"]);
     expect(JSON.parse(blocked.stderr).error.code).toBe("BLOCKED");
-    const sessionless = await runCli(fixture, ["work", "add", "third", "--start"], { MAESTRO_SESSION_NONE: "1" });
-    expect(JSON.parse(sessionless.stderr).error.code).toBe("SESSION_REQUIRED");
     const listed = JSON.parse((await runCli(fixture, ["work", "list", "--all", "--json"])).stdout);
     expect(listed.data.works.map((work: { id: string }) => work.id)).toEqual([blocker]);
   });

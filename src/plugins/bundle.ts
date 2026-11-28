@@ -10,7 +10,6 @@ import {
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
 import { resolveStoreLocation, tableExists } from "../kernel/store.ts";
 import { resolveHubRoom, samePath } from "./home.ts";
-import { registerSessionCommand } from "./session-required.ts";
 import { latestCheckpoints, type WorkRecord, type WorkService } from "./work.ts";
 
 export interface BundleRecord {
@@ -282,7 +281,6 @@ function archiveBundle(
     type: "bundle.close",
     entityType: "bundle",
     entityId: bundle.id,
-    sessionId: context.sessions.current().id,
     payload: { directory: bundle.directory, ...payload },
   });
   return archived;
@@ -373,40 +371,6 @@ function notesSections(notes: string): NotesSection[] {
       name: heading[1] ?? "",
     };
   });
-}
-
-function handoffPlaceholders(notes: string | null): {
-  any: boolean;
-  sections: HandoffSectionName[];
-} {
-  if (!notes) return { any: false, sections: [] };
-  const sections = notesSections(notes);
-  return {
-    any: notes.includes(handoffPlaceholder),
-    sections: handoffSectionNames.filter((name) =>
-      sections.some(
-        (section) => section.name === name && section.body.includes(handoffPlaceholder),
-      )
-    ),
-  };
-}
-
-function bundleOwnerSession(context: PluginContext, id: string): string | null {
-  return context.log
-    .list("bundle", id)
-    .filter((event) => event.type === "bundle.open" || event.type === "bundle.resume")
-    .at(-1)?.sessionId ?? null;
-}
-
-function requireCompleteHandoff(id: string, notes: string | null): void {
-  const incomplete = handoffPlaceholders(notes).sections;
-  if (incomplete.length === 0) return;
-  const command = `maestro bundle open ${id}`;
-  throw new CliError(
-    "HANDOFF_INCOMPLETE",
-    `${id} NOTES.md handoff sections are incomplete: ${incomplete.join(", ")}; replace every handoff placeholder, then run: ${command}`,
-    { command, id, sections: incomplete },
-  );
 }
 
 function trioSections(trio: {
@@ -579,40 +543,15 @@ export const bundlePlugin: BuiltInPlugin = {
     context.store.ensureColumn("bundles", "paused_at", "ALTER TABLE bundles ADD COLUMN paused_at TEXT");
 
     context.effect(() =>
-      registerSessionCommand(
-        context,
+      context.cli.register(
         "bundle open",
         async (invocation): Promise<CliResult> => {
           const id = requiredPosition(invocation, 0, "bundle id");
-          const existing = getBundle(context, id);
-          const root = resolveStoreLocation(process.cwd()).root;
-          const directory = existing?.directory ?? join(root, ".maestro", "bundle", id);
-          const currentSession = context.sessions.current().id;
-          const ownerSession = existing?.state === "active"
-            ? bundleOwnerSession(context, id)
-            : null;
-          if (
-            existing?.state === "active" && existsSync(directory) && ownerSession &&
-            ownerSession !== currentSession
-          ) {
-            const trio = await readTrio(directory);
-            requireCompleteHandoff(id, trio.notes);
-            const workIds = linkedWorkIds(context, id);
-            context.log.append({
-              type: "bundle.resume",
-              entityType: "bundle",
-              entityId: id,
-              sessionId: currentSession,
-              payload: { directory },
-            });
-            return {
-              data: { bundle: existing, workIds },
-              text: [headline(existing), ...trioSections(trio)].join("\n"),
-            };
-          }
-          if (existing) {
+          if (getBundle(context, id)) {
             throw new CliError("DUPLICATE", `bundle already exists: ${id}`, { id });
           }
+          const root = resolveStoreLocation(process.cwd()).root;
+          const directory = join(root, ".maestro", "bundle", id);
           const workIds = stringOptions(invocation, "work");
           const work = context.work as WorkService;
           for (const workId of workIds) {
@@ -649,7 +588,6 @@ export const bundlePlugin: BuiltInPlugin = {
             type: "bundle.open",
             entityType: "bundle",
             entityId: id,
-            sessionId: context.sessions.current().id,
             payload: { directory, workIds },
           });
           const bundle = getBundle(context, id) as BundleRecord;
@@ -680,8 +618,7 @@ export const bundlePlugin: BuiltInPlugin = {
     );
 
     context.effect(() =>
-      registerSessionCommand(
-        context,
+      context.cli.register(
         "bundle close",
         async (invocation): Promise<CliResult> => {
           const id = requiredPosition(invocation, 0, "bundle id");
@@ -690,11 +627,11 @@ export const bundlePlugin: BuiltInPlugin = {
             throw new CliError("INVALID_STATE", `${id} is ${bundle.state}`);
           }
           const gate = await context.events.waterfall<
-            { bundleId: string; sessionId: string },
+            { bundleId: string },
             { blocked: boolean; origin?: string; reason?: string }
           >(
             "bundle.close",
-            { bundleId: id, sessionId: context.sessions.current().id },
+            { bundleId: id },
             async () => ({ blocked: false }),
           );
           if (gate.blocked) {
@@ -703,7 +640,7 @@ export const bundlePlugin: BuiltInPlugin = {
             });
           }
           const trio = await readTrio(bundle.directory);
-          if (handoffPlaceholders(trio.notes).any) {
+          if (trio.notes?.includes(handoffPlaceholder)) {
             const command = `maestro bundle close ${id}`;
             throw new CliError(
               "HANDOFF_INCOMPLETE",
@@ -755,8 +692,7 @@ export const bundlePlugin: BuiltInPlugin = {
     );
 
     context.effect(() =>
-      registerSessionCommand(
-        context,
+      context.cli.register(
         "handoff",
         async (invocation): Promise<CliResult> => {
           const id = requiredPosition(invocation, 0, "bundle id");
@@ -805,7 +741,6 @@ export const bundlePlugin: BuiltInPlugin = {
             type: "bundle.handoff",
             entityType: "bundle",
             entityId: id,
-            sessionId: context.sessions.current().id,
             payload: { leftAlone, written },
           });
           return {
@@ -859,12 +794,6 @@ export const bundlePlugin: BuiltInPlugin = {
           const trio = bundle.state === "active"
             ? await readTrio(bundle.directory)
             : { spec: bundle.spec, notes: bundle.notes, verify: bundle.verify };
-          const ownerSession = bundle.state === "active"
-            ? bundleOwnerSession(context, id)
-            : null;
-          if (ownerSession && ownerSession !== context.sessions.current().id) {
-            requireCompleteHandoff(id, trio.notes);
-          }
           const workIds = linkedWorkIds(context, id);
           const work = context.work as WorkService;
           const workLines = workIds

@@ -6,7 +6,6 @@ import { tableExists } from "../kernel/store.ts";
 import { latestCheckpoints, type WorkService } from "./work.ts";
 import { driftAdvisory } from "./lifecycle.ts";
 import { isRoom } from "./room.ts";
-import { registerSessionCommand } from "./session-required.ts";
 
 type BriefContributor = (event: string) => string | Promise<string>;
 
@@ -44,7 +43,6 @@ function dropHarnessPromptNoise(context: PluginContext): void {
     context.log.append({
       type: "prompt.harness-noise-dropped",
       entityType: "prompt",
-      sessionId: context.sessions.current().id,
       payload: { count },
     });
   });
@@ -138,8 +136,7 @@ export const coordinationPlugin: BuiltInPlugin = {
     );
 
     context.effect(() =>
-      registerSessionCommand(
-        context,
+      context.cli.register(
         "hook record",
         async (invocation): Promise<CliResult> => {
           const event = invocation.options.event;

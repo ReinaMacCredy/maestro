@@ -5,13 +5,11 @@ import {
   type CliResult,
 } from "../../kernel/cli.ts";
 import type { PluginContext } from "../../kernel/loader.ts";
-import { registerSessionCommand } from "../session-required.ts";
 import { blockIfNeeded, requireWork, type GateResult, type WorkGateInput, type WorkService } from "./records.ts";
 
 export function registerWorkCancel(context: PluginContext, service: WorkService): void {
   context.effect(() =>
-    registerSessionCommand(
-      context,
+    context.cli.register(
       "work cancel",
       async (invocation): Promise<CliResult> => {
         const id = requiredPosition(invocation, 0, "work id");
@@ -100,13 +98,11 @@ export function registerWorkCancel(context: PluginContext, service: WorkService)
               );
             }
           }
-          const sessionId = context.sessions.current().id;
           for (const cancellation of cancellations) {
             context.log.append({
               type: "work.cancel",
               entityType: "work",
               entityId: cancellation.id,
-              sessionId,
               payload: { reason: cancellation.reason },
             });
           }

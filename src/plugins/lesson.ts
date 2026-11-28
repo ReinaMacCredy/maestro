@@ -8,7 +8,6 @@ import {
   type CliResult,
 } from "../kernel/cli.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
-import { registerSessionCommand } from "./session-required.ts";
 
 export interface LessonRecord {
   answer: string | null;
@@ -149,7 +148,7 @@ export const lessonPlugin: BuiltInPlugin = {
     context.effect(() => context.provide("lesson", service));
 
     context.effect(() =>
-      registerSessionCommand(context, "lesson file", (invocation): CliResult => {
+      context.cli.register("lesson file", (invocation): CliResult => {
         const happened = requiredPosition(invocation, 0, "what happened");
         const target = requiredOption(invocation, "--target", "doctrine target");
         const expected = requiredOption(invocation, "--expected", "what was expected");
@@ -180,7 +179,6 @@ export const lessonPlugin: BuiltInPlugin = {
             type: "lesson.file",
             entityType: "lesson",
             entityId: id,
-            sessionId: context.sessions.current().id,
             payload: { target, project, evidence },
           });
           return service.get(id) as LessonRecord;
@@ -212,7 +210,7 @@ export const lessonPlugin: BuiltInPlugin = {
     );
 
     context.effect(() =>
-      registerSessionCommand(context, "lesson process", (invocation): CliResult => {
+      context.cli.register("lesson process", (invocation): CliResult => {
         const id = requiredPosition(invocation, 0, "lesson id");
         const commit = stringOption(invocation, "commit")?.trim() || null;
         const answer = stringOption(invocation, "answer")?.trim() || null;
@@ -246,7 +244,6 @@ export const lessonPlugin: BuiltInPlugin = {
             type: "lesson.process",
             entityType: "lesson",
             entityId: id,
-            sessionId: context.sessions.current().id,
             payload: { commit, answer },
           });
           return service.get(id) as LessonRecord;

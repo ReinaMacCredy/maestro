@@ -6,12 +6,11 @@ import {
 } from "../../kernel/cli.ts";
 import { existsSync, readFileSync } from "node:fs";
 import type { PluginContext } from "../../kernel/loader.ts";
-import { registerSessionCommand } from "../session-required.ts";
 import { requireWork } from "./records.ts";
 
 export function registerWorkNote(context: PluginContext): void {
   context.effect(() =>
-    registerSessionCommand(context, "work note", async (invocation): Promise<CliResult> => {
+    context.cli.register("work note", async (invocation): Promise<CliResult> => {
       // A long body travels as a file so it never meets the shell's quoting or
       // its command guards; both paths below read the body as positional 1.
       const file = invocation.options.file;
@@ -50,7 +49,6 @@ export function registerWorkNote(context: PluginContext): void {
       type: "work.note",
       entityType: "work",
       entityId: id,
-      sessionId: context.sessions.current().id,
       payload: { text },
     });
     return { data: { id, text }, text: `${id} note: ${text}` };

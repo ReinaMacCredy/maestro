@@ -7,7 +7,6 @@ import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
 import { resolveStoreLocation, tableExists } from "../kernel/store.ts";
 import { resolveHomeDirectory, resolveHubRoom, samePath } from "./home.ts";
 import type { BriefService } from "./coordination.ts";
-import { registerSessionCommand } from "./session-required.ts";
 
 export interface MemoryFact {
   id: string;
@@ -694,7 +693,6 @@ function writeRender(
     type: "memory.render",
     entityType: "memory",
     entityId: "hub",
-    sessionId: context.sessions.current().id,
     payload: { facts: facts.length, hash: rendered.hash, path, previous: status },
   });
   return { facts: facts.length, hash: rendered.hash, index: measure(rendered), path, previous: status };
@@ -850,8 +848,7 @@ export const memoryPlugin: BuiltInPlugin = {
     );
 
     context.effect(() =>
-      registerSessionCommand(
-        context,
+      context.cli.register(
         "memory ingest",
         async (invocation): Promise<CliResult> => {
           if (!writesHubDirectly(context)) {
@@ -871,7 +868,6 @@ export const memoryPlugin: BuiltInPlugin = {
               type: "memory.ingest",
               entityType: "memory",
               entityId: "hub",
-              sessionId: context.sessions.current().id,
               payload: { counts, directories: directories.map((entry) => entry.directory) },
             });
           }
@@ -896,8 +892,7 @@ export const memoryPlugin: BuiltInPlugin = {
     );
 
     context.effect(() =>
-      registerSessionCommand(
-        context,
+      context.cli.register(
         "memory retract",
         async (invocation): Promise<CliResult> => {
           if (!writesHubDirectly(context)) {
@@ -922,7 +917,6 @@ export const memoryPlugin: BuiltInPlugin = {
             type: "memory.retract",
             entityType: "memory",
             entityId: fact.id,
-            sessionId: context.sessions.current().id,
             payload: { reason, slug: fact.slug },
           });
           const data: RetractData = { fact: updated, render: refreshRender(context) };
@@ -937,8 +931,7 @@ export const memoryPlugin: BuiltInPlugin = {
     );
 
     context.effect(() =>
-      registerSessionCommand(
-        context,
+      context.cli.register(
         "memory kind",
         async (invocation): Promise<CliResult> => {
           if (!writesHubDirectly(context)) {
@@ -965,7 +958,6 @@ export const memoryPlugin: BuiltInPlugin = {
             type: "memory.kind",
             entityType: "memory",
             entityId: fact.id,
-            sessionId: context.sessions.current().id,
             payload: { from: fact.kind, slug: fact.slug, to: kind },
           });
           const data: KindData = {

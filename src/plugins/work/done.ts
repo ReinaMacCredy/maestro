@@ -10,7 +10,6 @@ import { constants } from "node:os";
 import type { PluginContext } from "../../kernel/loader.ts";
 import { resolveStoreLocation } from "../../kernel/store.ts";
 import { modifiedTrackedFiles, namesCommit } from "../git-status.ts";
-import { registerSessionCommand } from "../session-required.ts";
 import {
   blockerDetails,
   blockIfNeeded,
@@ -53,8 +52,7 @@ export type ProofRecord = { kind: "text" } | ({ kind: "check" } & CheckRecord);
 
 export function registerWorkDone(context: PluginContext, service: WorkService): void {
   context.effect(() =>
-    registerSessionCommand(
-      context,
+    context.cli.register(
       "work done",
       (invocation) => completeWork(context, service, invocation),
       {
@@ -198,7 +196,6 @@ function writeCompletion(
       type: "work.done",
       entityType: "work",
       entityId: id,
-      sessionId: context.sessions.current().id,
       payload: {
         candidate,
         evidence: recordedEvidence,
