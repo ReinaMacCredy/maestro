@@ -107,3 +107,16 @@ output brief # d911, d890: the brief is rewritten short
 output hook record # d911, d896: the brief is rewritten short and names no deleted verb
 output work start when /maestro (status|ready)/ # d896: hints stop naming deleted verbs
 output work done when /maestro (status|ready)/ # d896: hints stop naming deleted verbs
+
+gone work release # d922: the lease is removed
+gone work reclaim # d922: the lease is removed
+drop-line work start /^w\d+ started( by \S+)?$/ # d922: the started line names no holder
+drop-line work start /^\[overlap\] / # d922: with no holder there is no overlap banner
+drop-line work show /^held by: / # d922: a card has no holder
+any work start w1 in sessions.seq # d922: a second actor's start is not refused by a holder, so later steps diverge
+any work done w1 in sessions.seq # d922: a second actor may close a card another started, so later steps diverge
+any work cancel w1 in random-1.seq # d922: a second actor may cancel a card another started
+any work add "build zq3x" in random-1.seq # d922: the parent was cancelled at an earlier step in the new tree
+any work add "build zq4x" in random-1.seq # d922: the parent was cancelled at an earlier step in the new tree
+any work start w1 in random-4.seq # d922: a second actor's start is not refused by a holder
+any work done w1 in random-4.seq # d922: a second actor may close a card another started, so later steps diverge
