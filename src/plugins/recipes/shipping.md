@@ -81,8 +81,8 @@ words for this stack do.
 
 A queue is a set of PRs built at once, one PR owner per PR, under a delivery
 grant. A PR owner is an agent; the owner is the human whose words gate a
-merge. The root is the SLP Lead or the main chat that dispatched the PR
-owners. Every PR owner gets a standalone brief with the same standing
+merge. The root is the main chat that dispatched the PR owners. Every PR
+owner gets a standalone brief with the same standing
 orders, the first PR runs as the pilot, and a failed owner is retried by its
 failure mode.
 
@@ -90,8 +90,8 @@ failure mode.
   owner's words for that queue (step 1). Items the owner names as theirs and
   PRs outside the queue stop at merge-ready. A request to state the plan is
   not a go.
-- Each PR owner is an SLP Peer seat (`maestro recipe show slp`) whose brief
-  carries the grant; it delegates code edits to sub-agents and reviews each
+- Each PR owner is a separate agent session whose brief carries the grant;
+  it delegates code edits to sub-agents and reviews each
   diff. It builds, opens its PR per
   `maestro recipe show opening-a-pr`, proves the change on the running
   product, and babysits to green per `maestro recipe show babysit`. Each
@@ -152,8 +152,8 @@ failure mode.
   entry, needs a verifier's proof and then the root's fresh countersign. A
   disabled or soft-failed check always comes out. Never give or bypass an
   approval the forge enforces.
-- Audit the queue on a cadence through SLP attention (`maestro attention`)
-  or an external driver (`maestro recipe show unattended`). Judge each agent
+- Audit the queue on a cadence through `maestro attention` or an external
+  driver (`maestro recipe show unattended`). Judge each agent
   by its side effects, not its status text. An agent is stuck when it
   errors, cannot start turns, or shows nothing new past its stuck-after
   runtime. One waiting on the root or the owner is not stuck, so answer it.

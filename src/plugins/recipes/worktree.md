@@ -10,11 +10,9 @@ that make the lane understandable.
    target `maestro work show <id>`.
 2. Choose a unique branch and path from the intended base commit.
 3. Create it with normal git commands, then confirm branch, HEAD, and path.
-4. Use `herdr pane list` to identify the lane pane, then record its value, the
-   owned paths, and the stop condition in a `maestro work note` when another
-   session owns the bounded work.
-5. Use `herdr pane send-text <pane-id> "<coordination note>"` for immediate
-   coordination; keep durable scope and outcomes in work notes.
+4. Record the owning session, the owned paths, and the stop condition in a
+   `maestro work note` when another session owns the bounded work; keep
+   durable scope and outcomes in work notes.
 
 ## Commands that work here
 

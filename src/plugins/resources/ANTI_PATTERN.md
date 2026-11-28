@@ -1,9 +1,9 @@
 # Anti-patterns
 
 Eight named failure shapes of multi-agent work: the first seven from the
-owner's giáo án walk of 2026-09-16 (room d138), the eighth, parachute, from the
-SLP article the owner adopted on 2026-09-28
-(https://vhlam.com/article/agent-orchestration-multi-agent-slp). They are
+owner's giáo án walk of 2026-09-16 (room d138), the eighth, parachute, from
+vhlam's article on multi-agent orchestration the owner adopted on 2026-09-28
+(https://vhlam.com). They are
 vocabulary, not gates: nothing in maestro refuses an operation because a name
 below fits. A filed lesson names the pattern it shows when one fits, so
 corrections that rhyme collect under one word instead of eight descriptions.
@@ -16,11 +16,12 @@ evidence from this project - or "not yet seen here" when there is none.
 A seat's scope grows past the brief it accepted, one reasonable-looking step at
 a time, until the work it returns is not the work that was authorized.
 
-In maestro: a Peer that finds a second defect while fixing the first and fixes
-both; a Lead that widens an item instead of opening new work; a return whose
-diff is larger than its objective.
+In maestro: a writer that finds a second defect while fixing the first and
+fixes both; a holder that widens an item instead of opening new work; a
+handback whose diff is larger than its objective.
 
-evidence: the Peer mandate exists because of it - `resources/slp/peer.md` says
+evidence: the writer mandate of the retired team plugin existed because of it
+and said
 "a different scope is a different request, so work you notice beyond this one
 is `maestro work note <work-id> \"<what you found>\"` and never part of the
 change, and a request you cannot meet at the scope it set comes back with the
@@ -33,9 +34,9 @@ work.
 A seat stops early and hands the work back with the hard part undone, so the
 decision it was holding travels up instead of being made where it belongs.
 
-In maestro: a `--blocked` note on a technical fork the seat's own mandate says
-it decides; a return that reports a gate as unrunnable without naming the
-property it could not prove.
+In maestro: a `BLOCKED` handback on a technical fork the seat's own mandate
+says it decides; a handback that reports a gate as unrunnable without naming
+the property it could not prove.
 
 evidence: room lesson l20 - five contracts named "the suite green under
 DEVELOPER_DIR" as their acceptance clause, a later ruling made that mechanism
@@ -50,7 +51,7 @@ The root seat solves the problem itself and hands down the solution as a brief,
 so the seat below executes a plan it never checked and no second judgment is
 ever applied to the design.
 
-In maestro: a Hub or Lead brief that specifies the diff rather than the
+In maestro: a Hub or main-chat brief that specifies the diff rather than the
 outcome and its acceptance; a review brief that fixes the hypothesis, the
 criterion and the answer shape in advance ("check whether A is right, look at
 X only, do not reopen Y, answer PASS or FAIL in five bullets"), so the reviewer
@@ -72,7 +73,7 @@ writing sub-agent below the strongest model (code is written on Opus);
 passing a sub-agent's report through without reviewing its diff.
 
 evidence: room d130 and d132 - every seat of the cleanup and improver
-generations runs on Opus, never Fable, because a refactor Lead and the doctrine
+generations runs on Opus, never Fable, because a refactor's holder and the doctrine
 edits every seat reads warrant the strongest model; the Codex-quota pressure
 that prompted the question did not move the ruling. Room d135 drew the line by
 capability instead (sub-agents only scout); the pstack port (d860, d868) moved
@@ -85,15 +86,14 @@ State is read on a timer, or from whatever surface is nearest, instead of being
 pushed by the operation that changes it - so the reader spends turns on
 unchanged state and eventually acts on something that was never a record.
 
-In maestro: re-running `maestro status` in a loop to see whether a Peer
-returned; reading a pane's transcript for a work state.
+In maestro: re-running `maestro work show` in a loop to see whether a writer
+handed back; reading another agent's terminal for a work state.
 
-evidence: the g6 phantom record - four times since g6 a Hub read a seat pane
-and saw a line such as "return w730" in the input box before the store held any
-such record, the harness's own prompt suggestion mistaken for a push. Every
-`work add`, `return`, `accept` and `note --rework` wakes the counterpart, and
-since g11 finding F7 the shared contract says pane text is not a push and a
-work state exists only when `maestro status <work-id>` shows it.
+evidence: the g6 phantom record - four times since g6 a Hub read a seat's
+terminal and saw a line such as "return w730" in the input box before the store
+held any such record, the harness's own prompt suggestion mistaken for a push.
+Since g11 finding F7 the shared contract says terminal text is not a push and a
+work state exists only when `maestro work show <work-id>` shows it.
 
 ## dual ownership
 
@@ -136,8 +136,8 @@ constraint with no source behind it; an item that answers "still too slow" by
 making the chosen mechanism faster; a fix that raises a limit (a history size,
 a timeout, a retry count) instead of asking why the limit is reached. The
 guard is the shared contract's brief rule - an objective tells the goal, its
-sourced constraints and any chosen design apart - and the `--blocked`
-objection a seat records when it can show the premise is false.
+sourced constraints and any chosen design apart - and the `CHALLENGE`
+handback a seat returns when it can show the premise is false.
 
 evidence: not yet seen here as a recorded failure. The article's own cases are
 a bicycle given a braking parachute that each later agent made lighter or

@@ -33,7 +33,7 @@ The repository's `verify-<repo>` skill is the route to `live` and `journey`;
 include a readback at that layer. A suite that is green only on this machine
 is not a `source` claim about the repo: before any commit, release, or handback
 gate, re-run the touched suite with the developer environment removed
-(`HOME=$(mktemp -d)`, `env -u HERDR_ENV`). A test that reads the installed
+(`HOME=$(mktemp -d)`). A test that reads the installed
 copy, the room, or a home config passes for you and fails in CI. Every proof
 and VERIFY result lists untested links explicitly as `NOT TESTED`, never by
 omission:

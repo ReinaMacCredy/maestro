@@ -1,6 +1,6 @@
 ---
 name: maestro-council
-description: Lead-only council for a hard-to-reverse fork, run by hand with ordinary sub-agents - a neutral brief, sealed independent seats, one premise check on unanimity, one cross-examination round, a draft verdict one more reader audits, and one binding verdict recorded as a decision with its dissent. Never inside a seat.
+description: Main-chat council for a hard-to-reverse fork, run by hand with ordinary sub-agents - a neutral brief, sealed independent seats, one premise check on unanimity, one cross-examination round, a draft verdict one more reader audits, and one binding verdict recorded as a decision with its dissent. Never inside a seat.
 review-date: 2026-11-28
 ---
 <!-- maestro-skill-version: dev -->
@@ -8,16 +8,15 @@ review-date: 2026-11-28
 # maestro-council
 
 Use when `maestro-design` intake scores yes on every ROI question including
-hard to reverse. The Lead frames, seals, collects, drafts, and decides. It
+hard to reverse. The main chat frames, seals, collects, drafts, and decides. It
 never performs a seat's analysis itself, and seats never implement. A council
 ends at a decision and a handoff note.
 
-## Lead-only guard
+## Main-chat guard
 
-Proceed only as the Lead of a running team, or in a
-plain session outside a team. Any other seat refuses in one line and returns
-to its own assignment. A seat never opens a council.
-No Observer seat exists (Hub d98); a council has exactly the seats below.
+Proceed only as the main chat of a session. A sub-agent refuses in one line
+and returns to its own assignment. A seat never opens a council, and a council
+has exactly the seats below.
 
 ## Steps
 
@@ -63,7 +62,7 @@ No Observer seat exists (Hub d98); a council has exactly the seats below.
 9. Record one binding verdict:
 
    ```
-   maestro decision add "<decision>" --rationale "<why; accepted and rejected claims; the Lead's answer to the dissent>" --dissent "<losing view>" --work <id>
+   maestro decision add "<decision>" --rationale "<why; accepted and rejected claims; your answer to the dissent>" --dissent "<losing view>" --work <id>
    ```
 
 10. Note the handoff on the work item with `maestro work note <id>`: the
@@ -75,4 +74,4 @@ No Observer seat exists (Hub d98); a council has exactly the seats below.
 
 - one sealed round, one premise check, one cross-examination, one audit;
 - no voting, no group chat, no seat-to-seat prompts;
-- no edits by any seat, and no standing council team.
+- no edits by any seat, and no standing council.

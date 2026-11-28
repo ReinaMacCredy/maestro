@@ -11,14 +11,13 @@ The matched playbook (`maestro recipe show <name>`, chosen by
 [Routing](~/maestro/WORKFLOW.md#routing)) owns the steps of a task. This
 skill owns what every playbook shares: the brief a writer receives, the rules
 it writes by, the handback it returns, and the record the holder keeps. A
-writer is a writing subagent, a lane in a Herdr pane, or the main chat on
-a quickfix. Apply [WORKFLOW.md](~/maestro/WORKFLOW.md) for method rules;
+writer is a writing subagent or the main chat on a quickfix. Apply
+[WORKFLOW.md](~/maestro/WORKFLOW.md) for method rules;
 pause only the slice blocked by scope or authority.
 
 ## Dispatch
 
-When work is handed to a writer (a writing subagent, or a lane in a
-Herdr pane in the room), send this envelope:
+When work is handed to a writer (a writing subagent), send this envelope:
 
 ```text
 Objective: <observable outcome>
@@ -162,7 +161,7 @@ the accepted behavior rather than current output.
 - Generated or vendored files are never the target: fix the generator or pin
   and regenerate.
 - A hard-to-reverse fork found mid-work goes back to the holder as
-  `COUNCIL_REQUEST`; the Lead runs `maestro-council`.
+  `COUNCIL_REQUEST`; the main chat runs `maestro-council`.
 
 ### Red flags
 

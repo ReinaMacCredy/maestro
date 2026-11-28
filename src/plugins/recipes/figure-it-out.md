@@ -7,8 +7,8 @@ away from and wants to trust later, even when a narrower recipe such as
 feature fits. Before any code, the deliverable is the workflow itself. It is
 a phase list that scales rigor to the task, runs a hypothesis loop, and
 leaves a decision trail the owner can audit after stepping away. This recipe
-designs one bespoke run; a standing program of many units runs as an SLP
-team. Ported from pstack's figure-it-out
+designs one bespoke run; a standing program of many units follows
+`maestro recipe show multi-phase-plan`. Ported from pstack's figure-it-out
 skill (Lauren Tan, MIT; notice in THIRD_PARTY.md).
 
 ## Steps

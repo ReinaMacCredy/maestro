@@ -57,7 +57,7 @@ Weigh the ROI of independent judgment on five questions:
 4. Can independent judgment produce a materially different option?
 5. Is human attention fragmented?
 
-Mostly no: the direct session. Mixed: a Lead plus one peer. Mostly yes:
+Mostly no: the direct session. Mixed: the main chat plus one sub-agent. Mostly yes:
 several lanes. Yes on every question including hard to reverse: a council.
 Before launching any lane, pin the branch and commit, active writers, and
 dirty paths.

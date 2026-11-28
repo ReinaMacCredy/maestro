@@ -64,6 +64,31 @@ test("311 [lint] no team plugin is registered or shipped, slp included", async (
   }
 });
 
+test("312 [lint] shipped text names slp or herdr only in the old ruling reader and the install retire list, and the prompts name no team role or pane", async () => {
+  const plugins = join(import.meta.dir, "..", "src", "plugins");
+  const named: string[] = [];
+  for await (const path of new Bun.Glob("**/*").scan({ cwd: plugins })) {
+    if (/herdr|\bslp\b/i.test(await Bun.file(join(plugins, path)).text())) named.push(path);
+  }
+  expect(named.sort()).toEqual(["decision.ts", "install.ts", "observability.ts"]);
+  for (const path of [
+    "resources/WORKFLOW.md",
+    "resources/ANTI_PATTERN.md",
+    "skills/maestro-work/SKILL.md",
+    "skills/maestro-council/SKILL.md",
+    "skills/maestro-design/SKILL.md",
+    "skills/maestro-verify/SKILL.md",
+    "recipes/shipping.md",
+    "recipes/worktree.md",
+    "recipes/figure-it-out.md",
+    "recipes/multi-phase-plan.md",
+  ]) {
+    const text = await Bun.file(join(plugins, path)).text();
+    const roles = [...text.matchAll(/\b(?:Lead|Supervisor)\b|\b(?:[Pp]eers?|[Pp]anes?)\b/g)].map((match) => match[0]);
+    expect({ path, roles }).toEqual({ path, roles: [] });
+  }
+});
+
 test("576 [lint] non-SLP procedures share one risk-based workflow without mandatory test generation", async () => {
   // Proves the shipped instructions and scaffold, not an agent's compliance.
   const root = join(import.meta.dir, "..", "src", "plugins");
@@ -177,7 +202,7 @@ test("650 [lint] the design exit and the bundle tier rule open the bundle in the
   }
 });
 
-test("651 [lint] maestro-council: a short Lead-only procedure with the d94 unanimity sentence; design and work point at it (w625, hub d92-d95, d917)", async () => {
+test("651 [lint] maestro-council: a short main-chat procedure with the d94 unanimity sentence; design and work point at it (w625, hub d92-d95, d917)", async () => {
   expect(skillNames).toContain("maestro-council");
   const council = await Bun.file(join(skillsRoot, "maestro-council", "SKILL.md")).text();
   expect(council).toMatch(/^---\nname: maestro-council\n/);
@@ -187,11 +212,10 @@ test("651 [lint] maestro-council: a short Lead-only procedure with the d94 unani
     expect(council).toContain(`references/${reference}`);
   }
 
-  const guard = sectionOf(council, "## Lead-only guard");
-  expect(guard).toContain("Lead of a running team");
-  expect(guard).toContain("plain session outside a team");
+  const guard = sectionOf(council, "## Main-chat guard");
+  expect(guard).toContain("main chat of a session");
   expect(guard).toMatch(/A seat never opens a\s+council/);
-  expect(guard).toContain("No Observer seat exists (Hub d98)");
+  expect(guard).toMatch(/a council\s+has exactly the seats below/);
 
   // Hub d94: unanimity opens one premise check, never a skip.
   expect(council).toContain(
@@ -400,7 +424,6 @@ const resourceText = async (...path: string[]) =>
 test("slp-article parachute [lint] ANTI_PATTERN.md names the parachute and pre-solve covers the fixed review brief", async () => {
   const text = await resourceText("resources", "ANTI_PATTERN.md");
   expect(text).toContain("## parachute A design choice made by one seat travels down later briefs as if it were a requirement");
-  expect(text).toContain("https://vhlam.com/article/agent-orchestration-multi-agent-slp");
   expect(text).toContain("a review brief that fixes the hypothesis, the criterion and the answer shape in advance");
   expect(await resourceText("resources", "WORKFLOW.md")).toContain("holds the eight named");
 });

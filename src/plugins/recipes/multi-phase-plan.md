@@ -26,8 +26,7 @@ pstack's multi-phase-plan playbook (Lauren Tan, MIT; notice in THIRD_PARTY.md).
    table.
 5. Write SPEC.md. Fill the bundle contract's sections, then `## Units`.
    - Open `## Units` with one sentence on how the units run. They run in
-     sequence from one session, as parallel sub-agents on disjoint paths, or
-     as an SLP team for a standing program (`maestro recipe show slp`). The
+     sequence from one session or as parallel sub-agents on disjoint paths. The
      same sentence names the review-gated units. Merge stays the owner's gate.
    - Write one `### U<n>: <task as a verb phrase>` block per unit, in
      dependency order. One unit is one change with its own evidence. It lands
