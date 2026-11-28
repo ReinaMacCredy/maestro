@@ -214,6 +214,20 @@ function getFact(database: Database, key: string): MemoryFact | null {
   return row ? fromRow(row) : null;
 }
 
+function unregisteredVerbs(text: string, commands: readonly string[]): string[] {
+  const covers = (verb: string) => commands.some((command) => command === verb || command.startsWith(`${verb} `));
+  const names: string[] = [];
+  for (const [, root, sub] of text.matchAll(/(?<![\w/.~-])maestro[ \t]+([a-z][\w-]*)(?:[ \t]+([a-z][\w-]*))?/g)) {
+    const name = !covers(root as string)
+      ? `maestro ${root}`
+      : sub !== undefined && !commands.includes(root as string) && !covers(`${root} ${sub}`)
+        ? `maestro ${root} ${sub}`
+        : null;
+    if (name !== null && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
 function listFacts(database: Database, all: boolean): MemoryFact[] {
   if (!tableExists(database, "memory_facts")) return [];
   return database
@@ -979,6 +993,18 @@ export const memoryPlugin: BuiltInPlugin = {
         "memory list",
         (invocation): CliResult => {
           const facts = readHub(context, (database) => listFacts(database, invocation.options.all === true));
+          if (invocation.options.stale === true) {
+            const commands = context.cli.describeCommands().map((command) => command.name);
+            const stale = facts
+              .map((fact) => ({ ...fact, names: unregisteredVerbs(`${fact.description}\n${fact.body}`, commands) }))
+              .filter((fact) => fact.names.length > 0);
+            return {
+              data: { facts: stale },
+              text: stale.length > 0
+                ? stale.map((fact) => `${fact.id} ${fact.slug} names: ${fact.names.join(", ")}`).join("\n")
+                : "no fact names a maestro verb this binary lacks",
+            };
+          }
           return {
             data: { facts },
             text: facts.length > 0
@@ -988,7 +1014,10 @@ export const memoryPlugin: BuiltInPlugin = {
         },
         {
           description: "List Hub memory facts from any cwd.",
-          flags: { "--all": { description: "Include superseded and retracted facts." } },
+          flags: {
+            "--all": { description: "Include superseded and retracted facts." },
+            "--stale": { description: "Only facts whose text names a maestro verb this binary does not register." },
+          },
           mutates: false,
           rootDescription: "Global memory facts in the Hub store; every verb runs from any cwd, writes reach the Hub through its own CLI.",
         },

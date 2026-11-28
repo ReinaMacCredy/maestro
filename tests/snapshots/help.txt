@@ -339,8 +339,9 @@ subverbs:
     usage: maestro memory kind <fact> <kind>
     --json  Emit one compact JSON success envelope.
   list     List Hub memory facts from any cwd. *
-    --all   Include superseded and retracted facts.
-    --json  Emit one compact JSON success envelope.
+    --all    Include superseded and retracted facts.
+    --json   Emit one compact JSON success envelope.
+    --stale  Only facts whose text names a maestro verb this binary does not register.
   render   Render the injected global index from the Hub store; refuse to overwrite a hand edit.
     --check        Report whether the rendered file is current without writing.
     --force        Overwrite a hand-edited render.
@@ -370,8 +371,9 @@ usage: maestro memory kind <fact> <kind>
 ### maestro memory list --help
 memory list  List Hub memory facts from any cwd. *
 usage: maestro memory list
-    --all   Include superseded and retracted facts.
-    --json  Emit one compact JSON success envelope.
+    --all    Include superseded and retracted facts.
+    --json   Emit one compact JSON success envelope.
+    --stale  Only facts whose text names a maestro verb this binary does not register.
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro memory render --help

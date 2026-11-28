@@ -587,3 +587,73 @@ test("679 search from a project prints a remainder line when the Hub's matches w
     expect(fits.stdout).not.toContain("more; raise --limit");
   });
 });
+
+test("680 memory list --stale lists active facts whose text names a maestro verb the binary does not register, and writes nothing", async () => {
+  await withFixture(async (fixture) => {
+    const room = await hub(fixture);
+    const modified = "2026-09-04T00:00:00.000Z";
+    await writeClaudeFact(
+      fixture,
+      "project_dispatch.md",
+      { name: "maestro-dispatch-accept-replaced-claim", description: "Peers accept with maestro dispatch accept <id>", modified, type: "project" },
+      "Run `maestro dispatch show <id>` first, then maestro dispatch accept.",
+    );
+    await writeClaudeFact(
+      fixture,
+      "project_lease.md",
+      { name: "lease-exits", description: "A lease has three exits", modified, type: "project" },
+      "maestro work start takes it; maestro work release hands it back.",
+    );
+    await writeClaudeFact(
+      fixture,
+      "feedback_close.md",
+      { name: "close-with-check", description: "Close with a check", modified },
+      "Run maestro work done <id> --check, find it with maestro search lease, notes live in ~/Code/maestro repo and ~/maestro/WORKFLOW.md.",
+    );
+    await writeClaudeFact(
+      fixture,
+      "project_old.md",
+      { name: "old-feature-verb", description: "maestro feature ship closes a feature", modified, type: "project" },
+      "Body.",
+    );
+    expect((await runCliAt(fixture, room, ["memory", "ingest"])).exitCode).toBe(0);
+    const ids = new Map<string, string>(
+      JSON.parse((await runCliAt(fixture, room, ["memory", "list", "--json"])).stdout).data.facts
+        .map((fact: { id: string; slug: string }) => [fact.slug, fact.id]),
+    );
+    expect((await runCliAt(fixture, room, ["memory", "retract", "old-feature-verb", "--reason", "gone"])).exitCode).toBe(0);
+    expect((await runCliAt(fixture, room, ["memory", "render"])).exitCode).toBe(0);
+
+    const store = join(room, ".maestro", "maestro.db");
+    const events = () => {
+      const database = new Database(store, { readonly: true });
+      try {
+        return (database.query("SELECT COUNT(*) AS n FROM event_log").get() as { n: number }).n;
+      } finally {
+        database.close();
+      }
+    };
+    const before = events();
+    const index = await readFile(join(room, "MEMORY.md"), "utf8");
+
+    const stale = await runCliAt(fixture, room, ["memory", "list", "--stale"]);
+    expect(stale.exitCode).toBe(0);
+    expect(stale.stdout.trimEnd().split("\n")).toEqual([
+      `${ids.get("lease-exits")} lease-exits names: maestro work release`,
+      `${ids.get("maestro-dispatch-accept-replaced-claim")} maestro-dispatch-accept-replaced-claim names: maestro dispatch`,
+    ]);
+
+    const json = await runCli(fixture, ["memory", "list", "--stale", "--json"]);
+    expect(json.exitCode).toBe(0);
+    const facts = JSON.parse(json.stdout).data.facts;
+    expect(facts.map((fact: { slug: string; names: string[] }) => [fact.slug, fact.names])).toEqual([
+      ["lease-exits", ["maestro work release"]],
+      ["maestro-dispatch-accept-replaced-claim", ["maestro dispatch"]],
+    ]);
+    expect(facts[1]).toMatchObject({ id: ids.get("maestro-dispatch-accept-replaced-claim"), kind: "project", state: "active" });
+
+    expect(events()).toBe(before);
+    expect(await readFile(join(room, "MEMORY.md"), "utf8")).toBe(index);
+    expect((await runCliAt(fixture, room, ["memory", "list"])).stdout).toContain("close-with-check");
+  });
+});
