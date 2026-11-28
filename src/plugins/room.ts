@@ -19,20 +19,15 @@ export function isRoom(database: Database): boolean {
 
 const agents = `# Maestro Hub
 
-Read \`OWNER.md\`, then read \`SLP.md\`. This workspace is the Hub Supervisor.
-Use only the shared section and Hub Supervisor section of \`SLP.md\` for SLP
-teams. The project snapshot copied by \`maestro team start\` is the pinned team
-contract; do not maintain separate role or skill files. The method every
-repository follows is \`WORKFLOW.md\` here; the procedures are the skills
-under \`skills/\`.
+Read \`OWNER.md\`. This workspace is the Hub: the machine's registry and
+global memory store. The method every repository follows is \`WORKFLOW.md\`
+here; the procedures are the skills under \`skills/\`.
 `;
 
-const identity = `# IDENTITY — Hub Supervisor
+const identity = `# IDENTITY — Hub
 
-The canonical SLP contract is \`SLP.md\`. Apply its shared and Hub Supervisor
-sections. Communicate with each team only through its Lead. Owner
-approval remains required for external effects unless \`OWNER.md\` explicitly
-delegates that authority.
+Owner approval remains required for external effects unless \`OWNER.md\`
+explicitly delegates that authority.
 
 ## Evidence
 
@@ -78,58 +73,7 @@ const owner = `# OWNER — stable model
 
 This file belongs to the owner and is created only when absent. Record stable
 machine constraints, communication preferences, delegated decisions, and
-actions that always require confirmation. Record a settled SLP decision with
-\`maestro decide "<choice>" --why "<reason>"\`; use \`--replaces\` when a later
-decision supersedes it.
-
-## Seats
-
-The harness, model, effort and flags of the two SLP seats, \`lead\` and \`peer\`,
-live in their seat files. Change one by writing \`profiles/lead.md\` or
-\`profiles/peer.md\` beside this file (YAML frontmatter \`harness\`, \`model\`,
-\`effort\`, \`permission\`, \`autocompact\`, \`disallowed_tools\`, \`description\`,
-\`skills\`, \`settings\`; a body replaces the mandate, no body keeps the
-shipped one), then run \`maestro install\` so the seat launch files follow. A
-seat's model is a launch-time choice, not a reinstall: \`maestro team start --lead-model <model>\` and
-\`--peer-model <model>\` set it for a generation and
-\`maestro work add --to <peer> --model <model>\` sets it for one Peer, riding
-the launch line, so no seat file edit and no \`maestro install\` is
-needed (room d128); do not keep a model table here.
-`;
-
-const shellrc = `function _maestro_home() {
-  local workspace_id root_pane_id
-  workspace_id="$(herdr workspace list | bun -e 'const input = JSON.parse(await Bun.stdin.text()); const workspace = input.result.workspaces.find((candidate) => candidate.label === "maestro"); if (workspace) process.stdout.write(workspace.workspace_id);')"
-  if [[ -z "$workspace_id" ]]; then
-    workspace_id="$(herdr workspace create --cwd "$HOME/maestro" --label maestro --no-focus | bun -e 'const input = JSON.parse(await Bun.stdin.text()); process.stdout.write(input.result.workspace.workspace_id);')"
-  fi
-  root_pane_id="$(herdr agent list | HERDR_WORKSPACE_ID="$workspace_id" bun -e 'const input = JSON.parse(await Bun.stdin.text()); const workspace = Bun.env.HERDR_WORKSPACE_ID; const agent = input.result.agents.find((candidate) => candidate.name === "supervisor" && candidate.workspace_id === workspace); if (agent) process.stdout.write(agent.pane_id);')"
-  if [[ -z "$root_pane_id" ]]; then
-    root_pane_id="$(herdr tab create --workspace "$workspace_id" --cwd "$HOME/maestro" --label supervisor --no-focus | bun -e 'const input = JSON.parse(await Bun.stdin.text()); process.stdout.write(input.result.root_pane.pane_id);')"
-    herdr agent start supervisor --kind claude --pane "$root_pane_id" >/dev/null
-  fi
-  herdr agent focus supervisor >/dev/null
-}
-
-alias hm=_maestro_home
-
-# room lesson l26: a brief typed inline is evaluated by zsh before it is sent,
-# so text describing a command can run on this machine and the brief then
-# vanishes with a parse error. mbrief keeps the body off the command line: a
-# variable expansion never re-evaluates what it holds.
-function mbrief() {
-  local target="$1" file="$2" body
-  if [[ -z "$target" || -z "$file" ]]; then
-    print -u2 'usage: mbrief <agent> <brief-file>; write the brief to a file, never inline'
-    return 2
-  fi
-  if [[ ! -r "$file" ]]; then
-    print -u2 "mbrief: cannot read $file"
-    return 2
-  fi
-  body="$(<"$file")"
-  herdr agent prompt "$target" "$body"
-}
+actions that always require confirmation.
 `;
 
 const retiredRoomFiles = [
@@ -148,7 +92,6 @@ export async function scaffoldRoom(home: string): Promise<string> {
     ["IDENTITY.md", identity],
     ["AGENTS.md", agents],
     ["CLAUDE.md", agents],
-    ["shellrc", shellrc],
     ["WORKFLOW.md", await readFile(join(import.meta.dir, "resources", "WORKFLOW.md"), "utf8")],
     // room d138: the anti-pattern vocabulary is a shipped contract resource,
     // so the room's copy is this render and a reinstall refreshes it.
@@ -159,15 +102,6 @@ export async function scaffoldRoom(home: string): Promise<string> {
     ["PRINCIPLES.md", await readFile(join(import.meta.dir, "resources", "PRINCIPLES.md"), "utf8")],
   ] as const) {
     await writeFile(join(room, name), content);
-  }
-  try {
-    await writeFile(
-      join(room, "SLP.md"),
-      await readFile(join(import.meta.dir, "resources", "SLP.md")),
-      { flag: "wx" },
-    );
-  } catch (error) {
-    if (!(error instanceof Error) || !("code" in error) || error.code !== "EEXIST") throw error;
   }
   for (const retired of retiredRoomFiles) {
     await rm(join(room, retired), { force: true });

@@ -575,7 +575,7 @@ async function doctor(context: PluginContext): Promise<CliResult> {
 
   if (room) {
     let filesHealthy = true;
-    for (const name of ["IDENTITY.md", "AGENTS.md", "CLAUDE.md", "SLP.md", "OWNER.md"]) {
+    for (const name of ["IDENTITY.md", "AGENTS.md", "CLAUDE.md", "OWNER.md"]) {
       const path = join(repo, name);
       if (!existsSync(path)) {
         filesHealthy = false;

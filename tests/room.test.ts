@@ -3,7 +3,6 @@ import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, readFile, readdir, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { scaffoldRoom } from "../src/plugins/room.ts";
 import { formatSkillSync, materializeSkills, skillNames } from "../src/plugins/skills.ts";
 import {
   idFrom,
@@ -14,9 +13,6 @@ import {
   withFixture,
   type Fixture,
 } from "./helpers.ts";
-
-const shellSourceLine =
-  '[[ -f "$HOME/maestro/shellrc" ]] && source "$HOME/maestro/shellrc" # maestro';
 
 
 async function storeSnapshot(repo: string): Promise<Array<[string, number, string]>> {
@@ -91,7 +87,7 @@ function roomMetaRows(room: string): Array<{ key: string; value: string }> {
   }
 }
 
-test("234 install twice preserves a first-edit shell backup and one managed source and registry line", async () => {
+test("234 install twice leaves the shell startup file byte-identical and writes one registry line", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     const originalRc = "# iris autocomplete remains disabled\nexport OWNER_SETTING=kept\n";
@@ -103,11 +99,8 @@ test("234 install twice preserves a first-edit shell backup and one managed sour
 
     expect(first.exitCode).toBe(0);
     expect(second.exitCode).toBe(0);
-    expect(await readFile(join(fixture.home, ".zshrc.maestro.bak"), "utf8")).toBe(originalRc);
-    const rc = await readFile(join(fixture.home, ".zshrc"), "utf8");
-    expect(rc.split("\n").filter((line) => line === shellSourceLine)).toHaveLength(1);
-    expect(rc).toContain("# iris autocomplete remains disabled");
-    expect(rc).toContain("export OWNER_SETTING=kept");
+    expect(await readFile(join(fixture.home, ".zshrc"), "utf8")).toBe(originalRc);
+    expect(existsSync(join(fixture.home, ".zshrc.maestro.bak"))).toBe(false);
     const registry = (await readFile(join(fixture.home, "maestro", "registry"), "utf8"))
       .trim()
       .split("\n");
@@ -115,7 +108,7 @@ test("234 install twice preserves a first-edit shell backup and one managed sour
   });
 });
 
-test("267 reinstall preserves OWNER.md and the Hub SLP pack while refreshing managed room files", async () => {
+test("267 reinstall preserves OWNER.md and an owner's SLP.md while refreshing managed room files and writing no shellrc", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
@@ -124,7 +117,6 @@ test("267 reinstall preserves OWNER.md and the Hub SLP pack while refreshing man
       "IDENTITY.md",
       "AGENTS.md",
       "CLAUDE.md",
-      "shellrc",
       "WORKFLOW.md",
       // room d138: the anti-pattern vocabulary is a shared contract resource,
       // so the room's copy is the install render and a reinstall refreshes it.
@@ -138,7 +130,9 @@ test("267 reinstall preserves OWNER.md and the Hub SLP pack while refreshing man
       ),
     );
     const ownerEdit = "# OWNER\n\nOwner-authored content survives installs.\n";
-    const packEdit = `${await readFile(join(room, "SLP.md"), "utf8")}\nOwner pack edit.\n`;
+    expect(existsSync(join(room, "SLP.md"))).toBe(false);
+    expect(existsSync(join(room, "shellrc"))).toBe(false);
+    const packEdit = "# SLP v2 Workspace Pack\nOwner pack edit.\n";
     await writeFile(join(room, "OWNER.md"), ownerEdit);
     await writeFile(join(room, "SLP.md"), packEdit);
     for (const retired of ["lane.md", "lead.md", "observer.md", "supervisor.md", "observer-watch.sh"]) {
@@ -163,6 +157,7 @@ test("267 reinstall preserves OWNER.md and the Hub SLP pack while refreshing man
     for (const retired of ["lane.md", "lead.md", "observer.md", "supervisor.md", "observer-watch.sh"]) {
       expect(existsSync(join(room, retired))).toBe(false);
     }
+    expect(existsSync(join(room, "shellrc"))).toBe(false);
   });
 });
 
@@ -174,17 +169,7 @@ test("268 first install seeds a neutral OWNER.md", async () => {
 
     expect(owner).toContain("machine constraints");
     expect(owner).toContain("communication preferences");
-    expect(owner).toContain("maestro decide");
-    // Hub finding F3 (w734, room d128): a seat's model is a launch-time
-    // choice, so the seats section names the model flags beside the two seat
-    // files and still refuses to carry a model table (d906).
-    expect(owner).toContain("`profiles/peer.md`");
-    expect(owner).not.toContain("--peer-profile");
-    expect(owner).toContain("--lead-model");
-    expect(owner).toContain("--peer-model");
-    expect(owner).not.toContain("--supervisor-model");
-    expect(owner).toContain("maestro work add --to <peer> --model");
-    expect(owner).toContain("do not keep a model table here");
+    expect(owner).not.toMatch(/Seat|SLP|maestro decide|maestro team|--model|profiles\//);
     expect(owner).not.toMatch(/~\/|\/Users\/|macOS|Windows|Linux|Vietnamese|English/);
   });
 });
@@ -667,61 +652,5 @@ test("244 install leaves existing Irina instructions byte-identical", async () =
     expect(await readFile(agents, "utf8")).toBe(original);
     expect(first.stdout).not.toContain("retired:");
     expect(second.stdout).not.toContain("retired:");
-  });
-});
-
-// room lesson l26: l8 recorded that every brief this room sends goes out as a
-// double-quoted argument to `herdr agent prompt`, and that a double-quoted
-// string in zsh still performs command substitution. l8 produced prose and no
-// mechanism, and it recurred in the hands of the seat that filed it. The
-// mechanism is a shipped shell function that never puts the body on a command
-// line: the file is read into a variable, and a variable expansion does not
-// re-evaluate its contents.
-test("661 the room's shellrc sends a brief from a file, so command text inside a brief is never evaluated (l26)", async () => {
-  // Hub finding F6 (w734): resolve zsh on PATH first, /bin/zsh second. When
-  // neither exists this test fails and says why: the l26 instrument must not
-  // go silent, so it is never a skip.
-  const zsh = Bun.which("zsh") ?? "/bin/zsh";
-  if (!existsSync(zsh)) {
-    throw new Error(
-      `zsh is required by this test: it proves the l26 mbrief mechanism against the shell that has the flaw, ` +
-        `and no zsh was found on PATH or at /bin/zsh`,
-    );
-  }
-  await withFixture(async (fixture) => {
-    const room = await scaffoldRoom(fixture.home);
-    const shellrc = join(room, "shellrc");
-    const bin = join(fixture.root, "fake-bin");
-    const record = join(fixture.root, "herdr-argv.txt");
-    await mkdir(bin, { recursive: true });
-    await writeFile(
-      join(bin, "herdr"),
-      `#!/bin/sh\nprintf '%s\\n' "$@" > ${JSON.stringify(record)}\n`,
-    );
-    await chmod(join(bin, "herdr"), 0o755);
-    const body = "hold at $(echo pwned) iterations";
-    const brief = join(fixture.root, "brief.txt");
-    await writeFile(brief, `${body}\n`);
-    const run = (script: string): number =>
-      Bun.spawnSync([zsh, "-c", script], {
-        env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
-        stderr: "pipe",
-        stdout: "pipe",
-      }).exitCode;
-
-    // The instrument shows a positive first (l23): the inline form this
-    // replaces really does evaluate the same text on this machine.
-    expect(run(`herdr agent prompt lead "${body}"`)).toBe(0);
-    expect(await readFile(record, "utf8")).toContain("hold at pwned iterations");
-
-    expect(run(`source ${JSON.stringify(shellrc)}; mbrief lead ${JSON.stringify(brief)}`)).toBe(0);
-    const argv = (await readFile(record, "utf8")).split("\n");
-    expect(argv.slice(0, 3)).toEqual(["agent", "prompt", "lead"]);
-    expect(argv[3]).toBe(body);
-    expect(await readFile(record, "utf8")).not.toContain("pwned iterations");
-
-    // A missing target or file refuses rather than sending an empty brief.
-    expect(run(`source ${JSON.stringify(shellrc)}; mbrief lead`)).toBe(2);
-    expect(run(`source ${JSON.stringify(shellrc)}; mbrief lead /nope/missing.txt`)).toBe(2);
   });
 });

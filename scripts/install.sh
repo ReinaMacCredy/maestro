@@ -100,7 +100,3 @@ case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
   *) printf 'maestro install: add %s to PATH to run maestro\n' "$HOME/.local/bin" ;;
 esac
-
-if ! command -v herdr >/dev/null 2>&1; then
-  printf 'maestro install: SLP lanes need Herdr: curl -fsSL https://herdr.dev/install.sh | sh\n'
-fi

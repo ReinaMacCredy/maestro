@@ -199,13 +199,14 @@ test("497 doctor applies the room contract instead of repository wiring checks",
   });
 });
 
-test("498 a missing Hub Workspace Pack gets only the repository-checkout repair", async () => {
+test("498 a missing room file gets only the repository-checkout repair, and a room without SLP.md is healthy", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
     const room = join(fixture.home, "maestro");
-    const missing = join(room, "SLP.md");
-    const reportedMissing = join(await realpath(room), "SLP.md");
+    expect(existsSync(join(room, "SLP.md"))).toBe(false);
+    const missing = join(room, "IDENTITY.md");
+    const reportedMissing = join(await realpath(room), "IDENTITY.md");
     await rm(missing);
 
     const diagnosed = await runInstalledCliAt(fixture, room, ["doctor"], { PATH: path });
@@ -497,35 +498,6 @@ test("64 update ignores untracked source files but still refuses tracked changes
     expect(refused.exitCode).not.toBe(0);
     expect(refused.stderr).toContain("UPDATE_SOURCE_DIRTY");
     expect(await git(source, ["rev-parse", "HEAD"])).toBe(dirtyHead);
-  });
-});
-
-test("65 install updates the runtime Workspace Pack without overwriting the Hub owner's pack", async () => {
-  await withFixture(async (fixture) => {
-    const { source } = await createSourceCheckout(fixture);
-    const runtime = await installSource(fixture, source);
-    const hubPackBefore = await readFile(join(fixture.home, "maestro", "SLP.md"), "utf8");
-
-    const packPath = join(source, "src", "plugins", "resources", "SLP.md");
-    const pack = await readFile(packPath, "utf8");
-    const marker = "FRESH-INSTALL-PACK-MARKER";
-    await writeFile(
-      packPath,
-      pack.replace("# SLP v2 Workspace Pack", `# SLP v2 Workspace Pack ${marker}`),
-    );
-    await git(source, ["add", "src/plugins/resources/SLP.md"]);
-    await git(source, ["commit", "-m", "Workspace Pack marker"]);
-    const newCommit = await git(source, ["rev-parse", "HEAD"]);
-
-    const installed = await runInstalled(fixture, runtime, source, ["install"]);
-
-    expect(installed.exitCode).toBe(0);
-    expect(await readFile(join(fixture.home, "maestro", "SLP.md"), "utf8")).toBe(hubPackBefore);
-    expect(
-      await readFile(join(runtime.runtimeRoot, "src", "plugins", "resources", "SLP.md"), "utf8"),
-    ).toContain(marker);
-    const stampPath = join(runtime.runtimeRoot, ".maestro-install.json");
-    expect(JSON.parse(await readFile(stampPath, "utf8")).commit).toBe(newCommit);
   });
 });
 
@@ -1038,35 +1010,3 @@ test("531 one update materializes a managed skill the commit it installs adds", 
     expect(existsSync(join(fixture.home, ".claude", "skills", name))).toBe(true);
   });
 }, 120_000);
-
-test("530 one update installs its runtime Workspace Pack without overwriting the Hub owner's pack", async () => {
-  await withFixture(async (fixture) => {
-    const { publisher, source } = await createSourceCheckout(fixture);
-    const runtime = await installSource(fixture, source);
-    const hubPackBefore = await readFile(join(fixture.home, "maestro", "SLP.md"), "utf8");
-
-    const marker = "WORKSPACE-PACK-MARKER-530";
-    const packPath = join(publisher, "src", "plugins", "resources", "SLP.md");
-    const packSource = await readFile(packPath, "utf8");
-    const heading = "# SLP v2 Workspace Pack";
-    expect(packSource).toContain(heading);
-    await writeFile(packPath, packSource.replace(heading, `${heading} ${marker}`));
-    await git(publisher, ["add", "src/plugins/resources/SLP.md"]);
-    await git(publisher, ["commit", "-m", "ship a new Workspace Pack"]);
-    await git(publisher, ["push", "origin", "main"]);
-    const remoteCommit = await git(publisher, ["rev-parse", "HEAD"]);
-
-    const updated = await runInstalled(fixture, runtime, source, ["update"]);
-    expect(updated.exitCode).toBe(0);
-
-    // Pin the swap itself, so a missing marker can only be the ordering defect
-    // and never an update that failed to install the commit at all.
-    const stampPath = join(runtime.runtimeRoot, ".maestro-install.json");
-    expect(JSON.parse(await readFile(stampPath, "utf8")).commit).toBe(remoteCommit);
-    expect(
-      await readFile(join(runtime.runtimeRoot, "src", "plugins", "resources", "SLP.md"), "utf8"),
-    ).toContain(marker);
-    expect(await readFile(join(fixture.home, "maestro", "SLP.md"), "utf8")).toBe(hubPackBefore);
-  });
-}, 120_000);
-

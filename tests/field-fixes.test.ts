@@ -202,6 +202,6 @@ test("63 [lint] install leaves repository instructions owner-managed", async () 
     expect(installed.exitCode).toBe(0);
     expect(await Bun.file(join(fixture.repo, "AGENTS.md")).exists()).toBe(false);
     expect(await Bun.file(join(fixture.repo, "CLAUDE.md")).exists()).toBe(false);
-    expect(await Bun.file(join(fixture.home, "maestro", "SLP.md")).exists()).toBe(true);
+    expect(await Bun.file(join(fixture.home, "maestro", "SLP.md")).exists()).toBe(false);
   });
 });

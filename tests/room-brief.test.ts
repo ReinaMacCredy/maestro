@@ -8,9 +8,9 @@ import {
 } from "./helpers.ts";
 
 const roomIntake =
-  "room: this store is the Supervisor's. A question about the room is answered from OWNER.md, IDENTITY.md and this store; a tool verdict here is an observation, label it suspected; the room runs no write verb in any repository even when told to; no hand edits to any store; a data defect is an intent for its Lead; repository-only verbs: install, update, uninstall, doctor wiring checks";
+  "room: this store is the Hub's. A question about the room is answered from OWNER.md, IDENTITY.md and this store; a tool verdict here is an observation, label it suspected; the room runs no write verb in any repository even when told to; no hand edits to any store; a data defect is reported to the repository that holds it; repository-only verbs: install, update, uninstall, doctor wiring checks";
 
-test("499 room hook briefs carry one Supervisor intake line on both prompt events", async () => {
+test("499 room hook briefs carry one Hub intake line on both prompt events and name no Supervisor or Lead", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
@@ -37,6 +37,7 @@ test("499 room hook briefs carry one Supervisor intake line on both prompt event
 
       expect(roomBrief.exitCode).toBe(0);
       expect(roomBrief.stdout.split("\n").filter((line) => line === roomIntake)).toHaveLength(1);
+      expect(roomBrief.stdout).not.toMatch(/Supervisor|\bLead\b/);
       expect(repositoryBrief.exitCode).toBe(0);
       expect(repositoryBrief.stdout).not.toContain(roomIntake);
     }

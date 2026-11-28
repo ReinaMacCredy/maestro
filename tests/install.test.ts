@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { chmod, cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { resolveHomeDirectory } from "../src/plugins/home.ts";
 import { hostEnvironment, idFrom, prepareInstallFixture, runCli, runInstalledCliAt, storedSessions, withFixture } from "./helpers.ts";
@@ -9,7 +9,7 @@ const roomTrustPrefix = "room Codex setup:";
 const shellSourceLine =
   '[[ -f "$HOME/maestro/shellrc" ]] && source "$HOME/maestro/shellrc" # maestro';
 
-test("282 first install needs no rollback binary and targets the detected shell", async () => {
+test("282 first install needs no rollback binary and leaves every shell startup file alone", async () => {
   const cleanPath = [dirname(process.execPath), "/usr/bin", "/bin"].join(":");
 
   await withFixture(async (fixture) => {
@@ -26,30 +26,21 @@ test("282 first install needs no rollback binary and targets the detected shell"
     expect(await Bun.file(join(fixture.home, ".local", "bin", "maestro-slp-observe")).exists()).toBe(false);
   });
 
-  await withFixture(async (fixture) => {
-    const environment = { PATH: cleanPath, SHELL: "/bin/bash" };
-    expect((await runCli(fixture, ["install"], environment)).exitCode).toBe(0);
-    expect(
-      (await runInstalledCliAt(fixture, fixture.repo, ["install"], environment)).exitCode,
-    ).toBe(0);
-
-    const bashrc = await readFile(join(fixture.home, ".bashrc"), "utf8");
-    expect(bashrc.split("\n").filter((line) => line === shellSourceLine)).toHaveLength(1);
-    expect(await Bun.file(join(fixture.home, ".zshrc")).exists()).toBe(false);
-  });
-
-  await withFixture(async (fixture) => {
-    const installed = await runCli(fixture, ["install"], {
-      PATH: cleanPath,
-      SHELL: "/usr/bin/fish",
+  for (const shell of ["/bin/zsh", "/bin/bash", "/usr/bin/fish"]) {
+    await withFixture(async (fixture) => {
+      const environment = { PATH: cleanPath, SHELL: shell };
+      const installed = await runCli(fixture, ["install"], environment);
+      expect(installed.exitCode).toBe(0);
+      expect(
+        (await runInstalledCliAt(fixture, fixture.repo, ["install"], environment)).exitCode,
+      ).toBe(0);
+      for (const name of [".zshrc", ".bashrc", ".zshrc.maestro.bak", ".bashrc.maestro.bak"]) {
+        expect({ shell, name, exists: existsSync(join(fixture.home, name)) }).toEqual({ shell, name, exists: false });
+      }
+      expect(installed.stdout).not.toContain("shellrc");
     });
-
-    expect(installed.exitCode).toBe(0);
-    expect(await Bun.file(join(fixture.home, ".zshrc")).exists()).toBe(false);
-    expect(await Bun.file(join(fixture.home, ".bashrc")).exists()).toBe(false);
-    expect(installed.stdout).toContain(shellSourceLine);
-  });
-}, 20_000);
+  }
+}, 30_000);
 
 test("439 install warns about a live work holder and still completes", async () => {
   await withFixture(async (fixture) => {
@@ -201,7 +192,7 @@ test("270 unverified Codex hook hashes never suppress room trust guidance", asyn
     expect(first.stdout).toContain(
       `${roomTrustPrefix} trust ${room} when Codex asks, then open /hooks and trust both room-local Maestro hooks; start a new Codex session afterward`,
     );
-    for (const name of ["AGENTS.md", "CLAUDE.md", "IDENTITY.md", "SLP.md"]) {
+    for (const name of ["AGENTS.md", "CLAUDE.md", "IDENTITY.md"]) {
       expect(await readFile(join(room, name), "utf8")).not.toContain(roomTrustPrefix);
     }
 
@@ -359,7 +350,7 @@ test("614 scripts/install.sh clones the source checkout, installs from it, and f
     const first = await run();
     expect(first.exitCode).toBe(0);
     expect(first.stdout).toContain(`cloning ${upstream} (main) into ${source}`);
-    expect(first.stdout).toContain("herdr.dev/install.sh");
+    expect(first.stdout).not.toContain("herdr");
     expect(existsSync(join(source, "bin", "maestro.ts"))).toBe(true);
     const version = await runInstalledCliAt(fixture, fixture.repo, ["version"], { PATH: path });
     expect(version.exitCode).toBe(0);
@@ -528,5 +519,96 @@ test("retire-agent-files: install removes the maestro-* agent files an earlier i
     expect(second.exitCode).toBe(0);
     expect(second.stdout).not.toContain("retired");
     for (const [file, content] of handWritten) expect(await readFile(file, "utf8")).toBe(content);
+  });
+}, 30_000);
+
+test("retire-slp-files: install retires the seat dirs, the seat token and the slp files an earlier install wrote, keeps every sibling, and reports what it left for the owner (F7, F14)", async () => {
+  await withFixture(async (fixture) => {
+    const { path } = await prepareInstallFixture(fixture);
+    const home = fixture.home;
+    const seatRoot = join(home, ".maestro", "claude");
+    const linkedProjects = join(home, ".claude", "projects");
+    await mkdir(linkedProjects, { recursive: true });
+    await writeFile(join(linkedProjects, "session.jsonl"), "owner transcript\n");
+    for (const seat of ["lead", "peer"]) {
+      await mkdir(join(seatRoot, seat, "agents"), { recursive: true });
+      await writeFile(join(seatRoot, seat, "settings.json"), "{}\n");
+      await writeFile(join(seatRoot, seat, "agents", `maestro-${seat}.md`), `---\nname: maestro-${seat}\n---\n`);
+    }
+    await symlink(linkedProjects, join(seatRoot, "lead", "projects"));
+    const linkedSeat = join(home, "elsewhere", "team-supervisor");
+    await mkdir(linkedSeat, { recursive: true });
+    await symlink(linkedSeat, join(seatRoot, "team-supervisor"));
+    await writeFile(join(home, ".maestro", "source.json"), '{"path":"/nowhere"}\n');
+    await mkdir(join(home, ".maestro", "runtime"), { recursive: true });
+    await writeFile(join(seatRoot, "oauth-token"), "sk-seat-token\n", { mode: 0o600 });
+    const codex = join(home, ".codex");
+    await mkdir(codex, { recursive: true });
+    await writeFile(join(codex, "maestro-lead.config.toml"), 'model = "opus"\ndeveloper_instructions = """\nRole: Lead.\n"""\n');
+    const room = join(home, "maestro");
+    await mkdir(join(room, ".maestro", "packs"), { recursive: true });
+    await writeFile(join(room, ".maestro", "packs", "0a1b.md"), "pinned pack\n");
+    await writeFile(join(room, "herdr-plugin.toml"), 'id = "maestro"\n');
+    await writeFile(join(room, "shellrc"), "alias hm=_maestro_home\n");
+    await writeFile(join(fixture.repo, ".maestro", "SLP.md"), "project pin\n");
+    const rc = `export OWNER_SETTING=kept\n${shellSourceLine}\n`;
+    await writeFile(join(home, ".zshrc"), rc);
+
+    const decoys = new Map([
+      [join(seatRoot, "notes.txt"), "a sibling of the seats\n"],
+      [join(home, ".maestro", "maestro.db"), "home store bytes\n"],
+      [join(home, ".maestro", "trust.json"), '{"trusted":true}\n'],
+      [join(codex, "maestro-mine.config.toml"), 'model = "gpt-5"\nmodel_provider = "mine"\n'],
+      [join(codex, "config.toml"), 'model = "gpt-5"\n'],
+      [join(room, "OWNER.md"), "# OWNER\n\n## Seats\n\nRecord a ruling with `maestro decide`.\n"],
+      [join(room, "SLP.md"), "# SLP v2 Workspace Pack\nowner edit\n"],
+      [join(room, "profiles", "lead.md"), "---\nharness: claude\n---\n"],
+      [join(room, ".maestro", "topic", "kept.md"), "a room topic\n"],
+      [join(linkedProjects, "session.jsonl"), "owner transcript\n"],
+      [join(linkedSeat, "settings.json"), "a directory a seat link pointed at\n"],
+    ]);
+    for (const [file, content] of decoys) {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, content);
+    }
+
+    const environment = { PATH: path, SHELL: "/bin/zsh" };
+    const first = await runCli(fixture, ["install"], environment);
+    expect({ exitCode: first.exitCode, stderr: first.stderr }).toMatchObject({ exitCode: 0 });
+    const pin = join(await realpath(fixture.repo), ".maestro", "SLP.md");
+    expect(first.stdout).toContain(
+      "\nretired: ~/.maestro/claude/lead, ~/.maestro/claude/peer, ~/.maestro/claude/team-supervisor, " +
+        "~/.maestro/claude/oauth-token, ~/.codex/maestro-lead.config.toml, ~/maestro/herdr-plugin.toml, " +
+        `~/maestro/shellrc, ~/maestro/.maestro/packs, ${pin}\n`,
+    );
+    expect(first.stdout).toContain(
+      "\nleft for the owner: ~/maestro/SLP.md, ~/maestro/OWNER.md, ~/maestro/profiles, the shellrc line in ~/.zshrc\n",
+    );
+    for (const gone of [
+      join(seatRoot, "lead"),
+      join(seatRoot, "peer"),
+      join(seatRoot, "team-supervisor"),
+      join(seatRoot, "oauth-token"),
+      join(codex, "maestro-lead.config.toml"),
+      join(room, "herdr-plugin.toml"),
+      join(room, "shellrc"),
+      join(room, ".maestro", "packs"),
+      pin,
+    ]) {
+      expect({ gone, exists: existsSync(gone) }).toEqual({ gone, exists: false });
+    }
+    for (const [file, content] of decoys) {
+      expect({ file, content: await readFile(file, "utf8") }).toEqual({ file, content });
+    }
+    for (const kept of [join(home, ".maestro", "source.json"), join(home, ".maestro", "runtime", "bin", "maestro.ts")]) {
+      expect({ kept, exists: existsSync(kept) }).toEqual({ kept, exists: true });
+    }
+    expect(await readFile(join(home, ".zshrc"), "utf8")).toBe(rc);
+
+    const second = await runInstalledCliAt(fixture, fixture.repo, ["install"], environment);
+    expect(second.exitCode).toBe(0);
+    expect(second.stdout).not.toContain("retired:");
+    expect(second.stdout).toContain("\nleft for the owner: ~/maestro/SLP.md, ~/maestro/OWNER.md, ~/maestro/profiles, the shellrc line in ~/.zshrc\n");
+    expect(await readFile(join(home, ".zshrc"), "utf8")).toBe(rc);
   });
 }, 30_000);

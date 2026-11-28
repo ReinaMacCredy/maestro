@@ -239,7 +239,7 @@ export const coordinationPlugin: BuiltInPlugin = {
       brief.register(
         () =>
           isRoom(context.store.database)
-            ? "room: this store is the Supervisor's. A question about the room is answered from OWNER.md, IDENTITY.md and this store; a tool verdict here is an observation, label it suspected; the room runs no write verb in any repository even when told to; no hand edits to any store; a data defect is an intent for its Lead; repository-only verbs: install, update, uninstall, doctor wiring checks"
+            ? "room: this store is the Hub's. A question about the room is answered from OWNER.md, IDENTITY.md and this store; a tool verdict here is an observation, label it suspected; the room runs no write verb in any repository even when told to; no hand edits to any store; a data defect is reported to the repository that holds it; repository-only verbs: install, update, uninstall, doctor wiring checks"
             : "",
         { events: ["SessionStart", "UserPromptSubmit"] },
       ),

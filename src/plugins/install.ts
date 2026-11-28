@@ -4,6 +4,7 @@ import {
   chmod,
   copyFile,
   cp,
+  lstat,
   mkdir,
   readdir,
   readFile,
@@ -12,7 +13,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { basename, delimiter, dirname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CliError, requiredPosition, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin } from "../kernel/loader.ts";
@@ -92,8 +93,6 @@ const managedAdapters = [
   ".claude/hooks/maestro-record.ts",
   ".codex/hooks/maestro-record.ts",
 ];
-const shellSourceLine =
-  '[[ -f "$HOME/maestro/shellrc" ]] && source "$HOME/maestro/shellrc" # maestro';
 
 function emptyObject(value: Record<string, unknown>): boolean {
   return Object.keys(value).length === 0;
@@ -271,26 +270,63 @@ export async function forgetRepository(home: string, repo: string): Promise<bool
   return true;
 }
 
-async function writeShellSource(home: string): Promise<boolean> {
-  const shell = basename(process.env.SHELL ?? "");
-  const rcName = shell === "zsh" ? ".zshrc" : shell === "bash" ? ".bashrc" : null;
-  if (!rcName) return false;
-  const shellRc = join(home, rcName);
-  const backup = `${shellRc}.maestro.bak`;
-  const existing = existsSync(shellRc) ? await readFile(shellRc, "utf8") : "";
-  const managedCount = existing.split("\n").filter((line) => line === shellSourceLine).length;
-  if (managedCount === 1) return true;
-  if (!existsSync(backup)) {
-    if (existsSync(shellRc)) {
-      await copyFile(shellRc, backup);
-    } else {
-      await writeFile(backup, "");
+const retiredSeatNames = ["lead", "peer", "team-supervisor"];
+
+async function present(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+async function retireSlpFiles(home: string, repo: string): Promise<string[]> {
+  const seatRoot = join(home, ".maestro", "claude");
+  const room = join(home, "maestro");
+  const codexSeats: string[] = [];
+  for (const seat of retiredSeatNames) {
+    const name = `maestro-${seat}.config.toml`;
+    const file = join(home, ".codex", name);
+    if (existsSync(file) && (await stat(file)).isFile() && renderedByMaestro(name, seat, await readFile(file, "utf8"))) {
+      codexSeats.push(file);
     }
   }
-  const retained = existing.split("\n").filter((line) => line !== shellSourceLine).join("\n");
-  const prefix = retained === "" || retained.endsWith("\n") ? retained : `${retained}\n`;
-  await writeFile(shellRc, `${prefix}${shellSourceLine}\n`);
-  return true;
+  const retired: string[] = [];
+  for (const path of [
+    ...retiredSeatNames.map((seat) => join(seatRoot, seat)),
+    join(seatRoot, "oauth-token"),
+    ...codexSeats,
+    join(room, "herdr-plugin.toml"),
+    join(room, "shellrc"),
+    join(room, ".maestro", "packs"),
+    join(repo, ".maestro", "SLP.md"),
+  ]) {
+    if (!(await present(path))) continue;
+    await rm(path, { recursive: true, force: true });
+    retired.push(path);
+  }
+  return retired;
+}
+
+async function slpFilesLeft(home: string, ownerBefore: string | null): Promise<string[]> {
+  const room = join(home, "maestro");
+  const left: string[] = [];
+  if (existsSync(join(room, "SLP.md"))) left.push(join(room, "SLP.md"));
+  if (ownerBefore !== null && /^## Seat|maestro decide|\bSLP\b/m.test(ownerBefore)) left.push(join(room, "OWNER.md"));
+  if (existsSync(join(room, "profiles"))) left.push(join(room, "profiles"));
+  for (const rcName of [".zshrc", ".bashrc"]) {
+    const rc = join(home, rcName);
+    if (existsSync(rc) && (await readFile(rc, "utf8")).includes("$HOME/maestro/shellrc")) {
+      left.push(`the shellrc line in ~/${rcName}`);
+    }
+  }
+  return left;
+}
+
+function homeRelative(home: string, path: string): string {
+  return path.startsWith(`${home}${sep}`) ? `~/${relative(home, path)}` : path;
 }
 
 async function initializeRoomStore(home: string, room: string, runtimeRoot: string): Promise<void> {
@@ -791,7 +827,11 @@ export const installPlugin: BuiltInPlugin = {
         await rm(watchShim, { force: true });
         await rm(observeShim, { force: true });
         await rm(sensorShim, { force: true });
+        const slpRetired = await retireSlpFiles(home, repo);
+        const ownerPath = join(home, "maestro", "OWNER.md");
+        const ownerBefore = existsSync(ownerPath) ? await readFile(ownerPath, "utf8") : null;
         const room = await scaffoldRoom(home);
+        const slpLeft = await slpFilesLeft(home, ownerBefore);
         const installed: InstallEvent = {
           binary: shim,
           home,
@@ -807,7 +847,6 @@ export const installPlugin: BuiltInPlugin = {
         const roomCodexHookTrustRecorded = await codexHookTrustRecorded(room, home);
         await initializeRoomStore(home, room, runtimeRoot);
         await registerRepository(home, repo);
-        const shellSourceWritten = await writeShellSource(home);
         context.log.append({
           type: "install",
           entityType: "repo",
@@ -826,10 +865,15 @@ export const installPlugin: BuiltInPlugin = {
               : "") +
             (skillSync ? `\n${formatSkillSync(skillSync)}` : "") +
             (retired ? `\n${retired}` : "") +
+            (slpRetired.length > 0
+              ? `\nretired: ${slpRetired.map((path) => homeRelative(home, path)).join(", ")}`
+              : "") +
+            (slpLeft.length > 0
+              ? `\nleft for the owner: ${slpLeft.map((path) => homeRelative(home, path)).join(", ")}`
+              : "") +
             pluginLines.map((line) => `\n${line}`).join("") +
             `\nroom: ${room}` +
             `\nregistered: ${resolve(repo)} in ${join(home, "maestro", "registry")}` +
-            (shellSourceWritten ? "" : `\nadd this line to your shell startup file: ${shellSourceLine}`) +
             (roomCodexHookTrustRecorded
               ? "\nroom Codex hooks: Codex has recorded trust for both hooks (the hash is not verifiable here); re-check with /hooks if they stop firing"
               : `\nroom Codex setup: trust ${room} when Codex asks, then open /hooks and trust both room-local Maestro hooks; start a new Codex session afterward`) +
