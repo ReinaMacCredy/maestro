@@ -85,6 +85,7 @@ installPlugin
 installStampFile
 isRoom
 latestCheckpoints
+latestGrant
 legacyPlugin
 lessonPlugin
 lessonsPendingLine

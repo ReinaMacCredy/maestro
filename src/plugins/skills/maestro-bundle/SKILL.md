@@ -30,8 +30,10 @@ and is reported. `maestro bundle close` stays the manual path.
 
 Follow [Bundle contract](~/maestro/WORKFLOW.md#bundle-contract-tier-full).
 Use `maestro handoff <bundle-id>` to render NOTES.md from work, decisions,
-failures, and the latest checkpoint. Fill only placeholders the
-store cannot prove, including original authorization and retained gates.
+failures, the latest checkpoint, and the newest `grant:` note as Authority;
+a re-run refreshes what it rendered and keeps a section you edited. Fill only
+placeholders the store cannot prove, including original authorization and
+retained gates when no `grant:` note holds them.
 Use `maestro bundle show <id>` to read the contract and linked decisions.
 Never create root `SPEC-*`, `NOTES-*`, or `VERIFY-*` files.
 
@@ -95,9 +97,8 @@ Then decide which of three cases this is; the destination differs:
 
 1. **Continuation with a bundle.** A future session, in any tool, continues
    this bundle in this workspace. The handoff IS the rendered NOTES.md
-   covering every section the trio contract names, with a `Driver:` line
-   naming the tool expected to resume. The bundle stays active; the next
-   session's resume protocol must find it.
+   covering every section the trio contract names. The bundle stays active;
+   the next session's resume protocol must find it.
 2. **Transfer.** The work leaves this workspace, to a person, another repo,
    or an agent that will not resume the bundle. Write the standalone document
    below, then close the bundle per `maestro-verify`'s close order, citing

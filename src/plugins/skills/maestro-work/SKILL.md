@@ -96,7 +96,7 @@ Smallest new information needed: <next fact that would change the approach>
 
 - Keep a checkpoint on the active item when state or the next action
   meaningfully changes, and before any handoff:
-  `maestro work note <id> "checkpoint:\nplaybook: <name> step <n>\nstate: <where it stands>\nnext: <concrete action>\navoid: <what not to repeat>"`.
+  `maestro work note <id> "checkpoint:\nstate: <where it stands>\nnext: <concrete action>\navoid: <what not to repeat>"`.
   Include the base, task-owned dirty paths, original authorization and
   retained gates for a successor. Only the latest one counts; the brief
   prints its `next:` line back after a compaction, and `maestro handoff` renders it into
@@ -107,9 +107,9 @@ Smallest new information needed: <next fact that would change the approach>
   as [Completion and delivery](~/maestro/WORKFLOW.md#completion-and-delivery)
   says. Report pending delivery approval separately from completion. In a
   bundle, run `maestro handoff <bundle-id>` before closing the work item:
-  it renders NOTES.md from the store (work, decisions, `failed:`
-  and `checkpoint:` notes, base commit); hand-edit only Authority and
-  whatever the store cannot derive, never the rendered sections.
+  it renders NOTES.md from the store (work, decisions, `failed:`,
+  `checkpoint:` and `grant:` notes, base commit); hand-edit only the
+  placeholders it leaves, never the rendered sections.
 
 When the scope is done and the checks are green: Light closes with
 `maestro work done`; a Full bundle routes to `maestro-verify`.

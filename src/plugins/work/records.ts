@@ -62,6 +62,22 @@ export function latestCheckpoints(
   return checkpoints;
 }
 
+export function latestGrant(
+  database: Database,
+  workIds: string[],
+): { text: string; workId: string } | null {
+  if (workIds.length === 0) return null;
+  const placeholders = workIds.map(() => "?").join(", ");
+  const row = database
+    .query<{ text: string; work_id: string }, string[]>(
+      `SELECT work_id, text FROM work_notes
+       WHERE work_id IN (${placeholders}) AND SUBSTR(text, 1, 6) = 'grant:'
+       ORDER BY id DESC LIMIT 1`,
+    )
+    .get(...workIds);
+  return row ? { text: row.text, workId: row.work_id } : null;
+}
+
 function parseCheckpoint(text: string): Checkpoint {
   const fields: Checkpoint = { avoid: "", next: "", state: "" };
   // Agents typing the doc example in a shell send a literal backslash-n; accept both.

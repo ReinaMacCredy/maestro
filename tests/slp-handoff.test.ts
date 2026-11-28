@@ -130,7 +130,7 @@ test("168 handoff renders every store-provable NOTES section", async () => {
   });
 });
 
-test("169 handoff preserves human sections and leaves its own second run byte-identical", async () => {
+test("169 handoff preserves human sections and a second run with nothing new leaves the file byte-identical", async () => {
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
     expect((await runCli(fixture, ["bundle", "open", "handoff-idempotent"])).exitCode).toBe(0);
@@ -157,8 +157,99 @@ test("169 handoff preserves human sections and leaves its own second run byte-id
     expect(second.exitCode).toBe(0);
     expect(await Bun.file(notesPath).text()).toBe(afterFirst);
     expect(second.stdout).toContain(
-      "left alone: Base, Current State, Next Action, Authority, Failed approaches, Do not repeat",
+      "wrote: Current State, Authority, Failed approaches, Do not repeat\nleft alone: Base, Next Action",
     );
+  });
+});
+
+test("682 a second handoff refreshes the sections it rendered and leaves a hand-filled one alone", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    const work = idFrom(await runCli(fixture, ["work", "add", "refresh packet work"]));
+    expect(
+      (await runCli(fixture, ["work", "note", work, "checkpoint:\nstate: first state\nnext: first next"]))
+        .exitCode,
+    ).toBe(0);
+    expect((await runCli(fixture, ["bundle", "open", "handoff-refresh", "--work", work])).exitCode)
+      .toBe(0);
+    expect((await runCli(fixture, ["handoff", "handoff-refresh"])).exitCode).toBe(0);
+    const notesPath = join(fixture.repo, ".maestro", "bundle", "handoff-refresh", "NOTES.md");
+    const first = await Bun.file(notesPath).text();
+    expect(first).toContain(`Checkpoint:\n- ${work}: first state`);
+    await writeFile(
+      notesPath,
+      first.replace(`## Next Action\n\n- ${work}: first next`, "## Next Action\n\nRun the release audit."),
+    );
+
+    expect(
+      (await runCli(fixture, ["work", "note", work, "checkpoint:\nstate: second state\nnext: second next"]))
+        .exitCode,
+    ).toBe(0);
+    expect((await runCli(fixture, ["work", "note", work, "failed: the first path"])).exitCode).toBe(0);
+    const second = await runCli(fixture, ["handoff", "handoff-refresh"]);
+    expect(second.exitCode).toBe(0);
+    expect(second.stdout).toContain(
+      "wrote: Current State, Authority, Failed approaches, Do not repeat\nleft alone: Base, Next Action",
+    );
+    const notes = await Bun.file(notesPath).text();
+    expect(notes).toContain(`Checkpoint:\n- ${work}: second state`);
+    expect(notes).not.toContain("first state");
+    expect(notes).toContain("## Next Action\n\nRun the release audit.");
+    expect(notes).not.toContain("second next");
+    expect(notes).toContain(`## Failed approaches\n\n- ${work}: failed: the first path`);
+  });
+});
+
+test("683 handoff fills Authority from the newest grant note and keeps a hand-filled Authority", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    const first = idFrom(await runCli(fixture, ["work", "add", "granted work"]));
+    const second = idFrom(await runCli(fixture, ["work", "add", "other linked work"]));
+    expect(
+      (await runCli(fixture, ["bundle", "open", "handoff-grant", "--work", first, "--work", second]))
+        .exitCode,
+    ).toBe(0);
+    const notesPath = join(fixture.repo, ".maestro", "bundle", "handoff-grant", "NOTES.md");
+    expect((await runCli(fixture, ["work", "note", first, "grant: older quote"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "note", second, "grant: \"push it\" (owner)"])).exitCode)
+      .toBe(0);
+    expect((await runCli(fixture, ["work", "note", first, "not a grant: decoy"])).exitCode).toBe(0);
+
+    expect((await runCli(fixture, ["handoff", "handoff-grant"])).exitCode).toBe(0);
+    const granted = await Bun.file(notesPath).text();
+    expect(granted).toContain(`## Authority\n\n- ${second}: grant: "push it" (owner)\n\n## Failed approaches`);
+    expect(granted).not.toContain("older quote");
+
+    await writeFile(
+      notesPath,
+      granted.replace(`- ${second}: grant: "push it" (owner)`, "Transferred: the release step"),
+    );
+    expect((await runCli(fixture, ["work", "note", first, "grant: newest quote"])).exitCode).toBe(0);
+    const again = await runCli(fixture, ["handoff", "handoff-grant"]);
+    expect(again.exitCode).toBe(0);
+    expect(again.stdout).toContain("left alone: Base, Authority");
+    const kept = await Bun.file(notesPath).text();
+    expect(kept).toContain("## Authority\n\nTransferred: the release step\n\n");
+    expect(kept).not.toContain("newest quote");
+  });
+});
+
+test("684 handoff refreshes a placeholder section an older handoff left without a record", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    const work = idFrom(await runCli(fixture, ["work", "add", "upgraded packet work"]));
+    expect((await runCli(fixture, ["bundle", "open", "handoff-upgrade", "--work", work])).exitCode)
+      .toBe(0);
+    const notesPath = join(fixture.repo, ".maestro", "bundle", "handoff-upgrade", "NOTES.md");
+    const scaffold = await Bun.file(notesPath).text();
+    await writeFile(
+      notesPath,
+      scaffold.replace("## Current State\n\n", `## Current State\n\n${placeholder}\n\n`),
+    );
+    const rendered = await runCli(fixture, ["handoff", "handoff-upgrade"]);
+    expect(rendered.exitCode).toBe(0);
+    expect(rendered.stdout).toContain("left alone: Base\n");
+    expect(await Bun.file(notesPath).text()).toContain(`## Current State\n\nWork:\n- ${work} [open] upgraded packet work`);
   });
 });
 

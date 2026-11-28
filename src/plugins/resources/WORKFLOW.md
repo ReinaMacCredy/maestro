@@ -193,9 +193,10 @@ other discovery becomes a finding for the user.
   expansion needs the user.
 - `NOTES.md` is a pure handoff, rendered by `maestro handoff <id>` from the
   store, never authored or appended: Current State, Next Action, Authority
-  transferred and retained, Failed approaches, Do not repeat,
-  `Base: <commit>`, `Driver: <tool>`. Hand-edit only the placeholders it
-  leaves. Re-run at handoff or a meaningful checkpoint, not every reply.
+  from the newest `grant:` note, Failed approaches, Do not repeat,
+  `Base: <commit>`. Hand-edit only the placeholders it leaves; a re-run
+  refreshes every section it rendered and leaves a hand-edited one alone.
+  Re-run at handoff or a meaningful checkpoint, not every reply.
   History lives in the store: `maestro work note`, decisions; the latest
   `checkpoint:` note (state / next / avoid) is what survives a compaction.
 - `VERIFY.md` is the scenario table drafted at design time and filled at
@@ -392,9 +393,8 @@ demos, mockups, captures, sub-agent reports, inventories, plan briefs, owner
 notes) go in the folder `maestro topic path <slug>` prints
 (`.maestro/topic/<slug>/`, git-ignored), never in `docs/` or the source
 tree, whatever precedent the repository shows; `maestro topic list` lists
-the topics with their file counts. A bundle opened for the topic links that
-folder from NOTES.md. Only what the user asks to keep as documentation moves
-into `docs/`.
+the topics with their file counts. Only what the user asks to keep as
+documentation moves into `docs/`.
 
 ## Writing the reply
 

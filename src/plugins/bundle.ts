@@ -11,6 +11,7 @@ import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
 import { resolveStoreLocation, tableExists } from "../kernel/store.ts";
 import { resolveHubRoom, samePath } from "./home.ts";
 import { latestCheckpoints, type WorkRecord, type WorkService } from "./work.ts";
+import { latestGrant } from "./work/records.ts";
 
 export interface BundleRecord {
   id: string;
@@ -396,23 +397,41 @@ function scaffoldBodies(id: string): Map<HandoffSectionName, string> {
   );
 }
 
+function bodyDigest(body: string): string {
+  return Bun.hash(body).toString(16);
+}
+
 function replaceUntouchedSections(
   id: string,
   notes: string,
   content: Map<HandoffSectionName, string>,
-): { leftAlone: HandoffSectionName[]; notes: string; written: HandoffSectionName[] } {
+  rendered: Record<string, string>,
+): {
+  leftAlone: HandoffSectionName[];
+  notes: string;
+  rendered: Record<string, string>;
+  written: HandoffSectionName[];
+} {
   const scaffold = scaffoldBodies(id);
   const sections = notesSections(notes);
   const replacements = new Map<number, string>();
   const written: HandoffSectionName[] = [];
   const leftAlone: HandoffSectionName[] = [];
+  const digests: Record<string, string> = {};
   for (const name of handoffSectionNames) {
     const section = sections.find((candidate) => candidate.name === name);
-    if (!section || section.body !== scaffold.get(name)) {
+    const derived = section !== undefined && (
+      section.body === scaffold.get(name) ||
+      section.body === `\n${handoffPlaceholder}\n\n` ||
+      bodyDigest(section.body) === rendered[name]
+    );
+    if (!section || !derived) {
       leftAlone.push(name);
       continue;
     }
-    replacements.set(section.bodyStart, `\n${content.get(name) ?? handoffPlaceholder}\n\n`);
+    const body = `\n${content.get(name) ?? handoffPlaceholder}\n\n`;
+    replacements.set(section.bodyStart, body);
+    digests[name] = bodyDigest(body);
     written.push(name);
   }
   let output = "";
@@ -423,7 +442,7 @@ function replaceUntouchedSections(
     output += notes.slice(cursor, section.bodyStart) + replacement;
     cursor = section.bodyEnd;
   }
-  return { leftAlone, notes: output + notes.slice(cursor), written };
+  return { leftAlone, notes: output + notes.slice(cursor), rendered: digests, written };
 }
 
 // Hub finding F4 (w734): an older store links bundles to slp_work ids, so work_id
@@ -493,6 +512,7 @@ function handoffContent(
   const failed = failedNotesForWork(context, workIds).map(
     (note) => `- ${note.workId}: ${note.text}`,
   );
+  const grant = latestGrant(context.store.database, workIds);
   const checkpoints = latestCheckpoints(context.store.database, workIds);
   const checkpointLines = (field: "avoid" | "next" | "state") =>
     workIds.flatMap((workId) => {
@@ -507,7 +527,7 @@ function handoffContent(
   return new Map([
     ["Current State", currentState.join("\n") || handoffPlaceholder],
     ["Next Action", checkpointLines("next").join("\n") || handoffPlaceholder],
-    ["Authority", handoffPlaceholder],
+    ["Authority", grant ? `- ${grant.workId}: ${grant.text}` : handoffPlaceholder],
     ["Failed approaches", failed.join("\n") || handoffPlaceholder],
     ["Do not repeat", checkpointLines("avoid").join("\n") || handoffPlaceholder],
   ]);
@@ -720,10 +740,16 @@ export const bundlePlugin: BuiltInPlugin = {
           }
           const original = await file.text();
           const workIds = linkedWorkIds(context, id);
+          const previous = context.log
+            .list("bundle", id)
+            .findLast((event) => event.type === "bundle.handoff")?.payload as
+            | { rendered?: Record<string, string> }
+            | undefined;
           const sectionResult = replaceUntouchedSections(
             id,
             original,
             handoffContent(context, workIds),
+            previous?.rendered ?? {},
           );
           const baseResult = replaceScaffoldBase(
             sectionResult.notes,
@@ -742,7 +768,7 @@ export const bundlePlugin: BuiltInPlugin = {
             type: "bundle.handoff",
             entityType: "bundle",
             entityId: id,
-            payload: { leftAlone, written },
+            payload: { leftAlone, rendered: sectionResult.rendered, written },
           });
           return {
             data: { bundle, leftAlone, notesPath, written },
