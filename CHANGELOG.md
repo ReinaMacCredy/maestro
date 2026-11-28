@@ -11,6 +11,101 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 ## [Unreleased]
 
+## [0.128.0] - 2026-11-29
+
+A context-density release. The memory index every session loads carries user,
+feedback and reference facts only; the team layer and the session and lease
+mechanism are removed; and `work start`, `topic list` and `handoff` return
+what an agent needs next instead of everything they know. Stored data stays
+readable: no table is dropped and no row is removed (d921, d922, d923, d924).
+
+### Removed
+
+- The `slp` plugin with its Herdr runtime, seat files and the `slp` recipe.
+  `maestro team`, `slp`, `decide`, `status` and `work take|return|accept`
+  answer UNKNOWN_VERB. A ruling the plugin stored stays readable through
+  `decision show` and `search`, and new ids stay above the old ones (d922).
+- Sessions and the work lease. No command needs or prints a session id, the
+  event log records no actor, and `maestro work release` and `work reclaim`
+  are gone. Nothing in the store keeps two agents off one card (d922, d923).
+- The bundle resume gate: `maestro bundle open <id>` on an existing bundle
+  answers DUPLICATE and names `maestro bundle show <id>`.
+- The Supervisor text, `shellrc` and `SLP.md` in the Hub scaffold.
+
+### Added
+
+- `maestro memory kind <fact> <kind>` changes a fact's kind and re-renders the
+  index. A kind set this way survives a later ingest of the same fact.
+- `maestro memory list --stale` lists active facts that name, in a code span,
+  a `maestro` verb this binary does not register. It is an audit list: it
+  withholds nothing and writes nothing (d924).
+- `references/writer.md` in the `maestro-work` skill: the lanes, the handback
+  packet, the writing rules and the red flags a writing sub-agent needs, in a
+  file half the size of the skill.
+
+### Changed
+
+- The rendered index (`~/maestro/MEMORY.md`) lists user, feedback and
+  reference facts in lines of at most 140 characters and counts project facts
+  in one closing line. Project facts stay reachable through `memory show` and
+  `search`, and the session brief names the current repository's eight newest
+  ones. `memory ingest` and `memory render` print the index size and one
+  advisory line past 14,336 bytes; nothing is refused (d921).
+- `maestro work start <id>` marks a card active with no holder and prints its
+  acceptance, its three newest locked decisions with a count of the rest, its
+  open children, the latest checkpoint's `next:` and the close command, in at
+  most 1,200 bytes for any script. A second start on an active card writes
+  nothing. `work done` closes an open or an active card, and `work list`
+  prints each active card's last-event age (d923).
+- A check-only close (`work done <id> --check "<command>"`) writes the command
+  on one line, capped at 160 bytes, and its exit code into the evidence, so
+  `search` and `handoff` show it. The command line is copied into NOTES.md by
+  `handoff`, so it must hold no secret.
+- `maestro topic list` prints one line per topic with its file count; the
+  JSON form carries `fileCount` in place of the `files` array.
+- `maestro handoff` refreshes the sections it rendered on every run and keeps
+  a section a person edited. Authority is filled from the newest `grant:`
+  note. To hand a section back, replace its body with the placeholder.
+- The session brief, the hook output and the MCP instructions print no held
+  work, no peers, no LESSONS_PENDING packet and no buffer-fact count. They
+  name the `next:` of the three most recently checkpointed active cards.
+  `maestro doctor` prints the lesson and buffer lines, also when it exits
+  with issues.
+- One rule, one place. The delegation rules and the commit grant live in
+  `~/maestro/WORKFLOW.md` and the five-runs measurement rule in
+  `PRINCIPLES.md`; the recipes cite them. The brief, WORKFLOW.md, the skills,
+  README and the site agree that a session change alone earns no bundle, that
+  a finding is never a new card, that three failures is the stop threshold,
+  and that a checkpoint note with `state:`, `next:` and `avoid:` lines is
+  what `handoff` renders.
+- Testing discipline in `~/maestro/WORKFLOW.md`: a fix is proven by its
+  reproduction before and after, and a small behavior change by one run of the
+  product; either leaves a permanent test only for a stated reason.
+- Search snippets and the `work start` lines are capped in UTF-8 bytes at a
+  code-point boundary.
+- Every shipped skill was reviewed against the tree; the next review is due
+  2027-02-28.
+
+### Fixed
+
+- `search` printed the session id an older release stored with a prompt.
+- The read-only help footer and the `policy-card-budget` description named
+  sessions and leases the binary no longer has.
+
+### Upgrade notes
+
+- `maestro install`, `update` and `uninstall` remove the seat directories,
+  the seat token and the slp files an earlier release wrote under
+  `~/.maestro` and the Hub room, and print what they left for the owner. They
+  refuse to delete inside a symlinked seat root or room.
+- A repository wired by 0.127 keeps working: its hook file runs against this
+  binary. Re-run `maestro install` there to get the shorter hook.
+- A store written by 0.127 keeps its `sessions` rows and its `held_by` and
+  `reclaim_*` columns untouched. A store this release creates has no
+  `sessions` table, so 0.127 run with `MAESTRO_READ_ONLY=1` cannot read it; a
+  writable 0.127 command recreates the table.
+- A consumer of `maestro topic list --json` reads `fileCount`, not `files`.
+
 ## [0.127.0] - 2026-11-25
 
 A debloat release. The command line loses the features the usage data showed
