@@ -47,7 +47,7 @@ the lead.
    - The delegate keeps only the comments `maestro recipe show no-comments`
      keeps. Edits stay surgical. Upstream-derived files are re-grounded against
      their source. A shared-primitive improvement is ported to every consumer,
-     and each consumer is verified. Under a commit grant, commit liberally.
+     and each consumer is verified. Under a delivery grant, commit liberally.
 5. Verify on the running product through the repository's verify-<repo> skill
    (`maestro recipe show verification-skill`), and name the evidence layer the
    proof reached (maestro-verify's evidence layers). "Inconclusive" or a run

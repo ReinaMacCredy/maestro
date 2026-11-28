@@ -16,8 +16,9 @@ Method: the playbook for the task (`~/maestro/WORKFLOW.md#routing`,
 for the tier rule (quickfix: a one-sentence diff with no Full trigger, done
 directly with inline verification and no record; Light: a work item; Full: a
 bundle). Bundles live in `.maestro/bundle/<id>/` (SPEC/NOTES/VERIFY); NOTES.md
-is an overwrite-only handoff, and history lives in the store (`maestro work
-note`, decisions), never in the file.
+is the handoff `maestro handoff` renders from the store (a re-run refreshes
+what it rendered and keeps hand-edited sections), and history lives in the
+store (`maestro work note`, decisions), never in the file.
 
 Rules:
 

@@ -31,9 +31,11 @@ and is reported. `maestro bundle close` stays the manual path.
 Follow [Bundle contract](~/maestro/WORKFLOW.md#bundle-contract-tier-full).
 Use `maestro handoff <bundle-id>` to render NOTES.md from work, decisions,
 failures, the latest checkpoint, and the newest `grant:` note as Authority;
-a re-run refreshes what it rendered and keeps a section you edited. Fill only
-placeholders the store cannot prove, including original authorization and
-retained gates when no `grant:` note holds them.
+a re-run refreshes what it rendered and keeps a section you edited. To hand
+an edited section back, replace its body with `<!-- handoff: unfilled -->`.
+A `grant:` note names what it transfers and what stays retained, and a later
+grant restates both, because only the newest renders. Fill only placeholders
+the store cannot prove.
 Use `maestro bundle show <id>` to read the contract and linked decisions.
 Never create root `SPEC-*`, `NOTES-*`, or `VERIFY-*` files.
 
@@ -92,7 +94,7 @@ transferred and retained, Failed approaches, and Do not repeat.
 
 ## Hand-off
 
-Run `maestro handoff <bundle-id>` to seed untouched NOTES.md sections when a bundle exists.
+When a bundle exists, run `maestro handoff <bundle-id>`: it renders NOTES.md from the store, refreshes what it rendered and keeps hand-edited sections.
 Then decide which of three cases this is; the destination differs:
 
 1. **Continuation with a bundle.** A future session, in any tool, continues
@@ -104,7 +106,8 @@ Then decide which of three cases this is; the destination differs:
    below, then close the bundle per `maestro-verify`'s close order, citing
    the handoff target.
 3. **No bundle.** For tracked work, save the continuation packet as a
-   `checkpoint:` work note with original authorization and retained gates.
+   `checkpoint:` work note (state / next / avoid), with original authorization
+   and retained gates in a `grant:` note.
    If an untracked quickfix needs continuation, create a Light work item.
    For a transfer outside this workspace, provide a standalone document in
    the OS temporary directory, report its path, and transfer it to the recipient;

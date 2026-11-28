@@ -196,6 +196,7 @@ other discovery becomes a finding for the user.
   from the newest `grant:` note, Failed approaches, Do not repeat,
   `Base: <commit>`. Hand-edit only the placeholders it leaves; a re-run
   refreshes every section it rendered and leaves a hand-edited one alone.
+  To hand a section back, replace its body with `<!-- handoff: unfilled -->`.
   Re-run at handoff or a meaningful checkpoint, not every reply.
   History lives in the store: `maestro work note`, decisions; the latest
   `checkpoint:` note (state / next / avoid) is what survives a compaction.

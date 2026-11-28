@@ -511,7 +511,10 @@ test("U24 [lint] the brief, WORKFLOW.md, the skills, the recipes, README and the
     const start = await runCli(fixture, ["hook", "record", "--event", "SessionStart"]);
     expect(start.exitCode).toBe(0);
     expect(start.stdout).not.toMatch(/multi-session|large or risky/i);
-    expect(start.stdout).toContain("never a session change alone: maestro bundle open <id> --work <workId>\n");
+    const bundleLine = start.stdout.split("\n").find((line) => line.includes("maestro bundle open")) ?? "";
+    expect(bundleLine).toBe("  bundle for high-risk scope, coordinated writers or the user's ask: maestro bundle open <id> --work <workId>");
+    expect(bundleLine.length).toBeLessThanOrEqual(110);
+    expect(bundleLine).not.toMatch(/session/);
     expect(start.stdout).toContain("  a finding is a note or a report, never a new card; rules: ~/maestro/WORKFLOW.md\n");
   });
 
@@ -528,7 +531,57 @@ test("U24 [lint] the brief, WORKFLOW.md, the skills, the recipes, README and the
 
   const verify = flat(await read("src/plugins/skills/maestro-verify/SKILL.md"));
   expect(verify).not.toMatch(/close-out line|add a dated/i);
-  expect(verify).toContain("as a `checkpoint:` note on the work item, then run `maestro handoff <bundle-id>` one last time");
+  expect(verify).toContain("Write a `checkpoint:` note on the work item; handoff reads only its");
+  expect(verify).toContain("Then run `maestro handoff <bundle-id>` one last time");
+});
+
+test("U33 [lint] checkpoint texts name the fields handoff renders, one failure count, no skill hand-writes NOTES.md, writer.md reaches Testing discipline, and handoff is described as it behaves", async () => {
+  const root = join(import.meta.dir, "..");
+  const flat = async (path: string) => (await Bun.file(join(root, path)).text()).replaceAll(/\s+/g, " ");
+
+  const verify = await flat("src/plugins/skills/maestro-verify/SKILL.md");
+  expect(verify).toContain("handoff reads only its `state:`, `next:` and `avoid:` lines. The one `state:` line holds the verdict, its evidence and the candidate");
+  expect(verify).toContain("`next:` holds the pending delivery action, or `none pending`; `avoid:` repeats the current one.");
+  expect(verify).toContain("Current State shows the verdict and Next Action the delivery step.");
+  expect(verify).toContain("so that note names what it transfers and what stays retained");
+  expect(verify).not.toContain("Authority placeholder");
+  const work = await flat("src/plugins/skills/maestro-work/SKILL.md");
+  expect(work).toContain("Only those three lines are read back: put the base and task-owned dirty paths on `state:`, and record original authorization and retained gates as a `grant:` note.");
+  expect(work).toContain("To pick a lane, read only the Lanes section of [references/writer.md](references/writer.md#lanes)");
+  const bundle = await flat("src/plugins/skills/maestro-bundle/SKILL.md");
+  expect(bundle).toContain("A `grant:` note names what it transfers and what stays retained");
+  expect(bundle).toContain("with original authorization and retained gates in a `grant:` note");
+  expect(bundle).not.toMatch(/checkpoint:` work note with original authorization/);
+
+  const principles = await flat("src/plugins/resources/PRINCIPLES.md");
+  expect(principles).toContain("**Attack the Premise.** Three or more fixes that share one premise");
+  expect(principles).toContain("Apply when three or more fixes that share one premise");
+  expect(principles).not.toMatch(/two or more fixes/i);
+  expect(principles).toContain("For a performance number or any other noisy measured number, run each side at least five times alternating");
+
+  for (const path of ["src/plugins/skills/maestro-design/SKILL.md", "src/plugins/skills/maestro-questionnaire/SKILL.md"]) {
+    const text = await flat(path);
+    expect({ path, handWritten: /seed NOTES\.md|NOTES\.md Next Action|clear the Next Action/.test(text) }).toEqual({ path, handWritten: false });
+    expect({ path, rendered: /write a( new)? `checkpoint:` note[^.]*`maestro handoff </.test(text) }).toEqual({ path, rendered: true });
+  }
+  expect(await flat("src/plugins/skills/maestro-design/SKILL.md")).toContain("the original authorization as a `grant:` note");
+
+  const writer = await Bun.file(join(skillsRoot, "maestro-work", "references", "writer.md")).text();
+  expect(writer).toContain("[Testing discipline](~/maestro/WORKFLOW.md#testing-discipline)");
+  expect(Buffer.byteLength(writer)).toBeLessThan(5000);
+
+  const workflow = await Bun.file(join(root, "src", "plugins", "resources", "WORKFLOW.md")).text();
+  expect(sectionOf(workflow, "## Bundle contract (tier Full)").replaceAll(/\s+/g, " ")).toContain("To hand a section back, replace its body with `<!-- handoff: unfilled -->`.");
+  for (const path of ["src/plugins/bundle.ts", "src/plugins/skills/maestro-bundle/SKILL.md", "site/src/content/docs/reference/cli.md", "README.md", "AGENTS.md"]) {
+    const text = await flat(path);
+    expect({ path, refresh: text.includes("refreshes what it rendered and keeps hand-edited sections") }).toEqual({ path, refresh: true });
+    expect({ path, stale: /seeds? untouched|fills untouched|seeds a bundle|overwrite-only/i.test(text) }).toEqual({ path, stale: false });
+  }
+  expect(await flat("src/plugins/recipes/bug-fix.md")).not.toContain("renders it into NOTES.md");
+  for (const name of ["feature", "hillclimb"]) {
+    const text = await flat(`src/plugins/recipes/${name}.md`);
+    expect({ name, commitGrant: text.includes("commit grant"), deliveryGrant: text.includes("under a delivery grant") || text.includes("Under a delivery grant") }).toEqual({ name, commitGrant: false, deliveryGrant: true });
+  }
 });
 
 test("U26 [lint] a writer is pointed at references/writer.md and the skill keeps dispatch and record", async () => {

@@ -33,14 +33,17 @@ recipient knows and what the user needs.
    owns the decision, write it to
    `.maestro/bundle/<bundle-id>/QUESTIONNAIRE-<slug>.md`, record the wait as
    `maestro work note <id> "blocked: questionnaire <slug> sent to <role>"`,
-   and set the bundle's NOTES.md Next Action to the return of the answers;
+   write a `checkpoint:` note whose `next:` line is the return of the
+   answers, keeping its `state:` and `avoid:` lines current, and run
+   `maestro handoff <bundle-id>`;
    otherwise write `questionnaire-<slug>.md` in the current directory. Report
    the path. Done when the file exists and every item the user named in step
    2 is covered by a question.
 
 When the answers come back, they are settled forks: record each as
 `maestro decision add "<answer>" --rationale "<why, per <recipient>>" --work <id>`,
-and clear the Next Action. The filled
+then write a new `checkpoint:` note whose `next:` line is the step the
+answers unblock and run `maestro handoff <bundle-id>` again. The filled
 questionnaire is the evidence the decision cites.
 
 ## Document structure

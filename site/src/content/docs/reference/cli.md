@@ -101,8 +101,9 @@ maestro handoff <bundle-id>
 - `show` prints the three files, linked work and decisions.
 - `list` prints active bundles, most recently updated first, then a count of
   archived ones; `--all` lists those too.
-- `handoff` fills untouched sections of a bundle's `NOTES.md` from the store
-  and Git.
+- `handoff` renders a bundle's `NOTES.md` from the store and Git; a re-run
+  refreshes what it rendered and keeps hand-edited sections. To hand a section
+  back, replace its body with `<!-- handoff: unfilled -->`.
 
 ### `lesson`
 

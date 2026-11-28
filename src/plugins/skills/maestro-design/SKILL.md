@@ -129,8 +129,10 @@ Then exit by [Tiers](~/maestro/WORKFLOW.md#tiers):
   `maestro bundle show <id>` renders them). Plan checks using
   [Testing discipline](~/maestro/WORKFLOW.md#testing-discipline), including
   existing checks and necessary new tests, not a test quota. Draft VERIFY.md
-  from acceptance, relevant risks, and anti-goals; seed NOTES.md with Current
-  State, Next Action, original authorization, and `Base:`.
+  from acceptance, relevant risks, and anti-goals; then write a `checkpoint:`
+  note (`state:`, `next:`) and the original authorization as a `grant:` note
+  on the work item, and run `maestro handoff <id>` to render NOTES.md,
+  `Base:` included.
 
 A SPEC that locks a decision on a derived artifact - a module map, a dependency
 graph, a measured table - ships that artifact in the bundle beside SPEC.md,

@@ -24,7 +24,7 @@ Ported from pstack's principles (Lauren Tan, MIT; notice in THIRD_PARTY.md).
 - **Laziness Protocol.** Refactoring, sizing a diff, or tempted to add abstractions, layers, or signal threading. Bias to deletion and the smallest change that solves the problem.
 - **Foundational Thinking.** Before writing logic, when choosing core types and data structures, sequencing scaffold before features, or asking what concurrent actors share.
 - **Redesign from First Principles.** Integrating a new requirement into an existing design. Redesign as if it had been foundational from day one.
-- **Attack the Premise.** Two or more fixes that share one premise have failed the same gate. Write the premise down and test it directly before you write another fix that assumes it.
+- **Attack the Premise.** Three or more fixes that share one premise have failed the same gate. Write the premise down and test it directly before you write another fix that assumes it.
 - **Subtract Before You Add.** Sequencing an addition, refactor, or rewrite. Remove dead weight first, then build on the simpler base.
 - **Minimize Reader Load.** Reviewing or shaping code that's hard to trace. Count layers and hidden state, collapse one-caller wrappers, shrink mutable scope.
 - **Outcome-Oriented Execution.** Planned rewrites and migrations with explicit phase boundaries. Converge on the target architecture. Do not preserve throwaway compatibility states.
@@ -131,7 +131,7 @@ an existing design.
 
 ## Attack the Premise
 
-Apply when two or more fixes that share one premise have failed the same
+Apply when three or more fixes that share one premise have failed the same
 gate. `~/maestro/WORKFLOW.md#recovery-and-verification` owns repeated failure
 and the record of the shared assumption. This section adds the direct test.
 Write the premise down as the one sentence every failed fix assumed. Then find
@@ -611,9 +611,9 @@ think.
   the limiter in a work note (`maestro work note <id> "..."`) or a linked
   artifact.
 
-For a performance number, run each side at least five times alternating
-under production settings, count errors, confirm the work ran, and name the
-limiter. For an eval result, ask the same of
+For a performance number or any other noisy measured number, run each side
+at least five times alternating under production settings, count errors,
+confirm the work ran, and name the limiter. For an eval result, ask the same of
 the trials. Did every run do the task, does the gap hold across trials and
 models, and does the scenario matter?
 

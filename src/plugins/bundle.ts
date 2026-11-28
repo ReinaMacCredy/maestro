@@ -398,7 +398,7 @@ function scaffoldBodies(id: string): Map<HandoffSectionName, string> {
 }
 
 function bodyDigest(body: string): string {
-  return Bun.hash(body).toString(16);
+  return Bun.hash(body.trimEnd()).toString(16);
 }
 
 function replaceUntouchedSections(
@@ -420,9 +420,10 @@ function replaceUntouchedSections(
   const digests: Record<string, string> = {};
   for (const name of handoffSectionNames) {
     const section = sections.find((candidate) => candidate.name === name);
+    const trimmed = section?.body.trimEnd();
     const derived = section !== undefined && (
-      section.body === scaffold.get(name) ||
-      section.body === `\n${handoffPlaceholder}\n\n` ||
+      trimmed === scaffold.get(name)?.trimEnd() ||
+      trimmed === `\n${handoffPlaceholder}` ||
       bodyDigest(section.body) === rendered[name]
     );
     if (!section || !derived) {
@@ -780,7 +781,7 @@ export const bundlePlugin: BuiltInPlugin = {
           };
         },
         {
-          description: "Seed untouched NOTES.md sections from store and git evidence.",
+          description: "Render NOTES.md from the store; a re-run refreshes what it rendered and keeps hand-edited sections.",
           positionals: [{ name: "bundle-id", required: true }],
           rootDescription: "Prepare a factual bundle handoff without overwriting human notes.",
         },

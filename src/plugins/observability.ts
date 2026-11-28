@@ -117,8 +117,7 @@ function decisionHit(context: PluginContext, id: string, snippet: string): Searc
     : null;
 }
 
-// w697, F6: rulings the retired slp plugin recorded live in slp_decisions, a
-// different table from the `decisions` ledger the triggers above feed.
+// w697, F6: the retired slp plugin kept its rulings in slp_decisions, not in the decisions ledger the triggers feed.
 function slpDecisionHit(context: PluginContext, id: string, snippet: string): SearchHit | null {
   if (!tableExists(context.store, "slp_decisions")) return null;
   const decision = context.store.database
@@ -359,10 +358,7 @@ async function searchHub(context: PluginContext, term: string, limit: number): P
   }
 }
 
-// w697: slp_decisions cannot be indexed by a trigger like the tables above.
-// Only a store the retired slp plugin wrote has the table, so this tops the
-// index up at read time instead: bounded by the number of decisions, a no-op
-// once they are indexed, and skipped on a read-only store.
+// w697: only a store the retired slp plugin wrote has slp_decisions, so no trigger can index it at write time.
 function indexSlpDecisions(context: PluginContext): void {
   if (context.store.readOnly || !tableExists(context.store, "slp_decisions")) return;
   context.store.database.run(`

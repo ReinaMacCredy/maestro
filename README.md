@@ -107,7 +107,8 @@ Empty required arguments are refused.
   `maestro work block|unblock` manage blockers.
 - `maestro decision add|draft|lock|withdraw|show|list` records choices.
 - `maestro bundle open|close|list|show|check` runs design bundles;
-  `maestro handoff` seeds a bundle's NOTES.md from the store and Git.
+  `maestro handoff` renders a bundle's NOTES.md from the store and Git,
+  refreshes what it rendered and keeps hand-edited sections.
 - `maestro attention` lists what needs a person in this repository, and
   `maestro brief` summarizes every registered repository.
 - `maestro search` finds work, decisions, notes, terms, bundles, and memory

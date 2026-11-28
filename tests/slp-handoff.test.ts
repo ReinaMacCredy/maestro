@@ -253,6 +253,34 @@ test("684 handoff refreshes a placeholder section an older handoff left without 
   });
 });
 
+test("U33 handoff refreshes the sections it rendered after an editor trims the file's trailing whitespace", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    const work = idFrom(await runCli(fixture, ["work", "add", "trimmed packet work"]));
+    expect(
+      (await runCli(fixture, ["work", "note", work, "checkpoint:\nstate: first state\nnext: first next\navoid: first avoid"]))
+        .exitCode,
+    ).toBe(0);
+    expect((await runCli(fixture, ["bundle", "open", "handoff-trim", "--work", work])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["handoff", "handoff-trim"])).exitCode).toBe(0);
+    const notesPath = join(fixture.repo, ".maestro", "bundle", "handoff-trim", "NOTES.md");
+    const first = await Bun.file(notesPath).text();
+    expect(first).toEndWith(`## Do not repeat\n\n- ${work}: first avoid\n\n`);
+    await writeFile(notesPath, `${first.trimEnd()}\n`);
+
+    expect(
+      (await runCli(fixture, ["work", "note", work, "checkpoint:\nstate: second state\nnext: second next\navoid: second avoid"]))
+        .exitCode,
+    ).toBe(0);
+    const second = await runCli(fixture, ["handoff", "handoff-trim"]);
+    expect(second.exitCode).toBe(0);
+    expect(second.stdout).toContain("left alone: Base\n");
+    const notes = await Bun.file(notesPath).text();
+    expect(notes).toContain(`## Do not repeat\n\n- ${work}: second avoid`);
+    expect(notes).not.toContain("first avoid");
+  });
+});
+
 test("170 bundle close refuses handoff placeholders and passes after replacement", async () => {
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
@@ -361,5 +389,5 @@ test("172 [lint] the method-skill roster points handoffs at maestro handoff", as
   ]);
 
   const skill = await Bun.file(join(root, "maestro-bundle", "SKILL.md")).text();
-  expect(skill).toContain("Run `maestro handoff <bundle-id>` to seed untouched NOTES.md sections");
+  expect(skill).toContain("run `maestro handoff <bundle-id>`: it renders NOTES.md from the store, refreshes what it rendered and keeps hand-edited sections");
 });

@@ -105,12 +105,16 @@ Use [Completion and delivery](~/maestro/WORKFLOW.md#completion-and-delivery)
 to decide whether the accepted scope is complete or an authorized transfer is
 ready. Close procedure:
 
-1. Record the verdict with its evidence and the candidate (base commit plus
-   task-owned diff if uncommitted), or the explicit handoff or cancellation,
-   and any pending delivery action as a `checkpoint:` note on the work item,
-   then run `maestro handoff <bundle-id>` one last time to render it into
-   NOTES.md. Retained authority goes in the Authority placeholder; hand-edit
-   only the placeholders the handoff leaves.
+1. Write a `checkpoint:` note on the work item; handoff reads only its
+   `state:`, `next:` and `avoid:` lines. The one `state:` line holds the
+   verdict, its evidence and the candidate (base commit plus task-owned diff
+   if uncommitted), or the explicit handoff or cancellation; `next:` holds
+   the pending delivery action, or `none pending`; `avoid:` repeats the
+   current one. Then run `maestro handoff <bundle-id>` one last time: Current
+   State shows the verdict and Next Action the delivery step. Authority
+   renders the newest `grant:` note whole, so that note names what it
+   transfers and what stays retained, and a later grant restates both;
+   hand-edit only the placeholders the handoff leaves.
 2. Harvest: any mid-flight choice that is hard to reverse, surprising without
    context, and a real trade-off is a locked decision with its rejected
    alternative.

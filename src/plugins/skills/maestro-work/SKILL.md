@@ -38,8 +38,8 @@ writer at `~/maestro/skills/maestro-work/references/writer.md`.
 Standing orders that apply to every writer of one run go in one file every
 brief points at.
 
-The lane meanings are in [references/writer.md](references/writer.md#lanes),
-which the writer reads too.
+To pick a lane, read only the Lanes section of
+[references/writer.md](references/writer.md#lanes); the writer reads the whole file.
 
 No-write names the file boundary only. The one that briefed a subagent
 reviews its diff and keeps the item.
@@ -83,8 +83,9 @@ Smallest new information needed: <next fact that would change the approach>
 - Keep a checkpoint on the active item when state or the next action
   meaningfully changes, and before any handoff:
   `maestro work note <id> "checkpoint:\nstate: <where it stands>\nnext: <concrete action>\navoid: <what not to repeat>"`.
-  Include the base, task-owned dirty paths, original authorization and
-  retained gates for a successor. Only the latest one counts; the brief
+  Only those three lines are read back: put the base and task-owned dirty
+  paths on `state:`, and record original authorization and retained gates
+  as a `grant:` note. Only the latest checkpoint counts; the brief
   prints its `next:` line back after a compaction, and `maestro handoff` renders it into
   NOTES.md.
 - Otherwise note only a reusable correction, decision, or failed approach;

@@ -50,7 +50,8 @@ expose the defect.
 
 ## Test technique
 
-Use the shared Testing discipline for whether a test is needed. When writing
+Use the shared [Testing discipline](~/maestro/WORKFLOW.md#testing-discipline)
+for whether a test is needed. When writing
 one, prefer a stable consumer seam so internals stay free to change. Demonstrate
 that a plausible wrong implementation fails it, and derive expectations from
 the accepted behavior rather than current output.

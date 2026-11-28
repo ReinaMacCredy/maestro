@@ -5,7 +5,7 @@ verbs:
   bundle     Durable design bundles: scaffold, snapshot, recall. *
   decision   Record durable decisions and their lifecycle. *
   doctor     Diagnose the machine runtime and current repository wiring read-only. *
-  handoff    Seed untouched NOTES.md sections from store and git evidence.
+  handoff    Render NOTES.md from the store; a re-run refreshes what it rendered and keeps hand-edited sections.
   help       Show top-level or per-verb help. *
   hook       Record harness events and print the current brief.
   install    Install Maestro runtime and repository hook wiring.
@@ -187,7 +187,7 @@ usage: maestro doctor
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro handoff --help
-handoff  Seed untouched NOTES.md sections from store and git evidence.
+handoff  Render NOTES.md from the store; a re-run refreshes what it rendered and keeps hand-edited sections.
 usage: maestro handoff <bundle-id>
     --json  Emit one compact JSON success envelope.
 
@@ -198,7 +198,7 @@ verbs:
   bundle     Durable design bundles: scaffold, snapshot, recall. *
   decision   Record durable decisions and their lifecycle. *
   doctor     Diagnose the machine runtime and current repository wiring read-only. *
-  handoff    Seed untouched NOTES.md sections from store and git evidence.
+  handoff    Render NOTES.md from the store; a re-run refreshes what it rendered and keeps hand-edited sections.
   help       Show top-level or per-verb help. *
   hook       Record harness events and print the current brief.
   install    Install Maestro runtime and repository hook wiring.
