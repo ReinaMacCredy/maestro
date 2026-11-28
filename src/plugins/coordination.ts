@@ -8,7 +8,6 @@ import { latestCheckpoints, type WorkRecord, type WorkService } from "./work.ts"
 import { driftAdvisory } from "./lifecycle.ts";
 import { isRoom } from "./room.ts";
 import { registerSessionCommand } from "./session-required.ts";
-import { currentPaneId, recordCompaction } from "./session-telemetry.ts";
 
 interface LivePeer {
   heldWork: WorkRecord[];
@@ -293,12 +292,6 @@ export const coordinationPlugin: BuiltInPlugin = {
             sessionId: session.id,
             payload: { event, harness, pid: session.pid },
           });
-          // room d137 as amended by d140: a completed compaction reaches the
-          // harness as SessionStart with source "compact"; one row per
-          // compaction, for the session and the pane it fired in.
-          if (event === "SessionStart" && invocation.options.source === "compact") {
-            recordCompaction(context.log, session.id, harness ?? null, currentPaneId() ?? null);
-          }
           if (event === "SessionStart") pruneDeadSessions(context);
           if (event === "UserPromptSubmit" && !process.stdin.isTTY) {
             const raw = (await Bun.stdin.text()).trim();

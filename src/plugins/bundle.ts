@@ -462,7 +462,7 @@ function replaceUntouchedSections(
   return { leftAlone, notes: output + notes.slice(cursor), written };
 }
 
-// Hub finding F4 (w734): a bundle links work in either table, so work_id
+// Hub finding F4 (w734): an older store links bundles to slp_work ids, so work_id
 // carries no foreign key to work(id); bundle_id still references bundles(id)
 // and the row shape (bundle_id, work_id) and its primary key are unchanged.
 const createBundleWorkTableSql = `CREATE TABLE IF NOT EXISTS bundle_work (
@@ -492,19 +492,6 @@ function migrateBundleWorkWorkIdForeignKey(context: PluginContext): void {
     context.store.database.exec("DROP TABLE bundle_work_legacy_work_fk");
   });
   migration.immediate();
-}
-
-// Hub finding F4 (w734): an SLP generation writes its items to slp_work in the
-// same project store, so a bundle may be linked to an id that the non-SLP work
-// table does not hold. A store that has never run SLP has no slp_work table.
-function knownWorkId(context: PluginContext, work: WorkService, workId: string): boolean {
-  if (work.get(workId)) return true;
-  if (!tableExists(context.store.database, "slp_work")) return false;
-  return (
-    context.store.database
-      .query<{ present: number }, [string]>("SELECT 1 AS present FROM slp_work WHERE id = ?")
-      .get(workId) !== null
-  );
 }
 
 function replaceScaffoldBase(
@@ -629,7 +616,7 @@ export const bundlePlugin: BuiltInPlugin = {
           const workIds = stringOptions(invocation, "work");
           const work = context.work as WorkService;
           for (const workId of workIds) {
-            if (!knownWorkId(context, work, workId)) {
+            if (!work.get(workId)) {
               throw new CliError("NOT_FOUND", `work not found: ${workId}`);
             }
           }
@@ -665,16 +652,6 @@ export const bundlePlugin: BuiltInPlugin = {
             sessionId: context.sessions.current().id,
             payload: { directory, workIds },
           });
-          // w740 (room d153, d898): opening a Full-tier bundle on a work item
-          // is the store's signal that a design phase has begun. The listener
-          // is the SLP plugin, which owns every push line; this stays a plain
-          // event so the bundle plugin keeps knowing nothing about panes. Only
-          // this path fires it: a resume returned above, and a second open of
-          // the same id threw DUPLICATE, so one design wakes a reviewer once.
-          await context.events.emit<{ bundleId: string; workIds: string[] }>(
-            "bundle.open",
-            { bundleId: id, workIds },
-          );
           const bundle = getBundle(context, id) as BundleRecord;
           return {
             data: { bundle, workIds },
@@ -756,14 +733,13 @@ export const bundlePlugin: BuiltInPlugin = {
 
     context.effect(() =>
       context.events.on<WorkRecord, string | undefined>("work.completed", async (work) => {
-        // A linked id missing from work is an SLP item, which this plugin cannot see close, so it counts as open.
         const bundles = context.store.database
           .query<BundleRow, [string]>(
             `SELECT bundles.* FROM bundles JOIN bundle_work link ON link.bundle_id = bundles.id
              WHERE link.work_id = ? AND bundles.state = 'active' AND NOT EXISTS (
-               SELECT 1 FROM bundle_work other LEFT JOIN work ON work.id = other.work_id
+               SELECT 1 FROM bundle_work other JOIN work ON work.id = other.work_id
                WHERE other.bundle_id = bundles.id
-                 AND (work.id IS NULL OR (work.state != 'done' AND work.cancelled_at IS NULL)))`,
+                 AND work.state != 'done' AND work.cancelled_at IS NULL)`,
           )
           .all(work.id)
           .map(fromRow);

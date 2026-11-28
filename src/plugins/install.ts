@@ -690,7 +690,6 @@ export const installPlugin: BuiltInPlugin = {
         }
         const repo = process.cwd();
         const home = resolveHomeDirectory();
-        await context.events.emit("install.begin", { home, invocation });
         const existingSourceRecord = sourceRecordPath(home);
         if (existsSync(existingSourceRecord)) {
           await chmod(dirname(existingSourceRecord), 0o700);

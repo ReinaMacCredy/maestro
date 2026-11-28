@@ -4,11 +4,6 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Fixture, idFrom, initializeGitRepository, runCli, withFixture } from "./helpers.ts";
 
-// Hub finding F4 (w734): bundle open --work checked the non-SLP work table
-// only, so an id the project store holds as an slp_work row - every id an SLP
-// generation issues - failed NOT_FOUND. An id in either table is accepted; the
-// stored bundle_work link keeps its shape.
-
 function envelope<T>(stdout: string): T {
   return (JSON.parse(stdout) as { data: T }).data;
 }
@@ -17,7 +12,7 @@ function failure(stderr: string): { code: string; message: string } {
   return (JSON.parse(stderr) as { error: { code: string; message: string } }).error;
 }
 
-test("bundle open --work accepts an SLP work id and still refuses an unknown one (Hub finding F4)", async () => {
+test("bundle open --work refuses an id the work table does not hold, an old slp_work row included", async () => {
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
     expect((await runCli(fixture, ["work", "add", "plain item"])).exitCode).toBe(0);
@@ -27,14 +22,11 @@ test("bundle open --work accepts an SLP work id and still refuses an unknown one
     database.query("INSERT INTO slp_work VALUES (?)").run(slpWorkId);
     database.close();
 
-    const opened = await runCli(fixture, ["bundle", "open", "slp-linked", "--work", slpWorkId, "--json"]);
-    expect(opened.stderr).toBe("");
-    expect(opened.exitCode).toBe(0);
-    expect(envelope<{ workIds: string[] }>(opened.stdout).workIds).toEqual([slpWorkId]);
-
-    const missing = await runCli(fixture, ["bundle", "open", "absent-link", "--work", "w9999", "--json"]);
-    expect(missing.exitCode).toBe(1);
-    expect(failure(missing.stderr).code).toBe("NOT_FOUND");
+    for (const workId of [slpWorkId, "w9999"]) {
+      const refused = await runCli(fixture, ["bundle", "open", "absent-link", "--work", workId, "--json"]);
+      expect(refused.exitCode).toBe(1);
+      expect(failure(refused.stderr)).toEqual({ code: "NOT_FOUND", message: `work not found: ${workId}` });
+    }
   });
 }, 30_000);
 
@@ -248,6 +240,27 @@ test("a filled VERIFY table archives without a count, and bundle close stays the
     const closed = await runCli(fixture, ["bundle", "close", "manual"]);
     expect(closed.exitCode).toBe(0);
     expect(closed.stdout).toContain("manual [archived]");
+  });
+}, 30_000);
+
+test("a linked id absent from the work table, such as a finished slp card, does not hold a bundle open", async () => {
+  await withFixture(async (fixture) => {
+    const parent = idFrom(await runCli(fixture, ["work", "add", "feature", "--kind", "feature"]));
+    const workId = idFrom(await runCli(fixture, ["work", "add", "only", "--parent", parent]));
+    expect((await runCli(fixture, ["bundle", "open", "plan", "--work", workId])).exitCode).toBe(0);
+    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    try {
+      database.exec("CREATE TABLE slp_work (id TEXT PRIMARY KEY, state TEXT)");
+      database.run("INSERT INTO slp_work VALUES ('w737', 'DONE')");
+      database.run("INSERT INTO bundle_work (bundle_id, work_id) VALUES ('plan', 'w737')");
+    } finally {
+      database.close();
+    }
+
+    const done = await runCli(fixture, ["work", "done", workId, "--evidence", "done"]);
+    expect(done.stderr).toBe("");
+    expect(done.stdout).toBe(`${workId} done\nbundle plan archived; 1 VERIFY row has no result\n`);
+    expect((await runCli(fixture, ["bundle", "show", "plan"])).stdout).toStartWith("plan [archived] ");
   });
 }, 30_000);
 

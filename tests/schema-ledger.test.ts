@@ -170,12 +170,18 @@ test("d894 a store whose ledgers already share ids shows them as before, and ope
     expect(pluginOff.exitCode).toBe(0);
     expect(pluginOff.stdout).toContain("plain decision");
     expect(pluginOff.stdout).toContain(`${decision} [team] by lead (project store)\nwork: none\nchoice: slp ruling\nwhy: why`);
-    expect(pluginOff.stdout).toContain("maestro plugin enable slp");
+    expect(pluginOff.stdout).toContain("read-only: the slp plugin that recorded this ruling is retired");
+    expect(pluginOff.stdout).not.toContain("plugin enable");
     withDatabase(path, (database) => {
       expect(database.query("SELECT name FROM sqlite_master WHERE name = 'id_counters'").get()).toBeNull();
     });
 
     expect(await addWork(fixture, "next")).toBe("w2");
     expect(await draftDecision(fixture, "next")).toBe("d2");
+
+    const found = await runCli(fixture, ["search", "ruling"]);
+    expect(found.exitCode).toBe(0);
+    expect(found.stdout).toContain(decision);
+    expect(found.stdout).toContain("slp ruling");
   });
 });

@@ -22,7 +22,7 @@ export function registerWorkNote(context: PluginContext): void {
         if (!existsSync(file)) throw new CliError("NOT_FOUND", `note file not found: ${file}`, { file });
         invocation.positionals[1] = readFileSync(file, "utf8").trimEnd();
       }
-      return context.events.waterfall<CliInvocation, CliResult>("work.note.invoke", invocation, noteWork);
+      return noteWork(invocation);
     }, {
       description: "Append a note to a work item.",
       flags: {

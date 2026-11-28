@@ -109,8 +109,8 @@ function decisionHit(context: PluginContext, id: string, snippet: string): Searc
     : null;
 }
 
-// w697: decisions recorded by `maestro decide` live in slp_decisions, a
-// different table from the legacy `decisions` ledger the triggers above feed.
+// w697, F6: rulings the retired slp plugin recorded live in slp_decisions, a
+// different table from the `decisions` ledger the triggers above feed.
 function slpDecisionHit(context: PluginContext, id: string, snippet: string): SearchHit | null {
   if (!tableExists(context.store, "slp_decisions")) return null;
   const decision = context.store.database
@@ -354,11 +354,9 @@ async function searchHub(context: PluginContext, term: string, limit: number): P
 }
 
 // w697: slp_decisions cannot be indexed by a trigger like the tables above.
-// It is created by the SLP migration, not by this plugin, so a store that has
-// not adopted SLP has no table to attach a trigger to, and a store that adopts
-// it later would miss every row written before the next process started. This
-// tops the index up at read time instead: bounded by the number of decisions,
-// a no-op once they are indexed, and skipped on a read-only store.
+// Only a store the retired slp plugin wrote has the table, so this tops the
+// index up at read time instead: bounded by the number of decisions, a no-op
+// once they are indexed, and skipped on a read-only store.
 function indexSlpDecisions(context: PluginContext): void {
   if (context.store.readOnly || !tableExists(context.store, "slp_decisions")) return;
   context.store.database.run(`

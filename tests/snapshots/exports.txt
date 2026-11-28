@@ -17,7 +17,6 @@ CliOptions
 CliResult
 CliSuccessEnvelope
 CommandOptions
-CompactSummary
 DecisionRecord
 DecisionSection
 DecisionService
@@ -71,11 +70,8 @@ briefPlugin
 builtInPlugins
 bundlePlugin
 codexHookTrustRecorded
-compactLine
-compactsForPane
 coordinationPlugin
 createWorkService
-currentPaneId
 decisionPlugin
 defaultBufferDirectories
 driftAdvisory
@@ -121,7 +117,6 @@ readInstallStamp
 readPackageVersion
 readSourceRecord
 recipePlugin
-recordCompaction
 registerSessionCommand
 registerWorkAdd
 registerWorkBlockers
@@ -133,7 +128,6 @@ registerWorkReclaim
 registerWorkRelease
 registerWorkShow
 registerWorkStart
-relativeAge
 renderIndex
 requireWork
 requiredPosition

@@ -1,4 +1,3 @@
-import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { chmod, cp, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -169,9 +168,6 @@ test("A5 / B3.9 install preserves rollback and writes harness-specific adapters"
       );
     }
 
-    // room d137/d140 end to end: the installed Claude adapter forwards the
-    // SessionStart source, and source "compact" is the one that records a
-    // compaction row. A plain startup records none.
     const compactAdapter = join(fixture.repo, ".claude", "hooks", "maestro-record.ts");
     for (const source of ["compact", "startup"]) {
       const hook = Bun.spawn([process.execPath, compactAdapter], {
@@ -191,25 +187,6 @@ test("A5 / B3.9 install preserves rollback and writes harness-specific adapters"
       );
       hook.stdin.end();
       expect(await hook.exited).toBe(0);
-    }
-    const events = new Database(join(fixture.repo, ".maestro", "maestro.db"));
-    try {
-      expect(
-        events
-          .query<{ count: number }, []>(
-            "SELECT COUNT(*) AS count FROM event_log WHERE type = 'session.compact'",
-          )
-          .get()?.count,
-      ).toBe(1);
-      expect(
-        events
-          .query<{ session_id: string | null }, []>(
-            "SELECT session_id FROM event_log WHERE type = 'session.compact'",
-          )
-          .get()?.session_id,
-      ).toBe("install-compact-compact");
-    } finally {
-      events.close();
     }
   });
 });

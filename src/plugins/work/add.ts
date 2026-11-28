@@ -27,14 +27,14 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
       async (invocation): Promise<CliResult> => {
         // room d126: there is no per-item collaboration mode. The flag is
         // declared hidden only so the refusal names the doctrine instead
-        // of an unknown-flag error, on every path, before any pane opens.
+        // of an unknown-flag error.
         if (invocation.options.mode !== undefined) {
           throw new CliError(
             "INVALID_OPTION",
             "--mode is not an option (room d126): items carry no collaboration tag, and a fork is always raised with work note --blocked",
           );
         }
-        return context.events.waterfall<CliInvocation, CliResult>("work.add.invoke", invocation, addWork);
+        return addWork(invocation);
       },
       {
         description: "Add a tracked work item.",

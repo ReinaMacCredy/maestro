@@ -23,7 +23,7 @@ export interface DecisionRecord {
   updatedAt: string;
 }
 
-// d876: a ruling the slp plugin stored stays readable while the plugin is off.
+// d876, F6: a ruling the retired slp plugin stored stays readable.
 function storedSlpRuling(context: PluginContext, id: string): DecisionSection | null {
   if (!tableExists(context.store, "slp_decisions")) return null;
   const row = context.store.database
@@ -43,7 +43,7 @@ function storedSlpRuling(context: PluginContext, id: string): DecisionSection | 
       ...(row.replaces_id ? [`replaces: ${row.replaces_id}`] : []),
       `choice: ${row.choice}`,
       `why: ${row.why}`,
-      "the slp plugin that recorded this is off; its full view: maestro plugin enable slp",
+      "read-only: the slp plugin that recorded this ruling is retired",
     ].join("\n"),
   };
 }
@@ -615,13 +615,8 @@ export const decisionPlugin: BuiltInPlugin = {
       context.cli.register("decision show", async (invocation): Promise<CliResult> => {
         const id = requiredPosition(invocation, 0, "decision id");
         const decision = getDecision(context, id);
-        // w736 F4, l4: other decision spaces answer to the same dNNN ids; each is printed, none hides another.
-        const sections = (await context.events.serial<{ id: string }>("decision.show", { id }))
-          .filter((section): section is DecisionSection => typeof section === "object" && section !== null);
-        if (sections.length === 0) {
-          const stored = storedSlpRuling(context, id);
-          if (stored) sections.push(stored);
-        }
+        const stored = storedSlpRuling(context, id);
+        const sections = stored ? [stored] : [];
         if (!decision && sections.length === 0) {
           throw new CliError("NOT_FOUND", `decision not found: ${id}`, { id });
         }
