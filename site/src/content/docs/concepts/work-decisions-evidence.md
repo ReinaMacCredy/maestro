@@ -10,9 +10,8 @@ stays in the chat; only what must survive goes in the store.
 ## Work items
 
 A work item, or card, is one bounded task with an id such as `w1`. It is
-`open` when created, `active` while a session holds its lease, and `done` or
-`cancelled` at the end. A lease is the claim one session holds on an active
-item, so two sessions do not work on the same card.
+`open` when created, `active` once started, and `done` or `cancelled` at the
+end.
 
 ```sh
 maestro work add "<title>" --start
@@ -20,17 +19,15 @@ maestro work note <id> "<what changed or what you learned>"
 maestro work done <id> --check "<command>"
 ```
 
-- `work add --start` creates the card and claims it in one command. Plain
-  `work add` creates an open card, and `work start <id>` claims it later.
+- `work add --start` creates the card and marks it active in one command.
+  Plain `work add` creates an open card, and `work start <id>` marks it active
+  later.
 - `--parent <id>` places a card under another one, and `--blocked-by <id>` or
   `work block <id> --by <id>` makes it wait for another card.
-- `work release <id>` gives up a lease without finishing, and
-  `work reclaim <id> --reason "<why>"` takes over the lease of a session that
-  stopped.
 - `work cancel <id> --reason "<why>"` closes a card and its open children
   without finishing them.
-- `work list` prints open and active cards with their holder, blockers and
-  gates, then counts the done and cancelled ones. `work show <id>` prints one
+- `work list` prints open and active cards with their blockers, gates and the
+  age of each active card's last event, then counts the done and cancelled ones. `work show <id>` prints one
   card with its evidence, children, and last notes.
 
 With `policy-breakdown` on, a card whose write-like children are still open

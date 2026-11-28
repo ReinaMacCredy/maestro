@@ -79,12 +79,12 @@ Hand off instead of compacting when:
 Compact only when ownership, scope, and role stay stable and the history still
 helps the same writer continue. Compaction gives no warning turn in either
 harness, so the checkpoint must already exist: keep a `checkpoint:` work note
-(state / next / avoid, latest wins) on each held item, rewritten at every
+(state / next / avoid, latest wins) on each active item, rewritten at every
 meaningful change of state or next action; the SessionStart brief prints it back after
 the compaction. Nothing summarized is trusted over it.
 
-Use break-before-make when the writer on a moving scope changes: release the
-lease and refresh the handoff before the new session starts. The
+Use break-before-make when the writer on a moving scope changes: refresh the
+handoff before the new session starts. The
 handoff packet must preserve the base, Current State, Next Action, Authority
 transferred and retained, Failed approaches, and Do not repeat.
 

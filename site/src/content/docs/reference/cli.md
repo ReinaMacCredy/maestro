@@ -32,17 +32,15 @@ maestro work list [--all] [--parent <id>]
 maestro work cancel <id> --reason "<why>"
 maestro work block <id> --by <work-id>
 maestro work unblock <id> --by <work-id>
-maestro work release <id> [--force]
-maestro work reclaim <id> --reason "<why>"
 ```
 
-- `add` creates an open work item (a card). `--start` also claims it for the
-  calling session, as `work start` does. `--kind` is one of `feature`, `task`
+- `add` creates an open work item (a card). `--start` also marks it active, as
+  `work start` does. `--kind` is one of `feature`, `task`
   (the default), `bug`, `chore`, `implement`, `idea`, or `research`.
-- `start` claims the item's lease for the calling session.
+- `start` marks the item active.
 - `note` appends a note without changing state; `--file` reads the body from a
   file.
-- `done` completes the item, taking an unheld lease. `--check` runs the
+- `done` completes an open or active item. `--check` runs the
   command in the repository root and records its exit code, duration, commit
   and whether the tree was clean (`proof kind: check`); a failing check is
   recorded and the item still closes. `--evidence` records text
@@ -50,19 +48,15 @@ maestro work reclaim <id> --reason "<why>"
   With `policy-proof` on, one of the three forms is required.
 - `show` prints one item with its gates, blockers, evidence, children, and the
   last five notes.
-- `list` prints open and active items with holder (`held by <session>
-  (live|dead)`), blockers and gates, then one line counting done and
-  cancelled items. `--all` lists every item; `--parent <id>` lists one item's
+- `list` prints open and active items with blockers, gates and the age of
+  each active item's last event, then one line counting done and cancelled
+  items. `--all` lists every item; `--parent <id>` lists one item's
   children in every state. JSON: `{ works: [...], counts: { open, active,
-  done, cancelled } }`, each active item with `holder: { id, harness, live,
-  lastSeen }`.
-- `cancel` closes open or held work and its open or active descendants with a
-  recorded reason.
+  done, cancelled } }`.
+- `cancel` closes open or active work and its open or active descendants with
+  a recorded reason.
 - `block` and `unblock` add or remove a blocker after creation under the same
   checks as `work add --blocked-by`.
-- `release` gives up the calling session's lease; `--force` drops another
-  session's lease even while it is alive, and the event records who forced
-  it. `reclaim` takes an existing lease with a recorded reason.
 
 ### `decision`
 
@@ -192,7 +186,7 @@ work and runs no watcher.
 ### `brief`
 
 `maestro brief` summarizes registered repositories without changing their
-stores. `maestro brief --session` prints this session's SessionStart brief, the
+stores. `maestro brief --session` prints the SessionStart brief, the
 text the hooks and `maestro mcp serve` deliver.
 
 ### `legacy`
@@ -237,5 +231,6 @@ without uninstalling it. `room mark` is run by the installer only.
 
 - `maestro doctor` checks runtime and repository wiring read-only.
 - `maestro version` prints the package and source identity.
-- `maestro hook record --event <name> [--harness <name>] [--source <why>]`
-  records a harness event and prints the brief.
+- `maestro hook record --event <name>` records a harness event and prints the
+  brief. It ignores `--harness` and `--source`, which hook files written by
+  older installs still pass.

@@ -1,6 +1,6 @@
 ---
 title: Read-only mode
-description: Read Maestro state without persisting session, lease, liveness, or application records.
+description: Read Maestro state without writing to the store.
 ---
 
 Read-only mode is a setting for one process. It starts no background process.
@@ -14,12 +14,10 @@ MAESTRO_READ_ONLY=1 maestro search "<query>"
 
 ## What it protects
 
-The process opens the Maestro store without persisting session, lease or
-liveness updates. Mutating commands fail with `READ_ONLY` rather than partially
-writing.
+Mutating commands fail with `READ_ONLY` rather than partially writing.
 
-Use it for diagnostics, reporting and inspection where even normal session
-bookkeeping would be an unwanted side effect.
+Use it for diagnostics, reporting and inspection where any write would be an
+unwanted side effect.
 
 ## What it does not do
 

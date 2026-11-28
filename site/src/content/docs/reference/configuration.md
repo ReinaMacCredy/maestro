@@ -44,13 +44,6 @@ rg -o 'process\.env\.[A-Z_]+' src/ | sort -u
 | `MAESTRO_AUTO_UPDATE` | With value `0`, suppress the source/runtime drift advisory. |
 | `MAESTRO_INSTALL_REEXEC` | Internal guard for installer re-execution after runtime sync. |
 | `MAESTRO_ROOM_SCAFFOLD` | Internal guard that lets only the installer run `room mark`. |
-| `MAESTRO_SESSION_ID` | Explicit Maestro session identity, highest precedence. |
-| `MAESTRO_SESSION_PID` | Explicit positive host PID for session liveness. |
-| `MAESTRO_SESSION_NONE` | With value `1`, disable session persistence for a process. |
-| `CODEX_SESSION_ID`, `CODEX_THREAD_ID` | Codex session identity candidates. |
-| `CLAUDE_CODE_SESSION_ID`, `CLAUDE_SESSION_ID` | Claude session identity candidates. |
-| `CURSOR_SESSION_ID` | Cursor session identity candidate. |
-| `CODEX_CI`, `CODEX_SHELL` | Signals used to classify an otherwise unnamed session as Codex. |
 
 The curl installer also reads `MAESTRO_SOURCE_DIR` and `MAESTRO_REF`; those
 variables live in `scripts/install.sh`, not under `src/`.

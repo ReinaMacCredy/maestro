@@ -14,16 +14,16 @@ hero:
 ---
 
 Maestro keeps a small, durable record next to your code. Each repository gets
-a SQLite store under `.maestro/` that holds work items, decisions, sessions,
-and the proof each item was closed with. Agents in Claude Code and Codex read
+a SQLite store under `.maestro/` that holds work items, decisions, and the
+proof each item was closed with. Agents in Claude Code and Codex read
 and write it through one command, `maestro`.
 
 ## At a glance
 
 - A work item (a card) is one bounded task. `maestro work add "<title>"
-  --start` creates and claims it, and `maestro work done <id> --check
+  --start` creates it and marks it active, and `maestro work done <id> --check
   "<command>"` closes it with the result of a command Maestro runs.
-- `maestro work list` shows what is open, who holds it, and what blocks it.
+- `maestro work list` shows what is open, what is active, and what blocks it.
 - `maestro decision add "<text>" --rationale "<why>"` records a settled
   choice in one command.
 - A bundle (`SPEC.md`, `NOTES.md`, `VERIFY.md`) carries large or risky work

@@ -428,3 +428,38 @@ test("slp-article parachute [lint] ANTI_PATTERN.md names the parachute and pre-s
   expect(text).toContain("a review brief that fixes the hypothesis, the criterion and the answer shape in advance");
   expect(await resourceText("resources", "WORKFLOW.md")).toContain("holds the eight named");
 });
+
+test("U16 [lint] shipped text teaches no lease, holder, live peer or session id, and the three recipes keep git's --force-with-lease", async () => {
+  const root = join(import.meta.dir, "..");
+  const plugins = join(root, "src", "plugins");
+  const hits: string[] = [];
+  for (const dir of ["resources", "skills", "recipes"]) {
+    for await (const path of new Bun.Glob("**/*.md").scan({ cwd: join(plugins, dir) })) {
+      const lines = (await Bun.file(join(plugins, dir, path)).text()).split("\n");
+      for (const line of lines) {
+        if (/\blease\b|held by|live peers?|\bheld (?:work )?item\b/.test(line)) hits.push(`${dir}/${path}: ${line.includes("--force-with-lease") ? "--force-with-lease" : line.trim()}`);
+      }
+    }
+  }
+  for (const dir of ["resources", "skills", "recipes"]) {
+    for await (const path of new Bun.Glob("**/*.md").scan({ cwd: join(plugins, dir) })) {
+      const text = (await Bun.file(join(plugins, dir, path)).text()).replaceAll(/\s+/g, " ");
+      for (const gone of ["holder is live", "[overlap]", "no live session", "session holds", "session's lease"]) {
+        if (text.includes(gone)) hits.push(`${dir}/${path}: ${gone}`);
+      }
+    }
+  }
+  expect([...new Set(hits)].sort()).toEqual([
+    "recipes/babysit.md: --force-with-lease",
+    "recipes/opening-a-pr.md: --force-with-lease",
+    "recipes/shipping.md: --force-with-lease",
+  ]);
+  const docs = join(root, "site", "src", "content", "docs");
+  const published = ["README.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md"].map((path) => join(root, path));
+  for await (const path of new Bun.Glob("**/*.{md,mdx}").scan({ cwd: docs })) published.push(join(docs, path));
+  for (const path of published) {
+    const text = await Bun.file(path).text();
+    const taught = [...text.matchAll(/\bleases?\b|held by|\bholders?\b|who holds|live peers?|LEASE_[A-Z]+|work (?:release|reclaim)|MAESTRO_SESSION_[A-Z]+|[A-Z]+_SESSION_ID|event log, sessions|decisions, sessions/g)].map((match) => match[0]);
+    expect({ path: path.slice(root.length + 1), taught }).toEqual({ path: path.slice(root.length + 1), taught: [] });
+  }
+});

@@ -22,7 +22,7 @@ which points `maestro update` at that checkout.
 
 ## Layout
 
-- `src/kernel/` is mechanism only: store, event log, sessions, CLI, plugin
+- `src/kernel/` is mechanism only: store, event log, CLI, plugin
   loader, readiness projection. No workflow vocabulary.
 - `src/plugins/` holds verbs and policy gates.
 - `src/plugins/recipes/` and `src/plugins/skills/` are prompt-first Markdown.

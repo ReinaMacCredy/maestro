@@ -27,7 +27,7 @@ in the map's notes, produce decisions, not deliverables.
 | a ticket | a child, `maestro work add "<question>" --parent <mapId> --kind research\|idea\|task` |
 | blocking | `--blocked-by <ticketId>` on the child (repeatable), or `maestro work block <ticketId> --by <ticketId>` once both exist |
 | the frontier | `maestro work list --parent <mapId>`: the open children that show no `blocked by` |
-| claim | `maestro work start <ticketId>`; the lease is the claim |
+| claim | `maestro work start <ticketId>` marks the ticket active |
 | resolve | `maestro decision add ... --work <ticketId>`, then `maestro work done <ticketId> --claim "<answer>" --proof "<evidence>"` |
 | decisions so far | `maestro work show <mapId>` lists the closed children; `maestro bundle show` renders their decisions |
 | not yet specified | `maestro work note <mapId> "fog: <suspected question>"` |
@@ -113,5 +113,5 @@ a research ticket, or the end of the frontier.
 5. Add newly surfaced tickets, graduate fog, cancel anything the answer shows
    sits beyond the destination, and update tickets the decision invalidates.
 
-Other sessions may be working unblocked tickets in parallel; the lease on a
-ticket is what keeps two sessions off the same question.
+Other sessions may be working unblocked tickets in parallel; `maestro work
+list` shows which tickets are active, so take an open one.

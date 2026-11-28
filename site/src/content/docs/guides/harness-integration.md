@@ -7,14 +7,14 @@ description: How install wires Claude Code and Codex, and how the session brief 
 
 `maestro install` writes hooks for Claude Code and Codex into the repository
 and merges only Maestro's own entries into each harness's settings.
-`SessionStart` and `UserPromptSubmit` record the session and print the
+`SessionStart` and `UserPromptSubmit` record the event and print the
 current brief. No hook sends mail or prompts another agent.
 
 The brief is short. It reaches one harness process once, whichever transport
 speaks first. It names how to add and close tracked work
 (`maestro work add "<title>" --start`, `maestro work done <id> --check
-"<command>"`), the work this session holds, any attention findings, and where
-the playbooks are. Print it yourself with:
+"<command>"`), the next step of the active cards checkpointed most recently,
+any attention findings, and where the playbooks are. Print it yourself with:
 
 ```sh
 maestro brief --session

@@ -5,7 +5,7 @@ preserved under `legacy/rust/`). Work happens on `main`; the
 `rewrite-maestro-in-typescript` branch and the `.maestro/worktree/rewrite-ts`
 worktree are retired.
 
-Layout: `src/kernel/` is mechanism only (store, event log, sessions, cli,
+Layout: `src/kernel/` is mechanism only (store, event log, cli,
 loader); `src/plugins/` holds verbs and policies; `src/plugins/recipes/` and
 `src/plugins/skills/` are prompt-first markdown; `bin/maestro.ts` is the entry;
 `scripts/install.sh` is the curl installer; `site/` is the Starlight docs site

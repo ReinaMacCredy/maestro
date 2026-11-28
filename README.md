@@ -1,7 +1,7 @@
 # maestro
 
 Maestro is a local record of work for people and coding agents. It keeps work
-items, decisions, sessions, and proof in a SQLite store under `.maestro/` in
+items, decisions, and proof in a SQLite store under `.maestro/` in
 each repository's shared Git root. It is written in TypeScript, runs on Bun,
 and needs no background service.
 
@@ -9,7 +9,7 @@ Documentation: [maestro.maccredyreina.me](https://maestro.maccredyreina.me/)
 
 ## Three layers
 
-- The **kernel** owns the store, the event log, sessions, command routing, and
+- The **kernel** owns the store, the event log, command routing, and
   plugin loading. It holds mechanism only, not workflow rules.
 - **Plugins** add verbs and optional gates. A repository turns gates on or off
   in `.maestro/config`.
@@ -65,15 +65,15 @@ maestro work done w1 --check "bun test tests/csv.test.ts"
 maestro work list
 ```
 
-- `work add "<title>" --start` creates the card and claims it for your session
-  in one command. Without `--start` the card is created open, with no holder.
+- `work add "<title>" --start` creates the card and marks it active in one
+  command. Without `--start` the card is created open.
 - `work done <id> --check "<command>"` runs the command in the repository root
   and records its exit code, duration, commit, and whether the tree was clean.
   A failing check is recorded and the card still closes. `--evidence "<text>"`
   records plain text instead and is shown as `proof kind: text`.
-- `work list` prints open and active cards with their holder (`held by
-  <session> (live|dead)`), blockers, and gates, then one line that counts done
-  and cancelled cards. `--all` lists every card; `--parent <id>` lists one
+- `work list` prints open and active cards with their blockers, gates, and the
+  age of each active card's last event, then one line that counts done and
+  cancelled cards. `--all` lists every card; `--parent <id>` lists one
   card's children.
 
 A decision records a choice and why it was made:
@@ -139,16 +139,16 @@ so in one line.
 
 Set `MAESTRO_READ_ONLY=1` to inspect a store without changing it. Read
 commands such as `work list`, `search`, and `recipe show` still run. Commands
-that write fail with `READ_ONLY`, and no session, lease, or liveness update is
-saved. `maestro help` marks each verb that runs in this mode with `*`.
+that write fail with `READ_ONLY`. `maestro help` marks each verb that runs in
+this mode with `*`.
 
 ## Harness integration
 
 `maestro install` writes hooks for Claude Code and Codex and merges only
 Maestro's own entries. On `SessionStart` and `UserPromptSubmit` the hook
-records the session and prints a short brief: how to add and close tracked
-work, the work this session holds, and where the playbooks are. Install adds
-nothing to `CLAUDE.md` or `AGENTS.md`. `maestro mcp serve` delivers the
+prints a short brief: how to add and close tracked work, the next step of the
+active cards checkpointed most recently, and where the playbooks are. Install
+adds nothing to `CLAUDE.md` or `AGENTS.md`. `maestro mcp serve` delivers the
 same brief through MCP and offers no tools.
 
 ## Recipes, skills, and plugins

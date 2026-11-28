@@ -73,7 +73,7 @@ is active. The policy plugins add gates:
 | --- | --- | --- |
 | `policy-proof` | on | `work done` needs `--check`, `--evidence`, or paired `--claim` and `--proof`. |
 | `policy-breakdown` | on | A card whose write-like children are still open cannot be started or finished. |
-| `policy-card-budget` | off | `work add` is refused while the store holds a set number (default 3) of open cards with no live holder. |
+| `policy-card-budget` | off | `work add` is refused while the store holds a set number (default 3) of open or active cards. |
 | `policy-auto-pr` | off | Grants delivery: the deliver step commits, pushes the branch and opens a PR. Merge, tag and release stay the owner's. |
 
 Use `maestro plugin enable <name>` or `maestro plugin disable <name>` rather

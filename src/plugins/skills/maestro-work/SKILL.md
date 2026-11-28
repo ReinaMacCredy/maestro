@@ -35,16 +35,16 @@ and point at files rather than pasting their content. Standing orders that
 apply to every writer of one run go in one file every brief points at.
 
 - `scout` reads and reports state, never writes.
-- `delivery` may write and is the only lane that holds the lease; a
-  subagent's brief borrows the lane word but never takes the lease.
+- `delivery` may write and is the only lane that keeps the work item; a
+  subagent's brief borrows the lane word but never keeps the item.
 - `decision` investigates, compares, and recommends without writing.
 - `challenge` breaks the premise or candidate and returns findings only, with
   no fixes or redesign.
 - `shadow` runs beside the owner without writing and returns comparison
-  evidence that is never a candidate or a work write lease.
+  evidence that is never a candidate or a grant to write.
 
-No-write names the file boundary only. A subagent's holder, the one that
-briefed it, reviews its diff and keeps the item.
+No-write names the file boundary only. The one that briefed a subagent
+reviews its diff and keeps the item.
 
 The canonical parallel shapes are delivery and challenge on the same scope,
 or a council of decision lanes run by `maestro-council`.
@@ -94,7 +94,7 @@ What did not change: <stable conditions>
 Smallest new information needed: <next fact that would change the approach>
 ```
 
-- Keep a checkpoint on the held item when state or the next action
+- Keep a checkpoint on the active item when state or the next action
   meaningfully changes, and before any handoff:
   `maestro work note <id> "checkpoint:\nplaybook: <name> step <n>\nstate: <where it stands>\nnext: <concrete action>\navoid: <what not to repeat>"`.
   Include the base, task-owned dirty paths, original authorization and

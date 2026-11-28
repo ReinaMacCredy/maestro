@@ -149,7 +149,7 @@ Verify owns "does it meet the contract"; review owns "is the code good"
 
 Inside a playbook the main chat never writes code. A writing subagent
 writes it; the main chat plans, briefs, reviews the diff, and verifies. The
-work item, its lease, and its check stay with the main chat. A quickfix
+work item and its check stay with the main chat. A quickfix
 outside any playbook is written directly.
 
 - Maestro ships no subagent definitions. Spawn one of the harness's own

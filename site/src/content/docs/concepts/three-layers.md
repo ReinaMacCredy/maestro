@@ -9,9 +9,9 @@ their gates and agents to load deeper guidance only when needed.
 
 ## Kernel
 
-The mechanism kernel owns the SQLite store, event log, sessions, command
-routing, and plugin loading. It contains mechanism only: work and decision
-records, leases, events, and plugin lifecycle. It does not encode a particular
+The mechanism kernel owns the SQLite store, event log, command routing,
+and plugin loading. It contains mechanism only: work and decision records,
+events, and plugin lifecycle. It does not encode a particular
 workflow policy.
 
 ## Policies and verb plugins

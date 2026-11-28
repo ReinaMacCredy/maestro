@@ -15,7 +15,7 @@ A delivery grant exists in two cases only
   active. The owner enables it with `maestro plugin enable policy-auto-pr`.
   An agent never enables it for itself.
 - The owner's words in this session grant commit and PR. Quote them in a work
-  note on the held item before the first commit, with
+  note on the active item before the first commit, with
   `maestro work note <id> "grant: <owner quote>"`.
 
 A grant covers commits, the push of the work branch, and opening the PR.

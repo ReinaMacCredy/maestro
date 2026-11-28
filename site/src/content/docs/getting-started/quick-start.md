@@ -17,20 +17,20 @@ curl -fsSL https://maestro.maccredyreina.me/install.sh | sh
 maestro work list
 ```
 
-Work list prints open and active work items with their holder, blockers and
-gates, then one line that counts done and cancelled items. In a new
+Work list prints open and active work items with their blockers, gates and
+the age of each active item's last event, then one line that counts done and cancelled items. In a new
 repository it is empty.
 
-## 3. Add a task and claim it
+## 3. Add a task and start it
 
 ```sh
 maestro work add "Document the install path" --acceptance "README links to the installer" --start
 ```
 
-The command prints the new work ID and claims the item for your session. In a
+The command prints the new work ID and marks the item active. In a
 fresh repository the ID is `w1`; use the ID printed in your repository in the
-next commands. Without `--start` the item is created open with no holder, and
-`maestro work start <id>` claims it later.
+next commands. Without `--start` the item is created open, and
+`maestro work start <id>` marks it active later.
 
 Make the change.
 

@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: Read JSON failures and resolve update and lease problems.
+description: Read JSON failures and resolve update problems.
 ---
 
 ## Start with doctor
@@ -65,30 +65,3 @@ clause: every commit reachable from `HEAD` that no remote-tracking ref holds.
 A tracking branch that is only ahead of its upstream still updates, so on that
 path the count is the only signal that the runtime would be built from
 unpublished commits.
-
-## `LEASE_REQUIRED`
-
-The verb acts on a lease that does not exist. `maestro work release` raises it
-when no session holds the item, and `maestro work reclaim` raises it in the
-same case, naming the exact `maestro work start <id>` command; reclaiming a
-lease another session holds is that verb's normal path.
-
-Completion does not raise this. `maestro work done` takes an unheld lease
-itself and says so when a previous holder lost one, naming that holder and the
-PID or TTL liveness reason. `work start`, `work done`, and `work release`
-refuse a lease another live session holds with `LEASE_HELD`.
-
-## `LEASE_HELD`
-
-Another live session holds the item: `work start`, `work done`, and `work
-release` refuse it and name the holder. Read the holder first:
-
-```sh
-maestro work list
-maestro work show <work-id>
-```
-
-`work list` prints each active item as `held by <session> (live|dead)`. A dead
-holder's lease is taken over with `maestro work reclaim <id> --reason
-"<why>"`; a live one keeps the lease until it finishes. `maestro work release
-<id> --force` drops a live session's lease and records who forced it.

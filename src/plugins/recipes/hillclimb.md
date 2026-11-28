@@ -37,7 +37,7 @@ untested changes, and never claim a win from code inspection, per
    metric, sampled enough to clear the noise. It reports the median of N runs,
    never a single run. Record the baseline metric and a green run of the
    regression gate (the tests that must keep passing) before any change.
-3. Open the decision log on the held work item. Every row is a work note with
+3. Open the decision log on the active work item. Every row is a work note with
    the fixed prefix `hillclimb:`. The first row holds the predicate, the
    harness command, the baseline and the gate run:
    `maestro work note <id> "hillclimb: start | predicate <target and floor> | harness <command> | baseline <value> | gate <command> green"`.

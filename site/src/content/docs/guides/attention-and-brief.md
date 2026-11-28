@@ -39,5 +39,5 @@ attention. A missing repository is named and skipped. When every repository
 is fine, the brief says so in one line. `maestro install` registers the
 repository it runs in, and `maestro room forget <path>` removes one.
 
-`maestro brief --session` prints this session's SessionStart brief, the text
+`maestro brief --session` prints the SessionStart brief, the text
 the hooks and `maestro mcp serve` deliver.
