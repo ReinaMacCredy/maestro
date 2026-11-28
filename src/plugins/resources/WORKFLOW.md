@@ -228,7 +228,7 @@ staged or committed.
   what not to repeat. No bundle is needed just to remember these facts.
 - Refresh the handoff before switching; reconcile it and `git status` before
   the successor's first edit. Do not repeatedly reload unchanged history on
-  every conversational turn. Release ownership before another writer takes it.
+  every conversational turn.
 
 ## Memory
 

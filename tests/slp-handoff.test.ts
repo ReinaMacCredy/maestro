@@ -196,7 +196,10 @@ test("462 a second bundle open is a duplicate from any shell, and bundle show re
     for (const shell of [first, second]) {
       const reopen = await runCli(fixture, ["bundle", "open", "successor-gate"], shell);
       expect(reopen.exitCode).not.toBe(0);
-      expect(JSON.parse(reopen.stderr).error.code).toBe("DUPLICATE");
+      const error = JSON.parse(reopen.stderr).error;
+      expect(error.code).toBe("DUPLICATE");
+      expect(error.message).toBe("bundle already exists: successor-gate; read it: maestro bundle show successor-gate");
+      expect(error.command).toBe("maestro bundle show successor-gate");
     }
 
     const shown = await runCli(fixture, ["bundle", "show", "successor-gate"], second);

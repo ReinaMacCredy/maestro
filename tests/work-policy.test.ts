@@ -190,9 +190,19 @@ test("11 a second session may start an active card again, release and reclaim ar
       const started = await runCli(fixture, ["work", "start", id], first);
       expect(started.exitCode).toBe(0);
       expect(started.stdout).toBe(`${id} started\nclose: maestro work done ${id} --check "<command>"\n`);
+      const stamp = () => {
+        const stored = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+        try {
+          return stored.query<{ updated_at: string }, [string]>("SELECT updated_at FROM work WHERE id = ?").get(id)?.updated_at;
+        } finally {
+          stored.close();
+        }
+      };
+      const startedAt = stamp();
       const again = await runCli(fixture, ["work", "start", id], second);
       expect(again.exitCode).toBe(0);
       expect(again.stdout).toBe(started.stdout);
+      expect(stamp()).toBe(startedAt);
       for (const verb of ["release", "reclaim"]) {
         expect((await runCli(fixture, ["work", verb, id, "--reason", "check"], second)).exitCode).toBe(2);
       }
@@ -209,7 +219,7 @@ test("11 a second session may start an active card again, release and reclaim ar
           .query<{ payload: string }, [string]>("SELECT payload FROM event_log WHERE type = 'work.start' AND entity_id = ? ORDER BY id")
           .all(id)
           .map((row) => JSON.parse(row.payload));
-        expect(payloads).toEqual([{}, {}]);
+        expect(payloads).toEqual([{}]);
       } finally {
         database.close();
       }
@@ -514,6 +524,41 @@ test("542 work done answers to blockers on an open card (w548/d720)", async () =
     expect(done.stderr).toContain("BLOCKED");
     expect(done.stderr).toContain(blocker);
     expect(doneRow(fixture, blocked).row).toEqual({ held_by: null, state: "open" });
+  });
+});
+
+test("cards v0.127 left active with a dead holder start without a write, list, close and cancel", async () => {
+  await withFixture(async (fixture) => {
+    const closed = idFrom(await runCli(fixture, ["work", "add", "left active"]));
+    const cancelled = idFrom(await runCli(fixture, ["work", "add", "left active too"]));
+    const seeded = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    seeded
+      .query("UPDATE work SET state = 'active', held_by = 'dead-holder' WHERE id IN (?, ?)")
+      .run(closed, cancelled);
+    seeded.close();
+
+    const started = await runCli(fixture, ["work", "start", closed]);
+    expect(started.exitCode).toBe(0);
+    expect(started.stdout).toBe(`${closed} started\nclose: maestro work done ${closed} --check "<command>"\n`);
+    const listed = await runCli(fixture, ["work", "list"]);
+    expect(listed.exitCode).toBe(0);
+    expect(listed.stdout).toContain(`${closed} [active] left active`);
+    expect(listed.stdout).toContain(`${cancelled} [active] left active too`);
+    expect(listed.stdout).not.toContain("dead-holder");
+
+    const done = await runCli(fixture, ["work", "done", closed, "--claim", "finished the old card", "--proof", "source: test"]);
+    expect(done.exitCode).toBe(0);
+    expect(done.stdout).toStartWith(`${closed} done`);
+    const closedRow = doneRow(fixture, closed);
+    expect(closedRow.row).toEqual({ held_by: "dead-holder", state: "done" });
+    expect(closedRow.events.map((event) => event.type)).toEqual(["work.add", "work.done"]);
+
+    const cancel = await runCli(fixture, ["work", "cancel", cancelled, "--reason", "left by v0.127"]);
+    expect(cancel.exitCode).toBe(0);
+    const shown = JSON.parse((await runCli(fixture, ["work", "show", cancelled, "--json"])).stdout) as {
+      data: { work: { state: string } };
+    };
+    expect(shown.data.work.state).toBe("cancelled");
   });
 });
 

@@ -15,6 +15,7 @@ test("463 policy-card-budget ships disabled: open cards pile up until it is enab
     }
     const plugins = await runCli(fixture, ["plugin", "list"]);
     expect(plugins.stdout).toMatch(/policy-card-budget.*disabled/);
+    expect(plugins.stdout).not.toMatch(/policy-card-budget[^\n]*session/);
 
     expect((await runCli(fixture, ["plugin", "enable", "policy-card-budget"])).exitCode).toBe(0);
     const refused = await add(fixture, "finding 6");

@@ -548,7 +548,8 @@ export const bundlePlugin: BuiltInPlugin = {
         async (invocation): Promise<CliResult> => {
           const id = requiredPosition(invocation, 0, "bundle id");
           if (getBundle(context, id)) {
-            throw new CliError("DUPLICATE", `bundle already exists: ${id}`, { id });
+            const command = `maestro bundle show ${id}`;
+            throw new CliError("DUPLICATE", `bundle already exists: ${id}; read it: ${command}`, { id, command });
           }
           const root = resolveStoreLocation(process.cwd()).root;
           const directory = join(root, ".maestro", "bundle", id);

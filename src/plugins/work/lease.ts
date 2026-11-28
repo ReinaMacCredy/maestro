@@ -74,7 +74,7 @@ export function registerWorkStart(context: PluginContext, service: WorkService):
       );
       blockIfNeeded(result);
       const start = context.store.database.transaction(() => {
-        requireStartable(context, id);
+        if (requireStartable(context, id).state === "active") return service.get(id);
         context.store.database
           .query("UPDATE work SET state = 'active', updated_at = ? WHERE id = ?")
           .run(new Date().toISOString(), id);

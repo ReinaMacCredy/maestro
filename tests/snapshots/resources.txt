@@ -1,3 +1,3 @@
 01ba214511c46459d7e52d4c762836548640bf1aed1d6e96b42c6e12e748e95f  src/plugins/resources/ANTI_PATTERN.md
 d17f387f68dd56d85352044dd566254e7d0bf85140891cd269a37b31883ec4d6  src/plugins/resources/PRINCIPLES.md
-047d554faaf3050f89b7f9bed3739c6b07534e00b5991e5c2bacd35e878db747  src/plugins/resources/WORKFLOW.md
+060f83321c31f0e24d6fe3f961b66482dc12254de1640402b7c45f45ef5eadaa  src/plugins/resources/WORKFLOW.md

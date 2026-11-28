@@ -13,7 +13,7 @@ export const policyCardBudgetPlugin: BuiltInPlugin = {
   defaultDisabled: true,
   inject: ["work"],
   requires:
-    "gates work add: refuses a new card while the store already holds <limit> (default 3) open or active cards; counts the store, not the session, so --parent and a rotated session id do not reset it; command-path only, raw SQL is not covered",
+    "gates work add: refuses a new card while the store already holds <limit> (default 3) open or active cards; counts the whole store, so --parent does not reset it; command-path only, raw SQL is not covered",
   apply(context, config) {
     const limit = limitFrom(config);
     const work = context.work as WorkService;

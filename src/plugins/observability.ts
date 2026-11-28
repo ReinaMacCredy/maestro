@@ -211,9 +211,7 @@ function nativeHit(context: PluginContext, match: SearchRow): SearchHit | null {
   }
   if (match.surface === "prompt") {
     const prompt = context.store.database
-      .query<{ session_id: string; text: string }, [number]>(
-        "SELECT session_id, text FROM prompts WHERE id = ?",
-      )
+      .query<{ text: string }, [number]>("SELECT text FROM prompts WHERE id = ?")
       .get(Number(match.entity_id));
     return prompt
       ? {
@@ -223,7 +221,7 @@ function nativeHit(context: PluginContext, match: SearchRow): SearchHit | null {
             id: `p${match.entity_id}`,
             kind: "prompt",
             source: "native",
-            state: prompt.session_id || "recorded",
+            state: "recorded",
             title: oneLine(prompt.text, 120),
           },
         }

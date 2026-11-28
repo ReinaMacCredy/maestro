@@ -515,13 +515,11 @@ async function writeHarnessWiring(root: string): Promise<boolean> {
   const adapters = [
     {
       configPath: join(root, ".claude", "settings.json"),
-      harness: "claude" as const,
       hookCommand: 'bun "${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/maestro-record.ts"',
       hookPath: join(root, ".claude", "hooks", "maestro-record.ts"),
     },
     {
       configPath: codexConfigPath,
-      harness: "codex" as const,
       hookCommand: "bun .codex/hooks/maestro-record.ts",
       hookPath: join(root, ".codex", "hooks", "maestro-record.ts"),
     },

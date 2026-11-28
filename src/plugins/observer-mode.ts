@@ -22,7 +22,7 @@ const observerPlugins = new Set([
 ]);
 
 const helpFooter =
-  "environment:\n  MAESTRO_READ_ONLY=1  Run only pure observer verbs without persisting session, lease, or liveness updates.";
+  "environment:\n  MAESTRO_READ_ONLY=1  Run only observer verbs; commands that write fail with READ_ONLY.";
 
 export interface ObserverMode {
   allowBuiltIn: (name: string) => boolean;

@@ -65,7 +65,7 @@ test("B3.10 concurrent shared-store startup and work creation avoid locks and du
   });
 }, 120_000);
 
-test("290 concurrent starts from two worktrees both mark the card active and each writes its audit event", async () => {
+test("290 concurrent starts from two worktrees both mark the card active and print the same lines, and the store holds one audit event", async () => {
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
     const worktree = join(fixture.root, "lease-worktree");
@@ -112,7 +112,7 @@ test("290 concurrent starts from two worktrees both mark the card active and eac
         .get(target)?.count;
       database.close();
       expect(persisted).toEqual({ held_by: null, state: "active" });
-      expect(events).toBe(2);
+      expect(events).toBe(1);
     }
   });
 }, 120_000);
@@ -241,6 +241,35 @@ test("292 delayed work transitions cannot commit after their authorizing state c
       (await runCli(fixture, ["work", "show", doneThenCancel, "--json"])).stdout,
     ) as { data: { work: { state: string } } };
     expect(afterCancel.data.work).toEqual(expect.objectContaining({ state: "cancelled" }));
+
+    const doneTwice = idFrom(await runCli(fixture, ["work", "add", "done twice"]));
+    const finishes = await Promise.all(
+      ["a", "b"].map((lane) =>
+        runFixturePluginCliAt(
+          fixture,
+          fixture.repo,
+          ["transition-delay"],
+          ["work", "done", doneTwice, "--claim", `finished by ${lane}`, "--proof", "source: focused race"],
+          { MAESTRO_TEST_DELAY_EVENT: "work.done" },
+        ),
+      ),
+    );
+    expect(finishes.filter((result) => result.exitCode === 0)).toHaveLength(1);
+    const losers = finishes.filter((result) => result.exitCode !== 0);
+    expect(losers).toHaveLength(1);
+    expect(JSON.parse(losers[0]!.stderr).error.code).toBe("INVALID_STATE");
+    const raced = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+    try {
+      expect(
+        raced
+          .query<{ count: number }, [string]>(
+            "SELECT COUNT(*) AS count FROM event_log WHERE type = 'work.done' AND entity_id = ?",
+          )
+          .get(doneTwice)?.count,
+      ).toBe(1);
+    } finally {
+      raced.close();
+    }
   });
 }, 120_000);
 

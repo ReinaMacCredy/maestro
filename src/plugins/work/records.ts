@@ -27,7 +27,6 @@ export interface WorkRow {
   atomic_reason: string | null;
   evidence: string | null;
   candidate: string | null;
-  held_by: string | null;
   cancelled_at: string | null;
   cancel_reason: string | null;
   created_at: string;

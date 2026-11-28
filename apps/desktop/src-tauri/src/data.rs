@@ -122,8 +122,8 @@ fn run_verb(bin: &Path, repo: &Path, args: &[&str]) -> Result<Value, String> {
         .current_dir(repo)
         .env("PATH", path_env(bin))
         // Watching a store must not change it: observer mode refuses every
-        // mutating verb, skips session and liveness bookkeeping, and declines
-        // to load the watched repository's own plugins.
+        // mutating verb and declines to load the watched repository's own
+        // plugins.
         .env("MAESTRO_READ_ONLY", "1")
         .output()
         .map_err(|e| format!("spawn {}: {}", bin.display(), e))?;
