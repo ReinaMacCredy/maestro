@@ -178,8 +178,9 @@ call the grant covers, act on it, and report it. For a call only the user
 can make, apply a default, report it with the reason, and say in plain words
 what the user could ask for instead; never hand back a token to type. Gates
 the user named and the irreversible actions above still wait for the user.
+In every session, a finding is a note or a report, never a new work item.
 An autonomous run fixes only what blocks its goal, as its own change; every
-other discovery becomes a finding for the user, never a new work item.
+other discovery becomes a finding for the user.
 
 ## Bundle contract (tier Full)
 
@@ -320,7 +321,7 @@ requirements without treating them as a demand for duplicate tests.
 
 Repeated failures are a signal to stop repeating the approach, not proof of a design flaw.
 Compare attempts and evidence; distinguish implementation, environment, flaky
-checks, and a mistaken contract. After two or three failures on the same
+checks, and a mistaken contract. After three failures on the same
 mechanism, record what changed, the shared assumption, and the smallest new
 fact needed. Return to design only when evidence challenges the contract or
 reveals a material choice; otherwise continue the authorized fix.

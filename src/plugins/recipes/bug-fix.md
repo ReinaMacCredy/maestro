@@ -43,10 +43,12 @@ The smallest change the evidence justifies ships, nothing more.
      as the code runs. Do not guess.
    - Drive a long or stubborn hunt with an external driver
      (`maestro recipe show unattended`).
-   - Three refuted hypotheses in a row means stop treating it as a local bug.
-     Write down the premise they shared and test it directly, per **Attack the
-     Premise** (PRINCIPLES.md). A structural cause or an unsettled design
-     decision goes to the maestro-design skill, not a fourth probe.
+   - Three refuted hypotheses in a row are the three failures of
+     [Recovery and verification](~/maestro/WORKFLOW.md#recovery-and-verification):
+     stop treating it as a local bug. Write down the premise they shared and
+     test it directly, per **Attack the Premise** (PRINCIPLES.md). A structural
+     cause or an unsettled design decision goes to the maestro-design skill,
+     not a fourth probe.
    - A fix proposed before the cause is known, several changes at once, or
      "probably X" without a check sends you back to step 2.
    - Confirm the surviving mechanism with runtime evidence before step 5.

@@ -86,7 +86,8 @@ maestro decision add "Keep LF line endings" --rationale "one format for every fi
 must wait for the owner, write it with `decision draft --needs-owner` and lock
 it later with `decision lock`.
 
-Large or risky work gets a bundle: a folder with `SPEC.md`, `NOTES.md`, and
+A bundle is for high-risk scope, coordinated writers, or a user's request, never
+for a session change alone: a folder with `SPEC.md`, `NOTES.md`, and
 `VERIFY.md` under `.maestro/bundle/<id>`. Open it with
 `maestro bundle open <id> --work <work-id>`. When `work done` closes the last
 open card linked to the bundle, the bundle archives itself and reports any

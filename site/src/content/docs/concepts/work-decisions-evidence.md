@@ -90,7 +90,8 @@ prints the 20 most recent decisions and the total; `--all` lists every one and
 
 ## Bundles
 
-A bundle carries large, multi-session, or risky work. It is a folder under
+A bundle carries high-risk scope, coordinated writers, or work the user asks
+to bundle; a session change alone does not earn one. It is a folder under
 `.maestro/bundle/<id>` with three files: `SPEC.md` (what to build, in units),
 `NOTES.md` (what happened), and `VERIFY.md` (one row per unit with its check
 and result).

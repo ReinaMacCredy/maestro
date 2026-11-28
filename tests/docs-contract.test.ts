@@ -494,3 +494,38 @@ test("U23 [lint] each delegation sentence and the measurement rule appear once u
     expect({ name, rule: texts[`recipes/${name}.md`]?.includes("**Explain the Number** (PRINCIPLES.md)") }).toEqual({ name, rule: true });
   }
 });
+
+test("U24 [lint] the brief, WORKFLOW.md, the skills, the recipes, README and the site agree on the bundle trigger, the finding rule, the failure threshold and who writes NOTES.md", async () => {
+  const root = join(import.meta.dir, "..");
+  const read = (path: string) => Bun.file(join(root, path)).text();
+  const flat = (text: string) => text.replaceAll(/\s+/g, " ");
+  const workflow = await read("src/plugins/resources/WORKFLOW.md");
+
+  expect(flat(sectionOf(workflow, "## Tiers"))).toContain("A context reset, session change, or failed attempt alone is not a Full trigger");
+  for (const path of ["README.md", "site/src/content/docs/index.mdx", "site/src/content/docs/concepts/work-decisions-evidence.md"]) {
+    const text = flat(await read(path));
+    expect({ path, bySession: /multi-session|across sessions|large or risky/i.test(text) }).toEqual({ path, bySession: false });
+  }
+  await withFixture(async (fixture) => {
+    const start = await runCli(fixture, ["hook", "record", "--event", "SessionStart"]);
+    expect(start.exitCode).toBe(0);
+    expect(start.stdout).not.toMatch(/multi-session|large or risky/i);
+    expect(start.stdout).toContain("never a session change alone: maestro bundle open <id> --work <workId>\n");
+    expect(start.stdout).toContain("  a finding is a note or a report, never a new card; rules: ~/maestro/WORKFLOW.md\n");
+  });
+
+  const autonomy = flat(sectionOf(workflow, "## Autonomy"));
+  expect(autonomy).toContain("In every session, a finding is a note or a report, never a new work item.");
+  expect(autonomy).not.toMatch(/autonomous run[^.]*never a new work item/);
+
+  const recovery = flat(sectionOf(workflow, "## Recovery and verification"));
+  expect(recovery).toContain("After three failures on the same mechanism");
+  expect(recovery).not.toContain("two or three failures");
+  expect(flat(await read("src/plugins/recipes/bug-fix.md"))).toContain(
+    "Three refuted hypotheses in a row are the three failures of [Recovery and verification](~/maestro/WORKFLOW.md#recovery-and-verification)",
+  );
+
+  const verify = flat(await read("src/plugins/skills/maestro-verify/SKILL.md"));
+  expect(verify).not.toMatch(/close-out line|add a dated/i);
+  expect(verify).toContain("as a `checkpoint:` note on the work item, then run `maestro handoff <bundle-id>` one last time");
+});

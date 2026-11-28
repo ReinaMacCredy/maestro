@@ -105,10 +105,12 @@ Use [Completion and delivery](~/maestro/WORKFLOW.md#completion-and-delivery)
 to decide whether the accepted scope is complete or an authorized transfer is
 ready. Close procedure:
 
-1. Run `maestro handoff <bundle-id>` one last time, then add a dated
-   close-out line citing verification evidence and the candidate (base commit
-   plus task-owned diff if uncommitted), or the explicit handoff/cancellation.
-   Record pending delivery actions and retained authority in the handoff.
+1. Record the verdict with its evidence and the candidate (base commit plus
+   task-owned diff if uncommitted), or the explicit handoff or cancellation,
+   and any pending delivery action as a `checkpoint:` note on the work item,
+   then run `maestro handoff <bundle-id>` one last time to render it into
+   NOTES.md. Retained authority goes in the Authority placeholder; hand-edit
+   only the placeholders the handoff leaves.
 2. Harvest: any mid-flight choice that is hard to reverse, surprising without
    context, and a real trade-off is a locked decision with its rejected
    alternative.

@@ -99,7 +99,7 @@ export const coordinationPlugin: BuiltInPlugin = {
           [
             'maestro: tracked work is maestro work add "<title>" --start, closed by maestro work done <id> --check "<command>"; maestro work list shows what is open',
             "  files made while discussing or researching go in the folder maestro topic path <slug> prints",
-            "  large, multi-session or risky work gets a bundle: maestro bundle open <id> --work <workId>",
+            "  a bundle is for high-risk scope, coordinated writers or a user's request, never a session change alone: maestro bundle open <id> --work <workId>",
             "  a finding is a note or a report, never a new card; rules: ~/maestro/WORKFLOW.md",
           ].join("\n"),
         { events: ["SessionStart"] },
