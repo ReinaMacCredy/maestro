@@ -13,35 +13,9 @@ import {
   withFixture,
 } from "./helpers.ts";
 
-function session(id: string, pid = process.pid): Record<string, string> {
-  return { MAESTRO_SESSION_ID: id, MAESTRO_SESSION_PID: String(pid) };
-}
-
 function probeDatabase(fixture: Fixture): Database {
   return new Database(join(fixture.repo, ".maestro", "maestro.db"));
 }
-
-test("220 the former system author id records as an ordinary session", async () => {
-  await withFixture(async (fixture) => {
-    const recorded = await runCli(
-      fixture,
-      ["hook", "record", "--event", "SessionStart"],
-      session("supervisor"),
-    );
-    expect(recorded.exitCode).toBe(0);
-
-    const database = probeDatabase(fixture);
-    try {
-      expect(
-        database
-          .query<{ count: number }, [string]>("SELECT count(*) AS count FROM sessions WHERE id = ?")
-          .get("supervisor")?.count,
-      ).toBe(1);
-    } finally {
-      database.close();
-    }
-  });
-});
 
 const legacySchema = `
   CREATE TABLE schema_version (version INTEGER NOT NULL);

@@ -94,7 +94,7 @@ export const recipePlugin: BuiltInPlugin = {
     context.effect(() =>
       (context.brief as BriefService).register(
         () => "playbooks are guidance to read when one fits: maestro recipe list",
-        { events: ["SessionStart"], once: true },
+        { events: ["SessionStart"] },
       ),
     );
     for (const [name, description] of catalog) {

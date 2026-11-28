@@ -179,8 +179,8 @@ test("292 delayed work transitions cannot commit after their authorizing state c
     expect(started.exitCode).not.toBe(0);
     const cancelled = JSON.parse(
       (await runCli(fixture, ["work", "show", startThenCancel, "--json"])).stdout,
-    ) as { data: { work: { heldBy: string | null; state: string } } };
-    expect(cancelled.data.work).toEqual(expect.objectContaining({ heldBy: null, state: "cancelled" }));
+    ) as { data: { work: { state: string } } };
+    expect(cancelled.data.work).toEqual(expect.objectContaining({ state: "cancelled" }));
 
     const cancelThenStart = idFrom(
       await runCli(fixture, ["work", "add", "cancel then start"]),
@@ -203,7 +203,7 @@ test("292 delayed work transitions cannot commit after their authorizing state c
     expect(cancelledAfterClaim.exitCode).not.toBe(0);
     const active = JSON.parse(
       (await runCli(fixture, ["work", "show", cancelThenStart, "--json"])).stdout,
-    ) as { data: { work: { heldBy: string | null; state: string } } };
+    ) as { data: { work: { state: string } } };
     expect(active.data.work).toEqual(expect.objectContaining({ state: "active" }));
 
     const doneThenCancel = idFrom(

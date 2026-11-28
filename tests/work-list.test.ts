@@ -159,7 +159,7 @@ test("work list --json keeps every work field and adds blockedBy, gate and count
     for (const work of data.works) {
       expect(Object.keys(work).sort()).toEqual([
         "acceptance", "atomicReason", "blockedBy", "cancelReason", "candidate", "createdAt",
-        "evidence", "gate", "heldBy", "id", "kind", "parentId", "state", "title", "updatedAt",
+        "evidence", "gate", "id", "kind", "parentId", "state", "title", "updatedAt",
       ]);
     }
     const byId = new Map(data.works.map((work) => [work.id, work]));

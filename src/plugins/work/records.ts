@@ -12,7 +12,6 @@ export interface WorkRecord {
   atomicReason: string | null;
   evidence: string | null;
   candidate: string | null;
-  heldBy: string | null;
   cancelReason: string | null;
   createdAt: string;
   updatedAt: string;
@@ -112,7 +111,6 @@ export function toWork(row: WorkRow): WorkRecord {
     atomicReason: row.atomic_reason,
     evidence: row.evidence,
     candidate: row.candidate ?? null,
-    heldBy: row.held_by,
     cancelReason: row.cancel_reason,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

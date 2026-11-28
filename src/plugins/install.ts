@@ -486,20 +486,13 @@ export async function uninstallRepo(repo: string): Promise<string[]> {
   return removed;
 }
 
-function hookSource(harness: "claude" | "codex"): string {
+function hookSource(): string {
   return `#!/usr/bin/env bun
 const raw = await Bun.stdin.text();
 const input = raw.trim() ? JSON.parse(raw) : {};
 const event = typeof input.hook_event_name === "string" ? input.hook_event_name : "SessionStart";
-const sessionId = typeof input.session_id === "string" ? input.session_id : undefined;
-// room d137/d140: SessionStart carries why it fired; "compact" is one
-// completed compaction, counted per session and pane.
-const source = typeof input.source === "string" ? input.source : "";
-const args = ["maestro", "hook", "record", "--event", event, "--harness", "${harness}"];
-if (source) args.push("--source", source);
-const child = Bun.spawn(args, {
+const child = Bun.spawn(["maestro", "hook", "record", "--event", event], {
   cwd: typeof input.cwd === "string" ? input.cwd : process.cwd(),
-  env: { ...process.env, ...(sessionId ? { MAESTRO_SESSION_ID: sessionId } : {}) },
   stdin: new TextEncoder().encode(raw),
   stdout: "pipe",
   stderr: "pipe",
@@ -536,7 +529,7 @@ async function writeHarnessWiring(root: string): Promise<boolean> {
   ];
   for (const adapter of adapters) {
     await mkdir(dirname(adapter.hookPath), { recursive: true });
-    await writeFile(adapter.hookPath, hookSource(adapter.harness));
+    await writeFile(adapter.hookPath, hookSource());
     await chmod(adapter.hookPath, 0o755);
     await writeHookConfig(adapter.configPath, adapter.hookCommand);
   }
@@ -816,7 +809,7 @@ export const installPlugin: BuiltInPlugin = {
         if (mainWorktree) {
           const mirrorHook = join(mainWorktree, ".codex", "hooks", "maestro-record.ts");
           await mkdir(dirname(mirrorHook), { recursive: true });
-          await writeFile(mirrorHook, hookSource("codex"));
+          await writeFile(mirrorHook, hookSource());
           await chmod(mirrorHook, 0o755);
           await writeHookConfig(
             join(mainWorktree, ".codex", "hooks.json"),

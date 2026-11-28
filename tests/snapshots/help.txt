@@ -226,17 +226,17 @@ hook  Record harness events and print the current brief.
 subverbs:
   record  Record a harness event and print the dynamic brief.
     --event <value>    Record this harness event name.
-    --harness <value>  Record the originating harness.
+    --harness <value>  Ignored; hook files written by older installs still pass it.
     --json             Emit one compact JSON success envelope.
-    --source <value>   Why the harness event fired (SessionStart: startup, resume, clear, compact).
+    --source <value>   Ignored; hook files written by older installs still pass it.
 
 ### maestro hook record --help
 hook record  Record a harness event and print the dynamic brief.
 usage: maestro hook record
     --event <value>    Record this harness event name.
-    --harness <value>  Record the originating harness.
+    --harness <value>  Ignored; hook files written by older installs still pass it.
     --json             Emit one compact JSON success envelope.
-    --source <value>   Why the harness event fired (SessionStart: startup, resume, clear, compact).
+    --source <value>   Ignored; hook files written by older installs still pass it.
 
 ### maestro install --help
 install  Install Maestro runtime and repository hook wiring.

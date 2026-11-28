@@ -9,44 +9,57 @@ function sessionEnvironment(id: string, pid = process.pid): Record<string, strin
 }
 
 
-test("B3.6 hook briefs list live peers holding nothing and print no checkpoint once start writes no holder, and stay silent when alone", async () => {
+test("B3.6 the SessionStart brief prints the next: of the 3 most recently noted active cards and counts the rest; a prompt brief and other sessions print no peers", async () => {
   await withFixture(async (fixture) => {
-    const parent = idFrom(await runCli(fixture, ["work", "add", "peer parent"]));
-    const held = idFrom(
-      await runCli(fixture, ["work", "add", "peer-held work", "--parent", parent]),
-    );
-    expect((await runCli(fixture, ["work", "start", held], sessionEnvironment("peer-a"))).exitCode).toBe(0);
-    expect(
-      (await runCli(
-        fixture,
-        // The literal two-character \\n an agent types in a shell, not a newline.
-        ["work", "note", held, "checkpoint:\\nstate: half done\\nnext: finish the seam"],
-        sessionEnvironment("peer-a"),
-      )).exitCode,
-    ).toBe(0);
-    const holderBrief = await runCli(
-      fixture,
-      ["hook", "record", "--event", "SessionStart"],
-      sessionEnvironment("peer-a"),
-    );
-    expect(holderBrief.stdout).not.toContain("checkpoint ");
-    const holderPrompt = await runCli(
-      fixture,
-      ["hook", "record", "--event", "UserPromptSubmit"],
-      sessionEnvironment("peer-a"),
-    );
-    expect(holderPrompt.stdout).toContain("held work: none");
-    expect(holderPrompt.stdout).not.toContain("checkpoint ");
+    const ids: string[] = [];
+    for (const title of ["first card", "second card", "third card", "fourth card", "open card", "unnoted card"]) {
+      ids.push(idFrom(await runCli(fixture, ["work", "add", title])));
+    }
+    const [first, second, third, fourth, open, unnoted] = ids as [string, string, string, string, string, string];
+    for (const id of [first, second, third, fourth, unnoted]) {
+      expect((await runCli(fixture, ["work", "start", id], sessionEnvironment("peer-a"))).exitCode).toBe(0);
+    }
+    for (const [id, note] of [
+      [first, "checkpoint:\\nstate: begun\\nnext: stale first step"],
+      [second, "checkpoint:\\nstate: half done\\nnext: finish the seam"],
+      [third, "checkpoint:\\nstate: drafted"],
+      [fourth, "checkpoint:\\nnext: run the suite"],
+      [open, "checkpoint:\\nnext: not active"],
+      [unnoted, "a plain note"],
+      [first, "checkpoint:\\nnext: newest first step"],
+    ] as const) {
+      // The literal two-character \n an agent types in a shell, not a newline.
+      expect((await runCli(fixture, ["work", "note", id, note], sessionEnvironment("peer-a"))).exitCode).toBe(0);
+    }
 
     const brief = await runCli(
       fixture,
       ["hook", "record", "--event", "SessionStart"],
       sessionEnvironment("peer-b"),
     );
-    expect(brief.stdout).toContain("live peers:");
-    expect(brief.stdout).toContain("- peer-a holds: none");
-    expect(brief.stdout).not.toContain(held);
-    expect(brief.stdout).not.toContain("checkpoint ");
+    expect(brief.exitCode).toBe(0);
+    expect(brief.stdout).toContain(
+      [
+        `${first} next: newest first step`,
+        `${fourth} next: run the suite`,
+        `${third} next: none`,
+        "+1 more active card with a checkpoint; maestro work list",
+      ].join("\n"),
+    );
+    expect(brief.stdout).not.toContain("finish the seam");
+    expect(brief.stdout).not.toContain("not active");
+    expect(brief.stdout).not.toContain(unnoted);
+    expect(brief.stdout).not.toContain("live peers");
+    expect(brief.stdout).not.toContain("peer-a");
+    expect(brief.stdout).not.toContain("held work");
+
+    const prompt = await runCli(
+      fixture,
+      ["hook", "record", "--event", "UserPromptSubmit"],
+      sessionEnvironment("peer-a"),
+    );
+    expect(prompt.exitCode).toBe(0);
+    expect(prompt.stdout).toBe("");
   });
 
   await withFixture(async (fixture) => {
@@ -55,6 +68,7 @@ test("B3.6 hook briefs list live peers holding nothing and print no checkpoint o
       ["hook", "record", "--event", "SessionStart"],
       sessionEnvironment("solo"),
     );
-    expect(brief.stdout).not.toContain("live peers:");
+    expect(brief.stdout).not.toContain(" next: ");
+    expect(brief.stdout).not.toContain("more active card");
   });
 });

@@ -1,20 +1,19 @@
 import { expect, test } from "bun:test";
 import { idFrom, recordedPrompts, runCli, storedSessions, withFixture } from "./helpers.ts";
 
-test("13 hook record persists a session event reflected by status", async () => {
+test("13 hook record writes no session row", async () => {
   await withFixture(async (fixture) => {
     const recorded = await runCli(fixture, ["hook", "record", "--event", "SessionStart"], {
       MAESTRO_SESSION_ID: "codex-13",
       MAESTRO_SESSION_PID: String(process.pid),
     });
-    const session = storedSessions(fixture).find((row) => row.id === "codex-13");
 
     expect(recorded.exitCode).toBe(0);
-    expect(session?.last_event).toBe("SessionStart");
+    expect(storedSessions(fixture)).toEqual([]);
   });
 });
 
-test("14 SessionStart brief prints held work: none after a start, and no enabled-policies or next line (d911)", async () => {
+test("14 SessionStart brief prints no held work after a start, and no enabled-policies or next line (d911)", async () => {
   await withFixture(async (fixture) => {
     const id = idFrom(await runCli(fixture, ["work", "add", "held item", "--kind", "idea"]));
     expect(
@@ -31,7 +30,7 @@ test("14 SessionStart brief prints held work: none after a start, and no enabled
     });
 
     expect(brief.exitCode).toBe(0);
-    expect(brief.stdout).toContain("held work: none");
+    expect(brief.stdout).not.toContain("held work");
     expect(brief.stdout).not.toContain(id);
     expect(brief.stdout).not.toContain("enabled policies");
     expect(brief.stdout).not.toContain("next:");
@@ -59,7 +58,7 @@ test("14b method map renders on SessionStart only, not on UserPromptSubmit", asy
     expect(start.stdout).not.toContain("copy its numbered steps");
     expect(prompt.exitCode).toBe(0);
     expect(prompt.stdout).not.toContain("tracked work");
-    expect(prompt.stdout).toContain("held work");
+    expect(prompt.stdout).toBe("");
   });
 });
 
@@ -84,7 +83,7 @@ test("14c UserPromptSubmit records the prompt into a listable, searchable corpus
 
     expect(submit.exitCode).toBe(0);
     expect(start.exitCode).toBe(0);
-    const prompts = recordedPrompts(fixture, "prompt-session");
+    const prompts = recordedPrompts(fixture, "");
     expect(prompts).toContain("please fix the flaky login retry test");
     expect(prompts).not.toContain("session start noise");
     expect(found.exitCode).toBe(0);

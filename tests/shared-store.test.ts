@@ -42,7 +42,7 @@ test("B3.1 work is shared between the main checkout and a linked worktree", asyn
   });
 });
 
-test("B3.2 session and prompt records are shared across worktrees", async () => {
+test("B3.2 prompt records are shared across worktrees", async () => {
   await withFixture(async (fixture) => {
     const worktree = await linkedWorktree(fixture, "linked-session");
     expect(
@@ -60,7 +60,7 @@ test("B3.2 session and prompt records are shared across worktrees", async () => 
       JSON.stringify({ prompt: "cross-worktree prompt" }),
     );
     expect(submitted.exitCode).toBe(0);
-    expect(recordedPrompts(fixture, "main-target")).toContain("cross-worktree prompt");
+    expect(recordedPrompts(fixture, "")).toContain("cross-worktree prompt");
   });
 });
 

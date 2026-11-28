@@ -1,25 +1,18 @@
 import { resolve } from "node:path";
-import { CliError, type CliInvocation, type CliResult } from "../kernel/cli.ts";
+import { CliError, type CliResult } from "../kernel/cli.ts";
 import type { Disposer } from "../kernel/events.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
-import type { Harness, SessionRecord } from "../kernel/sessions.ts";
 import { tableExists } from "../kernel/store.ts";
-import { latestCheckpoints, type WorkRecord, type WorkService } from "./work.ts";
+import { latestCheckpoints, type WorkService } from "./work.ts";
 import { driftAdvisory } from "./lifecycle.ts";
 import { isRoom } from "./room.ts";
 import { registerSessionCommand } from "./session-required.ts";
 
-interface LivePeer {
-  heldWork: WorkRecord[];
-  id: string;
-}
-
-type BriefContributor = (sessionId: string, event: string) => string | Promise<string>;
+type BriefContributor = (event: string) => string | Promise<string>;
 
 interface BriefEntry {
   contributor: BriefContributor;
   events?: string[];
-  once: boolean;
 }
 
 const harnessPromptPrefix = "<task-notification>";
@@ -58,34 +51,11 @@ function dropHarnessPromptNoise(context: PluginContext): void {
   migration.immediate();
 }
 
-// The hook and the MCP transport are both children of one harness process, so
-// its pid and start time say whether the other channel already spoke (d911).
-export function briefDeliveredBy(
-  context: PluginContext,
-  channel: "hook.record" | "mcp.initialize",
-  session: SessionRecord,
-): boolean {
-  if (session.anchor !== "pid") return false;
-  const started = context.sessions.processStart(session.pid);
-  if (started === null) return false;
-  return context.store.database
-    .query<{ created_at: string; payload: string }, [string]>(
-      "SELECT created_at, payload FROM event_log WHERE type = ? ORDER BY id DESC LIMIT 50",
-    )
-    .all(channel)
-    .some((row) => {
-      const payload = JSON.parse(row.payload) as { event?: string; pid?: number };
-      return payload.pid === session.pid &&
-        (channel === "mcp.initialize" || payload.event === "SessionStart") &&
-        Date.parse(row.created_at) >= started;
-    });
-}
-
 export class BriefService {
   private readonly entries: BriefEntry[] = [];
 
-  register(contributor: BriefContributor, opts?: { events?: string[]; once?: boolean }): Disposer {
-    const entry: BriefEntry = { contributor, events: opts?.events, once: opts?.once === true };
+  register(contributor: BriefContributor, opts?: { events?: string[] }): Disposer {
+    const entry: BriefEntry = { contributor, events: opts?.events };
     this.entries.push(entry);
     return () => {
       const index = this.entries.indexOf(entry);
@@ -93,73 +63,18 @@ export class BriefService {
     };
   }
 
-  async render(sessionId: string, event = "SessionStart", opts?: { skipOnce?: boolean }): Promise<string> {
+  async render(event = "SessionStart"): Promise<string> {
     const sections: string[] = [];
     for (const entry of this.entries) {
       if (entry.events && !entry.events.includes(event)) continue;
-      if (entry.once && opts?.skipOnce) continue;
-      const section = await entry.contributor(sessionId, event);
+      const section = await entry.contributor(event);
       if (section) sections.push(section);
     }
     return sections.join("\n");
   }
 }
 
-function harnessOption(invocation: CliInvocation): Harness | null {
-  const value = invocation.options.harness;
-  if (value === undefined) return null;
-  if (value === "claude" || value === "codex") return value;
-  throw new CliError("INVALID_HARNESS", `invalid harness: ${String(value)}`);
-}
-
-function livePeers(
-  sessions: SessionRecord[],
-  items: WorkRecord[],
-  sessionId: string,
-): LivePeer[] {
-  return sessions
-    .filter((session) => session.live && session.id !== sessionId)
-    .map((session) => ({
-      heldWork: items.filter((item) => item.heldBy === session.id),
-      id: session.id,
-    }));
-}
-
-const deadSessionRetentionMs = 30 * 86_400_000;
-
-// A dead session that holds nothing is history the event log already keeps;
-// the sessions table only needs it for 30 days.
-function pruneDeadSessions(context: PluginContext): void {
-  if (context.store.readOnly) return;
-  const cutoff = new Date(Date.now() - deadSessionRetentionMs).toISOString();
-  const referenced = new Set<string>();
-  for (const item of (context.work as WorkService).snapshot()) {
-    if (item.heldBy) referenced.add(item.heldBy);
-  }
-  const stale = context.sessions
-    .list()
-    .filter((session) => !session.live && session.lastSeen < cutoff && !referenced.has(session.id))
-    .map((session) => session.id);
-  if (stale.length === 0) return;
-  context.sessions.prune(stale);
-  context.log.append({
-    type: "session.prune",
-    entityType: "session",
-    entityId: context.sessions.current().id,
-    sessionId: context.sessions.current().id,
-    payload: { cutoff, sessions: stale },
-  });
-}
-
-function formatLivePeers(peers: LivePeer[]): string {
-  if (peers.length === 0) return "";
-  return `live peers:\n${peers
-    .map((peer) => {
-      const held = peer.heldWork.map((item) => `${item.id} ${item.title}`).join(", ") || "none";
-      return `- ${peer.id} holds: ${held}`;
-    })
-    .join("\n")}`;
-}
+const briefCheckpoints = 3;
 
 export const coordinationPlugin: BuiltInPlugin = {
   name: "coordination",
@@ -189,36 +104,20 @@ export const coordinationPlugin: BuiltInPlugin = {
             "  large, multi-session or risky work gets a bundle: maestro bundle open <id> --work <workId>",
             "  a finding is a note or a report, never a new card; rules: ~/maestro/WORKFLOW.md",
           ].join("\n"),
-        { events: ["SessionStart"], once: true },
+        { events: ["SessionStart"] },
       ),
     );
     context.effect(() =>
-      brief.register((sessionId) => {
-        const items = work.list();
-        const held = items.filter((item) => item.heldBy === sessionId);
-        const heldText = held.length === 0
-          ? "held work: none"
-          : `held work: ${held.map((item) => `${item.id} ${item.title}`).join(", ")}`;
-        const peers = livePeers(context.sessions.list(), items, sessionId);
-        return [heldText, formatLivePeers(peers)].filter(Boolean).join("\n");
-      }),
-    );
-    // Recovery print (Hub d106): the latest checkpoint per held item, at session
-    // start only, which in both harnesses also fires after compaction.
-    context.effect(() =>
       brief.register(
-        (sessionId) => {
-          const held = work.list().filter((item) => item.heldBy === sessionId);
-          const checkpoints = latestCheckpoints(context.store.database, held.map((item) => item.id));
-          return held
-            .flatMap((item) => {
-              const checkpoint = checkpoints.get(item.id);
-              if (!checkpoint) return [];
-              return [
-                `checkpoint ${item.id}: state: ${checkpoint.state || "none"} | next: ${checkpoint.next || "none"} | avoid: ${checkpoint.avoid || "none"}`,
-              ];
-            })
-            .join("\n");
+        () => {
+          const active = work.list().filter((item) => item.state === "active").map((item) => item.id);
+          const checkpoints = [...latestCheckpoints(context.store.database, active)];
+          if (checkpoints.length === 0) return "";
+          const rest = checkpoints.length - briefCheckpoints;
+          return [
+            ...checkpoints.slice(0, briefCheckpoints).map(([id, checkpoint]) => `${id} next: ${checkpoint.next || "none"}`),
+            ...(rest > 0 ? [`+${rest} more active ${rest === 1 ? "card" : "cards"} with a checkpoint; maestro work list`] : []),
+          ].join("\n");
         },
         { events: ["SessionStart"] },
       ),
@@ -247,18 +146,9 @@ export const coordinationPlugin: BuiltInPlugin = {
           if (typeof event !== "string") {
             throw new CliError("MISSING_ARGUMENT", "missing hook event");
           }
-          const harness = harnessOption(invocation);
           // d875: a repo installed before d875 keeps firing PreToolUse on Agent|Task until its next install.
           if (event === "PreToolUse") return { data: {}, text: "" };
-          const session = context.sessions.record(event, harness ?? undefined);
-          context.log.append({
-            type: "hook.record",
-            entityType: "session",
-            entityId: session.id,
-            sessionId: session.id,
-            payload: { event, harness, pid: session.pid },
-          });
-          if (event === "SessionStart") pruneDeadSessions(context);
+          context.log.append({ type: "hook.record", payload: { event } });
           if (event === "UserPromptSubmit" && !process.stdin.isTTY) {
             const raw = (await Bun.stdin.text()).trim();
             let payload: unknown;
@@ -277,20 +167,18 @@ export const coordinationPlugin: BuiltInPlugin = {
                 .query(
                   "INSERT INTO prompts (session_id, text, created_at) VALUES (?, ?, ?)",
                 )
-                .run(session.id, prompt, new Date().toISOString());
+                .run("", prompt, new Date().toISOString());
             }
           }
-          const text = await brief.render(session.id, event, {
-            skipOnce: event === "SessionStart" && briefDeliveredBy(context, "mcp.initialize", session),
-          });
-          return { data: { session, brief: text }, text };
+          const text = await brief.render(event);
+          return { data: { brief: text }, text };
         },
         {
           description: "Record a harness event and print the dynamic brief.",
           flags: {
             "--event": { description: "Record this harness event name.", value: true },
-            "--harness": { description: "Record the originating harness.", value: true },
-            "--source": { description: "Why the harness event fired (SessionStart: startup, resume, clear, compact).", value: true },
+            "--harness": { description: "Ignored; hook files written by older installs still pass it.", value: true },
+            "--source": { description: "Ignored; hook files written by older installs still pass it.", value: true },
           },
           rootDescription: "Record harness events and print the current brief.",
         },

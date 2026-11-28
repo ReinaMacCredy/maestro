@@ -71,10 +71,7 @@ export const briefPlugin: BuiltInPlugin = {
           if (invocation.options.session === true) {
             // The SessionStart text otherwise reaches an agent only through a
             // hook or MCP instructions; this prints it so a shell can check it.
-            const text = await (context.brief as BriefService).render(
-              context.sessions.current().id,
-              "SessionStart",
-            );
+            const text = await (context.brief as BriefService).render();
             return { data: { brief: text }, text };
           }
           const repos = await registeredRepos(process.env.HOME ?? process.cwd());

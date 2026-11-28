@@ -112,29 +112,6 @@ test("606 brief --session prints the SessionStart brief the hook delivers", asyn
   });
 });
 
-test("607 SessionStart prunes dead sessions older than 30 days that hold nothing", async () => {
-  await withFixture(async (fixture) => {
-    const held = idFrom(await runCli(fixture, ["work", "add", "Held by a ghost", "--json"], session));
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
-    const old = new Date(Date.now() - 40 * 86_400_000).toISOString();
-    const insert = database.query(
-      "INSERT INTO sessions (id, pid, last_event, last_seen, harness, anchor, scope) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    );
-    insert.run("old-idle", 999_999, "work.done", old, "claude", "pid", fixture.repo);
-    insert.run("old-holder", 999_998, "work.start", old, "claude", "pid", fixture.repo);
-    insert.run("recent-dead", 999_997, "work.done", new Date().toISOString(), "claude", "pid", fixture.repo);
-    database.query("UPDATE work SET state = 'active', held_by = 'old-holder' WHERE id = ?").run(held);
-    database.close();
-
-    const start = await runCli(fixture, ["hook", "record", "--event", "SessionStart"], session);
-    expect(start.exitCode).toBe(0);
-    const after = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
-    const ids = after.query<{ id: string }, []>("SELECT id FROM sessions ORDER BY id").all().map((row) => row.id);
-    after.close();
-    expect(ids).toEqual(["old-holder", "recent-dead", "ux-review"]);
-  });
-});
-
 test("608 a stale Hub search index names the cause and the remedy", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);

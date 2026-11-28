@@ -64,7 +64,6 @@ attentionPlugin
 blockIfNeeded
 blockerDetails
 blockersFor
-briefDeliveredBy
 briefPlugin
 builtInPlugins
 bundlePlugin

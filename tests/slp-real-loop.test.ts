@@ -46,7 +46,7 @@ async function recreatePreAnchorSessionStore(
   return { databasePath, schemaBefore };
 }
 
-test("200 read-only status treats pre-anchor session rows as PID-anchored", async () => {
+test("200 the read-only brief over a store with pre-anchor session rows names no session", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
@@ -58,7 +58,8 @@ test("200 read-only status treats pre-anchor session rows as PID-anchored", asyn
       MAESTRO_READ_ONLY: "1",
     });
     expect(brief.exitCode).toBe(0);
-    expect(brief.stdout).toContain("live peers:\n- legacy-live holds: none");
+    expect(brief.stdout).toContain("maestro: tracked work");
+    expect(brief.stdout).not.toContain("legacy-live");
     expect(brief.stdout).not.toContain("legacy-dead");
   });
 });

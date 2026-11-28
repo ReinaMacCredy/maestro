@@ -308,7 +308,7 @@ export const attentionPlugin: BuiltInPlugin = {
     };
     context.effect(() => context.provide("attention", service));
     context.effect(() =>
-      (context.brief as BriefService).register((_sessionId, event) =>
+      (context.brief as BriefService).register((event) =>
         service
           .scan()
           .filter((finding) => event === "SessionStart" || finding.kind !== "LESSONS_PENDING")

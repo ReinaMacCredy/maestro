@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { version } from "../package.json";
-import { runCli, withFixture, type Fixture } from "./helpers.ts";
+import { runCli, storedSessions, withFixture, type Fixture } from "./helpers.ts";
 
 interface JsonRpcResponse {
   error?: { code: number; message: string };
@@ -95,7 +95,7 @@ test("42 MCP initialize carries the session brief as instructions and lists no t
 
     expect(initialized.error).toBeUndefined();
     expect(initialized.result?.serverInfo).toEqual({ name: "maestro", version });
-    expect(initialized.result?.instructions).toContain("held work:");
+    expect(initialized.result?.instructions).not.toContain("held work");
     expect(initialized.result?.instructions).toContain("maestro: tracked work");
     expect(initialized.result?.instructions).toContain("maestro recipe list");
     expect(initialized.result?.instructions).toBe(brief.stdout.trimEnd());
@@ -106,7 +106,7 @@ test("42 MCP initialize carries the session brief as instructions and lists no t
   });
 });
 
-test("the brief's method block reaches one harness process once, whichever of the hook and MCP speaks first (d911)", async () => {
+test("the hook and MCP each deliver the method block, whichever speaks first, and record no session (F11)", async () => {
   const session = { MAESTRO_SESSION_ID: "test-session", MAESTRO_SESSION_PID: String(process.pid) };
   await withFixture(async (fixture) => {
     const mcp = startMcp(fixture);
@@ -116,8 +116,8 @@ test("the brief's method block reaches one harness process once, whichever of th
 
     const hook = await runCli(fixture, ["hook", "record", "--event", "SessionStart"], session);
     expect(hook.exitCode).toBe(0);
-    expect(hook.stdout).not.toContain("tracked work");
-    expect(hook.stdout).toContain("held work:");
+    expect(hook.stdout).toContain("maestro: tracked work");
+    expect(storedSessions(fixture)).toEqual([]);
   });
   await withFixture(async (fixture) => {
     const hook = await runCli(fixture, ["hook", "record", "--event", "SessionStart"], session);
@@ -126,13 +126,8 @@ test("the brief's method block reaches one harness process once, whichever of th
     const mcp = startMcp(fixture);
     const initialized = await initialize(mcp);
     await mcp.close();
-    expect(initialized.result?.instructions).toBe("");
-
-    const other = await runCli(fixture, ["hook", "record", "--event", "SessionStart"], {
-      MAESTRO_SESSION_ID: "other-session",
-      MAESTRO_SESSION_PID: String(process.ppid),
-    });
-    expect(other.stdout).toContain("maestro: tracked work");
+    expect(initialized.result?.instructions).toBe(hook.stdout.trimEnd());
+    expect(storedSessions(fixture)).toEqual([]);
   });
 });
 

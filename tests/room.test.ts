@@ -196,7 +196,7 @@ test("269 install wires both room harnesses without overwriting OWNER.md", async
       const config = JSON.parse(
         await readFile(join(room, `.${harness}`, configName), "utf8"),
       ) as { hooks: Record<string, Array<{ hooks: Array<{ command: string }> }>> };
-      expect(await readFile(hookPath, "utf8")).toContain(`--harness\", \"${harness}`);
+      expect(await readFile(hookPath, "utf8")).toContain('["maestro", "hook", "record", "--event", event]');
       expect(config.hooks.SessionStart?.at(-1)?.hooks[0]?.command).toBe(hookCommand);
       expect(config.hooks.UserPromptSubmit?.at(-1)?.hooks[0]?.command).toBe(hookCommand);
       expect(config.hooks.PostToolUse).toBeUndefined();

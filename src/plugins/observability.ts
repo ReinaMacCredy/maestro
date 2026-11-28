@@ -223,7 +223,7 @@ function nativeHit(context: PluginContext, match: SearchRow): SearchHit | null {
             id: `p${match.entity_id}`,
             kind: "prompt",
             source: "native",
-            state: prompt.session_id,
+            state: prompt.session_id || "recorded",
             title: oneLine(prompt.text, 120),
           },
         }

@@ -65,6 +65,81 @@ async function seedRetiredHook(path: string, command: string): Promise<void> {
   await writeFile(path, `${JSON.stringify(config, null, 2)}\n`);
 }
 
+function v127HookSource(harness: "claude" | "codex"): string {
+  return `#!/usr/bin/env bun
+const raw = await Bun.stdin.text();
+const input = raw.trim() ? JSON.parse(raw) : {};
+const event = typeof input.hook_event_name === "string" ? input.hook_event_name : "SessionStart";
+const sessionId = typeof input.session_id === "string" ? input.session_id : undefined;
+// room d137/d140: SessionStart carries why it fired; "compact" is one
+// completed compaction, counted per session and pane.
+const source = typeof input.source === "string" ? input.source : "";
+const args = ["maestro", "hook", "record", "--event", event, "--harness", "${harness}"];
+if (source) args.push("--source", source);
+const child = Bun.spawn(args, {
+  cwd: typeof input.cwd === "string" ? input.cwd : process.cwd(),
+  env: { ...process.env, ...(sessionId ? { MAESTRO_SESSION_ID: sessionId } : {}) },
+  stdin: new TextEncoder().encode(raw),
+  stdout: "pipe",
+  stderr: "pipe",
+});
+const [stdout, stderr, exitCode] = await Promise.all([
+  new Response(child.stdout).text(),
+  new Response(child.stderr).text(),
+  child.exited,
+]);
+if (stdout) process.stdout.write(stdout);
+if (stderr) process.stderr.write(stderr);
+process.exitCode = exitCode;
+`;
+}
+async function runConfiguredHook(
+  fixture: Fixture,
+  harness: "claude" | "codex",
+  path: string,
+  input: Record<string, string>,
+): Promise<{ exitCode: number; stderr: string; stdout: string }> {
+  const config = JSON.parse(
+    await readFile(join(fixture.repo, `.${harness}`, harness === "claude" ? "settings.json" : "hooks.json"), "utf8"),
+  ) as HookConfig;
+  const handler = config.hooks.SessionStart
+    ?.flatMap((group) => group.hooks)
+    .find((candidate) => candidate.command.includes("maestro-record.ts"));
+  expect(handler).toBeDefined();
+  // Claude expands $CLAUDE_PROJECT_DIR and runs the command through a shell,
+  // so the configured string only proves anything when run the same way.
+  const adapter = handler?.command.replace(/^bun /, `${process.execPath} `) ?? "";
+  const hook = Bun.spawn(["sh", "-c", adapter], {
+    // Claude hooks inherit a cwd that drifts out of the repo, so the claude
+    // leg only proves anything from a foreign one. Codex has no project-dir
+    // variable and stays relative, so its leg runs at the repo root.
+    cwd: harness === "claude" ? fixture.home : fixture.repo,
+    env: {
+      ...process.env,
+      CLAUDE_PROJECT_DIR: fixture.repo,
+      HOME: fixture.home,
+      PATH: path,
+    },
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  hook.stdin.write(JSON.stringify({ cwd: fixture.repo, ...input }));
+  hook.stdin.end();
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(hook.stdout).text(),
+    new Response(hook.stderr).text(),
+    hook.exited,
+  ]);
+  return { exitCode, stderr, stdout };
+}
+
+function hookSessionRows(fixture: Fixture): string[] {
+  return storedSessions(fixture)
+    .filter((session) => ["SessionStart", "UserPromptSubmit"].includes(session.last_event))
+    .map((session) => session.id);
+}
+
 test("256 msg send is absent and returns the ordinary UNKNOWN_VERB error", async () => {
   await withFixture(async (fixture) => {
     const legacy = openDatabase(fixture);
@@ -96,7 +171,7 @@ test("256 msg send is absent and returns the ordinary UNKNOWN_VERB error", async
   });
 });
 
-test("257 agents outside Herdr still record SessionStart and UserPromptSubmit without a mailbox brief", async () => {
+test("257 hook record still accepts --harness and a session id, records the prompt with no session id and writes no session row", async () => {
   await withFixture(async (fixture) => {
     const environment = {
       HERDR_ENV: undefined,
@@ -105,7 +180,7 @@ test("257 agents outside Herdr still record SessionStart and UserPromptSubmit wi
     };
     const started = await runCli(
       fixture,
-      ["hook", "record", "--event", "SessionStart", "--harness", "codex"],
+      ["hook", "record", "--event", "SessionStart", "--harness", "codex", "--source", "startup"],
       environment,
     );
     const prompted = await runCli(
@@ -114,19 +189,12 @@ test("257 agents outside Herdr still record SessionStart and UserPromptSubmit wi
       environment,
       JSON.stringify({ prompt: "record this prompt outside a pane" }),
     );
-    const sessions = storedSessions(fixture);
 
     expect(started.exitCode).toBe(0);
     expect(started.stdout).not.toContain("pending message");
     expect(prompted.exitCode).toBe(0);
-    expect(sessions).toContainEqual(
-      expect.objectContaining({
-        harness: "codex",
-        id: "outside-pane-codex",
-        last_event: "UserPromptSubmit",
-      }),
-    );
-    expect(recordedPrompts(fixture, "outside-pane-codex")).toContain("record this prompt outside a pane");
+    expect(storedSessions(fixture)).toEqual([]);
+    expect(recordedPrompts(fixture, "")).toEqual(["record this prompt outside a pane"]);
   });
 });
 
@@ -162,56 +230,59 @@ test("258 [closeout-only] re-install removes retired managed PostToolUse hooks a
   });
 });
 
-test("350 installed hook configuration executes both current adapters", async () => {
+test("350 installed hook configuration executes both current adapters, which pass no harness, source or session id", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
 
-    for (const [harness, configPath] of [
-      ["claude", join(fixture.repo, ".claude", "settings.json")],
-      ["codex", join(fixture.repo, ".codex", "hooks.json")],
-    ] as const) {
-      const config = JSON.parse(await readFile(configPath, "utf8")) as HookConfig;
-      const handler = config.hooks.SessionStart
-        ?.flatMap((group) => group.hooks)
-        .find((candidate) => candidate.command.includes("maestro-record.ts"));
-      expect(handler).toBeDefined();
-      // Claude expands $CLAUDE_PROJECT_DIR and runs the command through a shell,
-      // so the configured string only proves anything when run the same way.
-      const adapter = handler?.command.replace(/^bun /, `${process.execPath} `) ?? "";
-      const sessionId = `phase-four-${harness}`;
-      const hook = Bun.spawn(["sh", "-c", adapter], {
-        // Claude hooks inherit a cwd that drifts out of the repo, so the claude
-        // leg only proves anything from a foreign one. Codex has no project-dir
-        // variable and stays relative, so its leg runs at the repo root.
-        cwd: harness === "claude" ? fixture.home : fixture.repo,
-        env: {
-          ...process.env,
-          CLAUDE_PROJECT_DIR: fixture.repo,
-          HOME: fixture.home,
-          PATH: path,
-        },
-        stdin: "pipe",
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      hook.stdin.write(JSON.stringify({
-        cwd: fixture.repo,
+    for (const harness of ["claude", "codex"] as const) {
+      const source = await readFile(join(fixture.repo, `.${harness}`, "hooks", "maestro-record.ts"), "utf8");
+      expect(source).not.toContain("--harness");
+      expect(source).not.toContain("--source");
+      expect(source).not.toContain("MAESTRO_SESSION_ID");
+      const hook = await runConfiguredHook(fixture, harness, path, {
         hook_event_name: "SessionStart",
-        session_id: sessionId,
-      }));
-      hook.stdin.end();
-      const [stdout, stderr, exitCode] = await Promise.all([
-        new Response(hook.stdout).text(),
-        new Response(hook.stderr).text(),
-        hook.exited,
-      ]);
-      expect(exitCode).toBe(0);
-      expect(stderr).toBe("");
-      expect(stdout).toContain("held work:");
-
-      expect(storedSessions(fixture)).toContainEqual(expect.objectContaining({ harness, id: sessionId }));
+        session_id: `phase-four-${harness}`,
+      });
+      expect(hook.exitCode).toBe(0);
+      expect(hook.stderr).toBe("");
+      expect(hook.stdout).toContain("maestro: tracked work");
+      expect(hook.stdout).not.toContain("held work");
     }
+    expect(hookSessionRows(fixture)).toEqual([]);
+  });
+});
+
+test("a hook file written by v0.127 still runs against this binary: it exits 0, prints the brief and writes no session row", async () => {
+  await withFixture(async (fixture) => {
+    const { path } = await prepareInstallFixture(fixture);
+    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
+    for (const harness of ["claude", "codex"] as const) {
+      await writeFile(join(fixture.repo, `.${harness}`, "hooks", "maestro-record.ts"), v127HookSource(harness));
+    }
+
+    for (const harness of ["claude", "codex"] as const) {
+      const sessionId = `v127-${harness}`;
+      for (const source of ["startup", "compact"]) {
+        const start = await runConfiguredHook(fixture, harness, path, {
+          hook_event_name: "SessionStart",
+          session_id: sessionId,
+          source,
+        });
+        expect(start).toEqual({ exitCode: 0, stderr: "", stdout: expect.stringContaining("maestro: tracked work") });
+        expect(start.stdout).not.toContain("held work");
+        expect(start.stdout).not.toContain(sessionId);
+      }
+      const prompt = await runConfiguredHook(fixture, harness, path, {
+        hook_event_name: "UserPromptSubmit",
+        prompt: `v127 prompt from ${harness}`,
+        session_id: sessionId,
+      });
+      expect(prompt).toEqual({ exitCode: 0, stderr: "", stdout: "" });
+    }
+
+    expect(hookSessionRows(fixture)).toEqual([]);
+    expect(recordedPrompts(fixture, "")).toEqual(["v127 prompt from claude", "v127 prompt from codex"]);
   });
 });
 

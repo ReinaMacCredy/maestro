@@ -1,6 +1,6 @@
 import { failureEnvelope } from "../kernel/cli.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
-import { briefDeliveredBy, type BriefService } from "./coordination.ts";
+import type { BriefService } from "./coordination.ts";
 import { readPackageVersion } from "./version.ts";
 
 type JsonRpcId = number | string | null;
@@ -21,7 +21,6 @@ function writeError(id: JsonRpcId, code: number, message: string): void {
 }
 
 async function handleRequest(context: PluginContext, request: JsonRpcRequest): Promise<void> {
-  context.sessions.refresh();
   const hasId = Object.prototype.hasOwnProperty.call(request, "id");
   const id = request.id ?? null;
   if (request.jsonrpc !== "2.0" || typeof request.method !== "string") {
@@ -31,23 +30,11 @@ async function handleRequest(context: PluginContext, request: JsonRpcRequest): P
   if (request.method === "notifications/initialized") return;
   if (!hasId) return;
   if (request.method === "initialize") {
-    const session = context.sessions.record("mcp.initialize");
-    const brief = context.brief as BriefService;
-    const spoken = briefDeliveredBy(context, "hook.record", session);
-    if (!spoken && !context.store.readOnly) {
-      context.log.append({
-        type: "mcp.initialize",
-        entityType: "session",
-        entityId: session.id,
-        sessionId: session.id,
-        payload: { pid: session.pid },
-      });
-    }
     writeResponse(id, {
       protocolVersion: "2025-06-18",
       capabilities: { tools: {} },
       serverInfo: { name: "maestro", version: await readPackageVersion() },
-      instructions: spoken ? "" : await brief.render(session.id),
+      instructions: await (context.brief as BriefService).render(),
     });
     return;
   }

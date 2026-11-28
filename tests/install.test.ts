@@ -75,7 +75,7 @@ test("439 install completes with active work in a registered repository and name
   });
 });
 
-test("A5 / B3.9 install preserves rollback and writes harness-specific adapters", async () => {
+test("A5 / B3.9 install preserves rollback and writes an adapter for each harness", async () => {
   await withFixture(async (fixture) => {
     const legacySource = "#!/bin/sh\necho legacy-maestro\n";
     const { localBin, path, shim } = await prepareInstallFixture(fixture, legacySource);
@@ -149,10 +149,9 @@ test("A5 / B3.9 install preserves rollback and writes harness-specific adapters"
       ]);
       expect(stderr).toBe("");
       expect(exitCode).toBe(0);
-      expect(stdout).toContain("held work:");
-      expect(storedSessions(fixture).find((session) => session.id === sessionId)?.harness).toBe(
-        harness,
-      );
+      expect(stdout).toContain("maestro: tracked work");
+      expect(stdout).not.toContain("held work");
+      expect(storedSessions(fixture).filter((session) => session.last_event === "SessionStart")).toEqual([]);
     }
 
     const compactAdapter = join(fixture.repo, ".claude", "hooks", "maestro-record.ts");
@@ -264,8 +263,9 @@ test("29 [lint] install writes portable hook files without machine-absolute path
     expect(hookFiles).not.toContain(process.execPath);
     expect(codexHooks).toContain("bun .codex/hooks/maestro-record.ts");
     expect(claudeHooks).toContain('bun \\"${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/maestro-record.ts\\"');
-    expect(codexHookSource).toContain('"--harness", "codex"');
-    expect(claudeHookSource).toContain('"--harness", "claude"');
+    expect(codexHookSource).toBe(claudeHookSource);
+    expect(claudeHookSource).toContain('["maestro", "hook", "record", "--event", event]');
+    expect(claudeHookSource).not.toContain("--harness");
   });
 });
 

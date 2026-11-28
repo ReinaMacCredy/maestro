@@ -226,7 +226,7 @@ test("137 SessionStart carries the finding rule and UserPromptSubmit carries ses
     expect(prompt.exitCode).toBe(0);
     // The policy list, the next verb and the recipe pointer are stated once on
     // SessionStart; a prompt-time brief carries only what changes between turns.
-    expect(prompt.stdout).toBe("held work: none\n");
+    expect(prompt.stdout).toBe("");
   });
 });
 
