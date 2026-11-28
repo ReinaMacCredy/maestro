@@ -458,12 +458,11 @@ function ingest(
       database
         .query(
           `UPDATE memory_facts
-           SET kind = ?, description = ?, body = ?, source = ?, source_path = ?, content_hash = ?,
+           SET description = ?, body = ?, source = ?, source_path = ?, content_hash = ?,
                recorded_at = ?, updated_at = ?
            WHERE id = ?`,
         )
         .run(
-          fact.kind,
           fact.description,
           fact.body,
           fact.source,
@@ -597,7 +596,7 @@ interface RetractData {
 function ingestText(data: IngestData): string {
   const { counts } = data;
   const summary = `${data.dryRun ? "dry-run: " : ""}promoted ${counts.promoted}, updated ${counts.updated}, skipped ${counts.skipped}, refused ${counts.refused} (${data.actions.length} facts from ${data.directories.length} directories)`;
-  return [...data.actions.map(formatAction), summary, refreshText(data.render), ...sizeLines(data.index)]
+  return [...data.actions.map(formatAction), summary, refreshText(data.render), ...sizeLines(data.index, data.dryRun ? "index before ingest" : "index")]
     .filter((line): line is string => line !== null)
     .join("\n");
 }
@@ -615,8 +614,8 @@ function kilobytes(bytes: number): string {
   return `${(bytes / 1000).toFixed(1)}K bytes`;
 }
 
-function sizeLines(index: IndexSize): string[] {
-  const size = `index: ${kilobytes(index.bytes)}, ${index.facts} facts`;
+function sizeLines(index: IndexSize, label = "index"): string[] {
+  const size = `${label}: ${kilobytes(index.bytes)}, ${index.facts} listed`;
   if (index.bytes <= indexAdvisoryBytes) return [size];
   return [
     size,
@@ -656,6 +655,7 @@ interface RenderData {
 // overwritten: the verb says what to run instead.
 interface RenderRefresh {
   facts: number;
+  listed: number;
   path: string;
   status: "drift" | "missing" | "rendered";
 }
@@ -664,17 +664,18 @@ function refreshRender(context: PluginContext): RenderRefresh {
   const path = join(resolveHubRoom().room, "MEMORY.md");
   const existing = readRendered(path);
   const facts = listFacts(context.store.database, false);
-  if (existing === null) return { facts: facts.length, path, status: "missing" };
+  const listed = renderIndex(facts).listed;
+  if (existing === null) return { facts: facts.length, listed, path, status: "missing" };
   if (existing.hash === null || sha256(existing.body) !== existing.hash) {
-    return { facts: facts.length, path, status: "drift" };
+    return { facts: facts.length, listed, path, status: "drift" };
   }
   writeRender(context, path, facts, existing);
-  return { facts: facts.length, path, status: "rendered" };
+  return { facts: facts.length, listed, path, status: "rendered" };
 }
 
 function refreshText(refresh: RenderRefresh | undefined): string | null {
   if (!refresh) return null;
-  if (refresh.status === "rendered") return `index re-rendered: ${refresh.path} (${refresh.facts} facts)`;
+  if (refresh.status === "rendered") return `index re-rendered: ${refresh.path} (${refresh.facts} active, ${refresh.listed} listed)`;
   if (refresh.status === "missing") return "index missing; run: maestro memory render";
   return "index not re-rendered: edited by hand; run: maestro memory render --force";
 }
@@ -701,8 +702,8 @@ function writeRender(
 
 function renderText(data: RenderData): string {
   const line = data.previous === undefined
-    ? `${data.path} current (${data.facts} facts, ${data.hash.slice(0, 12)})`
-    : `rendered ${data.path} (${data.facts} facts, ${data.hash.slice(0, 12)}; was ${data.previous})`;
+    ? `${data.path} current (${data.facts} active, ${data.index.facts} listed, ${data.hash.slice(0, 12)})`
+    : `rendered ${data.path} (${data.facts} active, ${data.index.facts} listed, ${data.hash.slice(0, 12)}; was ${data.previous})`;
   return [line, ...sizeLines(data.index)].join("\n");
 }
 

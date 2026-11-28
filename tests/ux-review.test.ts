@@ -166,14 +166,14 @@ test("635 memory ingest|retract|render write the Hub from a project cwd through 
 
     const rendered = await runCli(fixture, ["memory", "render"], session);
     expect(rendered.exitCode).toBe(0);
-    expect(rendered.stdout).toMatch(/^rendered .*\/maestro\/MEMORY\.md \(1 facts, [0-9a-f]{12}; was missing\)\nindex: \d+\.\dK bytes, 1 facts\n$/);
+    expect(rendered.stdout).toMatch(/^rendered .*\/maestro\/MEMORY\.md \(1 active, 1 listed, [0-9a-f]{12}; was missing\)\nindex: \d+\.\dK bytes, 1 listed\n$/);
     const check = await runCli(fixture, ["memory", "render", "--check"]);
     expect(check.exitCode).toBe(0);
-    expect(check.stdout).toMatch(/ current \(1 facts, [0-9a-f]{12}\)\nindex: \d+\.\dK bytes, 1 facts\n$/);
+    expect(check.stdout).toMatch(/ current \(1 active, 1 listed, [0-9a-f]{12}\)\nindex: \d+\.\dK bytes, 1 listed\n$/);
 
     const retracted = await runCli(fixture, ["memory", "retract", "three", "--reason", "no longer true"], session);
     expect(retracted.exitCode).toBe(0);
-    expect(retracted.stdout).toMatch(/^m\d+ three retracted: no longer true\nindex re-rendered: .*\/maestro\/MEMORY\.md \(0 facts\)\n$/);
+    expect(retracted.stdout).toMatch(/^m\d+ three retracted: no longer true\nindex re-rendered: .*\/maestro\/MEMORY\.md \(0 active, 0 listed\)\n$/);
     const missing = await runCli(fixture, ["memory", "retract", "nope", "--reason", "x"], session);
     expect(missing.exitCode).toBe(1);
     expect(missing.stderr).toContain("NOT_FOUND");
@@ -277,7 +277,7 @@ test("643 memory retract and ingest re-render the injected index, or name the re
     await writeClaudeFact(fixture, "feedback_two.md", "two", "Second fact");
     const second = await runCli(fixture, ["memory", "ingest"], session);
     expect(second.exitCode).toBe(0);
-    expect(second.stdout).toMatch(/index re-rendered: .*\/maestro\/MEMORY\.md \(2 facts\)/);
+    expect(second.stdout).toMatch(/index re-rendered: .*\/maestro\/MEMORY\.md \(2 active, 2 listed\)/);
     expect(await readFile(index, "utf8")).toContain("- two: Second fact");
     // Nothing promoted: the index is left alone and nothing is claimed about it.
     const idle = await runCliAt(fixture, room, ["memory", "ingest"], session);
@@ -285,7 +285,7 @@ test("643 memory retract and ingest re-render the injected index, or name the re
 
     const retracted = await runCli(fixture, ["memory", "retract", "two", "--reason", "gone"], session);
     expect(retracted.exitCode).toBe(0);
-    expect(retracted.stdout).toMatch(/index re-rendered: .*\/maestro\/MEMORY\.md \(1 facts\)/);
+    expect(retracted.stdout).toMatch(/index re-rendered: .*\/maestro\/MEMORY\.md \(1 active, 1 listed\)/);
     expect(await readFile(index, "utf8")).not.toContain("Second fact");
     expect((await runCli(fixture, ["memory", "render", "--check"])).exitCode).toBe(0);
 

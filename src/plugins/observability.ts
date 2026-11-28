@@ -511,8 +511,9 @@ export const observabilityPlugin: BuiltInPlugin = {
             line: formatHit(hit),
             summary: { ...hit.summary, store: "project" },
           }));
+          let hubCut = false;
           if (invocation.options.local !== true) {
-            const hub = await searchHub(context, term, limit);
+            const hub = await searchHub(context, term, limit + 1);
             if (hub.status === "error") {
               throw new CliError(
                 "HUB_UNAVAILABLE",
@@ -520,6 +521,7 @@ export const observabilityPlugin: BuiltInPlugin = {
                 { detail: hub.detail, room: hub.room },
               );
             }
+            hubCut = hub.matches.length > limit;
             for (const match of hub.matches) {
               const labelled = { ...match, store: "hub" };
               combined.push({ line: `[hub] ${formatSummary(labelled)}`, summary: labelled });
@@ -528,7 +530,7 @@ export const observabilityPlugin: BuiltInPlugin = {
           const bounded = combined.slice(0, limit);
           const lines = bounded.map((entry) => entry.line);
           const more = combined.length - limit;
-          if (more > 0) lines.push(`${more} more; raise --limit to see them`);
+          if (more > 0) lines.push(`${hubCut ? "at least " : ""}${more} more; raise --limit to see them`);
           return {
             data: { matches: bounded.map((entry) => entry.summary) },
             text: lines.join("\n"),

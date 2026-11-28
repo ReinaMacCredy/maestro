@@ -438,8 +438,9 @@ test("675 memory kind changes a fact's kind, records memory.kind, and re-renders
 test("676 the session brief names the repository's 8 newest project facts and counts the rest, from the checkout and from a linked worktree, and names none in a repository without them", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
-    await initializeGitRepository(fixture.repo);
-    const encoded = realpathSync(fixture.repo).replace(/[^A-Za-z0-9]/g, "-");
+    const repository = join(fixture.root, "my.repo_dir x", "repo");
+    await initializeGitRepository(repository);
+    const encoded = `${realpathSync(fixture.root).replace(/[^A-Za-z0-9]/g, "-")}-my-repo-dir-x-repo`;
     const projects = join(fixture.home, ".claude", "projects");
     const own = join(projects, encoded, "memory");
     const sibling = join(projects, `${encoded}-cli`, "memory");
@@ -461,13 +462,13 @@ test("676 the session brief names the repository's 8 newest project facts and co
     expect(JSON.parse(ingested.stdout).data.counts.promoted).toBe(13);
 
     const expected = "project memory (10): fact-10, fact-09, fact-08, fact-07, fact-06, fact-05, fact-04, fact-03 +2; maestro memory show <slug>";
-    const checkout = await runCli(fixture, ["brief", "--session"]);
+    const checkout = await runCliAt(fixture, repository, ["brief", "--session"]);
     expect(checkout.exitCode).toBe(0);
     expect(checkout.stdout.split("\n")).toContain(expected);
     for (const slug of ["own-feedback", "sibling-fact", "scratch-fact", "fact-02"]) expect(checkout.stdout).not.toContain(slug);
 
     const worktree = join(fixture.root, "worktree");
-    await addLinkedWorktree(fixture.repo, worktree);
+    await addLinkedWorktree(repository, worktree);
     const linked = await runCliAt(fixture, worktree, ["brief", "--session"]);
     expect(linked.exitCode).toBe(0);
     expect(linked.stdout.split("\n")).toContain(expected);
@@ -484,7 +485,7 @@ test("677 memory ingest and render print the index size in bytes and listed fact
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     const index = join(room, "MEMORY.md");
-    const sizeLine = /^index: (\d+\.\d)K bytes, (\d+) facts$/m;
+    const sizeLine = /^index before ingest: (\d+\.\d)K bytes, 0 listed$/m;
     await writeClaudeFact(fixture, "feedback_one.md", { name: "one", description: "First rule — kept", modified: "2026-06-01T00:00:00.000Z" }, "Body.");
     await writeClaudeFact(
       fixture,
@@ -496,6 +497,7 @@ test("677 memory ingest and render print the index size in bytes and listed fact
     const dry = await runCliAt(fixture, room, ["memory", "ingest", "--dry-run"]);
     expect(dry.exitCode).toBe(0);
     expect(dry.stdout).toMatch(sizeLine);
+    expect(dry.stdout).not.toMatch(/^index: /m);
 
     const ingested = await runCliAt(fixture, room, ["memory", "ingest", "--json"]);
     expect(ingested.exitCode).toBe(0);
@@ -504,8 +506,8 @@ test("677 memory ingest and render print the index size in bytes and listed fact
     const rendered = await runCliAt(fixture, room, ["memory", "render"]);
     expect(rendered.exitCode).toBe(0);
     const bytes = (await readFile(index)).length;
-    const expected = `index: ${(bytes / 1000).toFixed(1)}K bytes, 1 facts`;
-    expect(rendered.stdout).toContain("(2 facts, ");
+    const expected = `index: ${(bytes / 1000).toFixed(1)}K bytes, 1 listed`;
+    expect(rendered.stdout).toContain("(2 active, 1 listed, ");
     expect(rendered.stdout.trimEnd().split("\n").at(-1)).toBe(expected);
     expect(rendered.stdout).not.toContain("advisory");
     const json = JSON.parse((await runCliAt(fixture, room, ["memory", "render", "--json"])).stdout).data;
@@ -528,15 +530,60 @@ test("677 memory ingest and render print the index size in bytes and listed fact
     const grown = await runCliAt(fixture, room, ["memory", "ingest"]);
     expect(grown.exitCode).toBe(0);
     expect(grown.stdout).toContain("promoted 120, updated 0, skipped 2, refused 0");
-    expect(grown.stdout).toContain("index re-rendered: ");
+    expect(grown.stdout).toMatch(/^index re-rendered: .* \(122 active, 121 listed\)$/m);
     const grownBytes = (await readFile(index)).length;
     expect(grownBytes).toBeGreaterThan(14_336);
     const lines = grown.stdout.trimEnd().split("\n");
-    expect(lines.at(-2)).toBe(`index: ${(grownBytes / 1000).toFixed(1)}K bytes, 121 facts`);
+    expect(lines.at(-2)).toBe(`index: ${(grownBytes / 1000).toFixed(1)}K bytes, 121 listed`);
     expect(lines.filter((line) => line.startsWith("advisory: "))).toEqual(lines.slice(-1));
     expect(lines.at(-1)).toContain("14.3K bytes");
     const again = await runCliAt(fixture, room, ["memory", "render"]);
     expect(again.exitCode).toBe(0);
     expect(again.stdout.split("\n").filter((line) => line.startsWith("advisory: "))).toHaveLength(1);
+  });
+});
+
+test("678 a kind set with memory kind survives an ingest that updates the fact's body", async () => {
+  await withFixture(async (fixture) => {
+    const room = await hub(fixture);
+    const fields = { name: "dcg-hook-blocked-commands", description: "Shell patterns the dcg hook blocks", modified: "2026-09-04T00:00:00.000Z", type: "project" };
+    await writeClaudeFact(fixture, "project_dcg.md", fields, "Body.");
+    expect((await runCliAt(fixture, room, ["memory", "ingest"])).exitCode).toBe(0);
+    expect((await runCliAt(fixture, room, ["memory", "render"])).exitCode).toBe(0);
+    expect((await runCliAt(fixture, room, ["memory", "kind", "m1", "reference"])).exitCode).toBe(0);
+
+    await writeClaudeFact(fixture, "project_dcg.md", { ...fields, modified: "2026-09-05T00:00:00.000Z" }, "Body, revised.");
+    const ingested = await runCliAt(fixture, room, ["memory", "ingest"]);
+    expect(ingested.exitCode).toBe(0);
+    expect(ingested.stdout).toMatch(/^updated m1 dcg-hook-blocked-commands .*body changed$/m);
+    const shown = JSON.parse((await runCliAt(fixture, room, ["memory", "show", "m1", "--json"])).stdout).data.fact;
+    expect(shown).toMatchObject({ body: "Body, revised.", kind: "reference", state: "active" });
+    expect(await readFile(join(room, "MEMORY.md"), "utf8")).toContain("- dcg-hook-blocked-commands:");
+    const database = new Database(join(room, ".maestro", "maestro.db"), { readonly: true });
+    try {
+      expect(database.query("SELECT id FROM event_log WHERE type = 'memory.kind'").all()).toHaveLength(1);
+    } finally {
+      database.close();
+    }
+  });
+});
+
+test("679 search from a project prints a remainder line when the Hub's matches were cut by the limit, and none when they fit", async () => {
+  await withFixture(async (fixture) => {
+    const room = await hub(fixture);
+    for (let n = 1; n <= 6; n += 1) {
+      expect((await runCliAt(fixture, room, ["decision", "draft", `Seat lease ${n}`, "--rationale", "hub"])).exitCode).toBe(0);
+    }
+    const cut = await runCli(fixture, ["search", "Seat"]);
+    expect(cut.exitCode).toBe(0);
+    const lines = cut.stdout.trimEnd().split("\n");
+    expect(lines.filter((line) => line.startsWith("[hub]"))).toHaveLength(5);
+    expect(lines.at(-1)).toBe("at least 1 more; raise --limit to see them");
+    expect(JSON.parse((await runCli(fixture, ["search", "Seat", "--json"])).stdout).data.matches).toHaveLength(5);
+
+    const fits = await runCli(fixture, ["search", "Seat", "--limit", "6"]);
+    expect(fits.exitCode).toBe(0);
+    expect(fits.stdout.trimEnd().split("\n").filter((line) => line.startsWith("[hub]"))).toHaveLength(6);
+    expect(fits.stdout).not.toContain("more; raise --limit");
   });
 });
