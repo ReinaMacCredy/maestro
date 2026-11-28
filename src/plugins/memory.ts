@@ -70,6 +70,8 @@ export interface IngestAction {
 const kindOrder = ["user", "feedback", "project", "reference"];
 const indexLineLimit = 140;
 const briefProjectFacts = 8;
+// 125% of the 11,469 bytes the index rendered from the audited Hub store (F13); it advises and never refuses.
+const indexAdvisoryBytes = 14_336;
 // Reads take an id or a slug, so a slug shaped like a minted fact id
 // (nextPrefixedId: "m" + integer) would shadow that row on show and retract.
 const generatedFactId = /^m\d+$/;
@@ -583,6 +585,7 @@ interface IngestData {
   counts: Record<IngestAction["action"], number>;
   directories: string[];
   dryRun: boolean;
+  index: IndexSize;
   render?: RenderRefresh;
 }
 
@@ -594,9 +597,31 @@ interface RetractData {
 function ingestText(data: IngestData): string {
   const { counts } = data;
   const summary = `${data.dryRun ? "dry-run: " : ""}promoted ${counts.promoted}, updated ${counts.updated}, skipped ${counts.skipped}, refused ${counts.refused} (${data.actions.length} facts from ${data.directories.length} directories)`;
-  return [...data.actions.map(formatAction), summary, refreshText(data.render)]
+  return [...data.actions.map(formatAction), summary, refreshText(data.render), ...sizeLines(data.index)]
     .filter((line): line is string => line !== null)
     .join("\n");
+}
+
+interface IndexSize {
+  bytes: number;
+  facts: number;
+}
+
+function measure(rendered: RenderedIndex): IndexSize {
+  return { bytes: Buffer.byteLength(indexFile(rendered)), facts: rendered.listed };
+}
+
+function kilobytes(bytes: number): string {
+  return `${(bytes / 1000).toFixed(1)}K bytes`;
+}
+
+function sizeLines(index: IndexSize): string[] {
+  const size = `index: ${kilobytes(index.bytes)}, ${index.facts} facts`;
+  if (index.bytes <= indexAdvisoryBytes) return [size];
+  return [
+    size,
+    `advisory: the index is over ${kilobytes(indexAdvisoryBytes)} and every session loads it; retract facts or move them to kind project with maestro memory kind`,
+  ];
 }
 
 interface KindData {
@@ -620,6 +645,7 @@ function retractText(data: RetractData): string {
 interface RenderData {
   facts: number;
   hash: string;
+  index: IndexSize;
   path: string;
   previous?: string;
   status?: string;
@@ -662,10 +688,7 @@ function writeRender(
   const rendered = renderIndex(facts);
   const status = existing === null ? "missing" : sha256(existing.body) === rendered.hash ? "current" : "stale";
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(
-    path,
-    `<!-- rendered by maestro memory render; content-hash: ${rendered.hash}; do not hand-edit -->\n${rendered.content}`,
-  );
+  writeFileSync(path, indexFile(rendered));
   context.log.append({
     type: "memory.render",
     entityType: "memory",
@@ -673,13 +696,14 @@ function writeRender(
     sessionId: context.sessions.current().id,
     payload: { facts: facts.length, hash: rendered.hash, path, previous: status },
   });
-  return { facts: facts.length, hash: rendered.hash, path, previous: status };
+  return { facts: facts.length, hash: rendered.hash, index: measure(rendered), path, previous: status };
 }
 
 function renderText(data: RenderData): string {
-  return data.previous === undefined
+  const line = data.previous === undefined
     ? `${data.path} current (${data.facts} facts, ${data.hash.slice(0, 12)})`
     : `rendered ${data.path} (${data.facts} facts, ${data.hash.slice(0, 12)}; was ${data.previous})`;
+  return [line, ...sizeLines(data.index)].join("\n");
 }
 
 function formatAction(action: IngestAction): string {
@@ -701,7 +725,17 @@ function indexLine(fact: MemoryFact): string {
   return `${head}${description}${tail}`;
 }
 
-export function renderIndex(allFacts: MemoryFact[]): { content: string; hash: string } {
+interface RenderedIndex {
+  content: string;
+  hash: string;
+  listed: number;
+}
+
+function indexFile(rendered: RenderedIndex): string {
+  return `<!-- rendered by maestro memory render; content-hash: ${rendered.hash}; do not hand-edit -->\n${rendered.content}`;
+}
+
+export function renderIndex(allFacts: MemoryFact[]): RenderedIndex {
   const facts = allFacts.filter((fact) => fact.kind !== "project");
   const unlisted = allFacts.length - facts.length;
   const kinds = [...new Set(facts.map((fact) => fact.kind))].sort((left, right) => {
@@ -719,7 +753,7 @@ export function renderIndex(allFacts: MemoryFact[]): { content: string; hash: st
     lines.push(`${unlisted} project ${unlisted === 1 ? "fact" : "facts"} not listed; find one with maestro search "<term>"`, "");
   }
   const content = lines.join("\n");
-  return { content, hash: sha256(content) };
+  return { content, hash: sha256(content), listed: facts.length };
 }
 
 function readRendered(path: string): { body: string; hash: string | null } | null {
@@ -840,7 +874,13 @@ export const memoryPlugin: BuiltInPlugin = {
               payload: { counts, directories: directories.map((entry) => entry.directory) },
             });
           }
-          const data: IngestData = { actions, counts, directories: directories.map((entry) => entry.directory), dryRun };
+          const data: IngestData = {
+            actions,
+            counts,
+            directories: directories.map((entry) => entry.directory),
+            dryRun,
+            index: measure(renderIndex(listFacts(context.store.database, false))),
+          };
           if (!dryRun && counts.promoted + counts.updated > 0) data.render = refreshRender(context);
           return { data, text: ingestText(data) };
         },
@@ -1011,7 +1051,7 @@ export const memoryPlugin: BuiltInPlugin = {
                 { path, status },
               );
             }
-            const data: RenderData = { facts: facts.length, hash: rendered.hash, path, status };
+            const data: RenderData = { facts: facts.length, hash: rendered.hash, index: measure(rendered), path, status };
             return { data, text: renderText(data) };
           }
           if (context.store.readOnly) {

@@ -479,3 +479,64 @@ test("676 the session brief names the repository's 8 newest project facts and co
     expect(none.stdout).not.toContain("project memory");
   });
 });
+
+test("677 memory ingest and render print the index size in bytes and listed facts, and past 14,336 bytes one advisory line that refuses nothing", async () => {
+  await withFixture(async (fixture) => {
+    const room = await hub(fixture);
+    const index = join(room, "MEMORY.md");
+    const sizeLine = /^index: (\d+\.\d)K bytes, (\d+) facts$/m;
+    await writeClaudeFact(fixture, "feedback_one.md", { name: "one", description: "First rule — kept", modified: "2026-06-01T00:00:00.000Z" }, "Body.");
+    await writeClaudeFact(
+      fixture,
+      "project_two.md",
+      { name: "two", description: "A project fact", modified: "2026-06-02T00:00:00.000Z", type: "project" },
+      "Body.",
+    );
+
+    const dry = await runCliAt(fixture, room, ["memory", "ingest", "--dry-run"]);
+    expect(dry.exitCode).toBe(0);
+    expect(dry.stdout).toMatch(sizeLine);
+
+    const ingested = await runCliAt(fixture, room, ["memory", "ingest", "--json"]);
+    expect(ingested.exitCode).toBe(0);
+    expect(JSON.parse(ingested.stdout).data.index.facts).toBe(1);
+
+    const rendered = await runCliAt(fixture, room, ["memory", "render"]);
+    expect(rendered.exitCode).toBe(0);
+    const bytes = (await readFile(index)).length;
+    const expected = `index: ${(bytes / 1000).toFixed(1)}K bytes, 1 facts`;
+    expect(rendered.stdout).toContain("(2 facts, ");
+    expect(rendered.stdout.trimEnd().split("\n").at(-1)).toBe(expected);
+    expect(rendered.stdout).not.toContain("advisory");
+    const json = JSON.parse((await runCliAt(fixture, room, ["memory", "render", "--json"])).stdout).data;
+    expect(json.index).toEqual({ bytes, facts: 1 });
+    const check = await runCliAt(fixture, room, ["memory", "render", "--check"]);
+    expect(check.exitCode).toBe(0);
+    expect(check.stdout.trimEnd().split("\n").at(-1)).toBe(expected);
+    const idle = await runCliAt(fixture, room, ["memory", "ingest"]);
+    expect(idle.exitCode).toBe(0);
+    expect(idle.stdout.trimEnd().split("\n").at(-1)).toBe(expected);
+
+    for (let n = 0; n < 120; n += 1) {
+      await writeClaudeFact(
+        fixture,
+        `feedback_rule-${n}.md`,
+        { name: `rule-${n}`, description: `Rule ${n} ${"word ".repeat(30)}end`, modified: "2026-06-03T00:00:00.000Z" },
+        "Body.",
+      );
+    }
+    const grown = await runCliAt(fixture, room, ["memory", "ingest"]);
+    expect(grown.exitCode).toBe(0);
+    expect(grown.stdout).toContain("promoted 120, updated 0, skipped 2, refused 0");
+    expect(grown.stdout).toContain("index re-rendered: ");
+    const grownBytes = (await readFile(index)).length;
+    expect(grownBytes).toBeGreaterThan(14_336);
+    const lines = grown.stdout.trimEnd().split("\n");
+    expect(lines.at(-2)).toBe(`index: ${(grownBytes / 1000).toFixed(1)}K bytes, 121 facts`);
+    expect(lines.filter((line) => line.startsWith("advisory: "))).toEqual(lines.slice(-1));
+    expect(lines.at(-1)).toContain("14.3K bytes");
+    const again = await runCliAt(fixture, room, ["memory", "render"]);
+    expect(again.exitCode).toBe(0);
+    expect(again.stdout.split("\n").filter((line) => line.startsWith("advisory: "))).toHaveLength(1);
+  });
+});

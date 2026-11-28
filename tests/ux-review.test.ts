@@ -166,10 +166,10 @@ test("635 memory ingest|retract|render write the Hub from a project cwd through 
 
     const rendered = await runCli(fixture, ["memory", "render"], session);
     expect(rendered.exitCode).toBe(0);
-    expect(rendered.stdout).toMatch(/^rendered .*\/maestro\/MEMORY\.md \(1 facts, [0-9a-f]{12}; was missing\)\n$/);
+    expect(rendered.stdout).toMatch(/^rendered .*\/maestro\/MEMORY\.md \(1 facts, [0-9a-f]{12}; was missing\)\nindex: \d+\.\dK bytes, 1 facts\n$/);
     const check = await runCli(fixture, ["memory", "render", "--check"]);
     expect(check.exitCode).toBe(0);
-    expect(check.stdout).toMatch(/ current \(1 facts, [0-9a-f]{12}\)\n$/);
+    expect(check.stdout).toMatch(/ current \(1 facts, [0-9a-f]{12}\)\nindex: \d+\.\dK bytes, 1 facts\n$/);
 
     const retracted = await runCli(fixture, ["memory", "retract", "three", "--reason", "no longer true"], session);
     expect(retracted.exitCode).toBe(0);
@@ -281,7 +281,7 @@ test("643 memory retract and ingest re-render the injected index, or name the re
     expect(await readFile(index, "utf8")).toContain("- two: Second fact");
     // Nothing promoted: the index is left alone and nothing is claimed about it.
     const idle = await runCliAt(fixture, room, ["memory", "ingest"], session);
-    expect(idle.stdout).not.toContain("index");
+    for (const claim of ["index re-rendered", "index missing", "index not re-rendered"]) expect(idle.stdout).not.toContain(claim);
 
     const retracted = await runCli(fixture, ["memory", "retract", "two", "--reason", "gone"], session);
     expect(retracted.exitCode).toBe(0);
