@@ -68,6 +68,7 @@ export interface IngestAction {
 }
 
 const kindOrder = ["user", "feedback", "project", "reference"];
+const indexLineLimit = 140;
 // Reads take an id or a slug, so a slug shaped like a minted fact id
 // (nextPrefixedId: "m" + integer) would shadow that row on show and retract.
 const generatedFactId = /^m\d+$/;
@@ -688,7 +689,20 @@ function formatAction(action: IngestAction): string {
 
 // --- render -----------------------------------------------------------------
 
-export function renderIndex(facts: MemoryFact[]): { content: string; hash: string } {
+function indexLine(fact: MemoryFact): string {
+  const date = fact.recordedAt ? ` ${fact.recordedAt.slice(0, 10)}` : "";
+  const head = `- ${fact.slug}: `;
+  const tail = ` (${fact.source}${date})`;
+  const room = indexLineLimit - head.length - tail.length;
+  const description = fact.description.length <= room
+    ? fact.description
+    : `${fact.description.slice(0, Math.max(0, room - 1)).trimEnd()}…`;
+  return `${head}${description}${tail}`;
+}
+
+export function renderIndex(allFacts: MemoryFact[]): { content: string; hash: string } {
+  const facts = allFacts.filter((fact) => fact.kind !== "project");
+  const unlisted = allFacts.length - facts.length;
   const kinds = [...new Set(facts.map((fact) => fact.kind))].sort((left, right) => {
     const l = kindOrder.indexOf(left);
     const r = kindOrder.indexOf(right);
@@ -697,11 +711,11 @@ export function renderIndex(facts: MemoryFact[]): { content: string; hash: strin
   const lines = ["# Global memory", "", "Rendered from the Hub store. Recall the body with `maestro memory show <slug>`;", "change a fact through `maestro memory ingest` or `maestro memory retract`.", ""];
   for (const kind of kinds) {
     lines.push(`## ${kind.charAt(0).toUpperCase()}${kind.slice(1)}`, "");
-    for (const fact of facts.filter((candidate) => candidate.kind === kind)) {
-      const date = fact.recordedAt ? ` ${fact.recordedAt.slice(0, 10)}` : "";
-      lines.push(`- ${fact.slug}: ${fact.description} (${fact.source}${date})`);
-    }
+    for (const fact of facts.filter((candidate) => candidate.kind === kind)) lines.push(indexLine(fact));
     lines.push("");
+  }
+  if (unlisted > 0) {
+    lines.push(`${unlisted} project ${unlisted === 1 ? "fact" : "facts"} not listed; find one with maestro search "<term>"`, "");
   }
   const content = lines.join("\n");
   return { content, hash: sha256(content) };

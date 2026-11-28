@@ -132,7 +132,7 @@ test("570 memory ingest gates: dry-run writes nothing, a fact with no evidence i
   });
 });
 
-test("571 R3 memory render: deterministic for a fixed store, differs from the store only by formatting, and a hand edit is detected on the next render", async () => {
+test("571 R3 memory render: deterministic for a fixed store, lists every active user, feedback and reference fact in a line of at most 140 characters, counts project facts in one closing line, and a hand edit is detected on the next render", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     await writeClaudeFact(
@@ -147,6 +147,12 @@ test("571 R3 memory render: deterministic for a fixed store, differs from the st
       { name: "hub-store", description: "The Hub store is the memory source of truth", modified: "2026-09-04T00:00:00.000Z", type: "project" },
       "Body B.",
     );
+    await writeClaudeFact(
+      fixture,
+      "reference_long.md",
+      { name: "long-reference", description: `Where the dcg hook — and its rules — live; ${"word ".repeat(40)}end`, modified: "2026-09-05T00:00:00.000Z", type: "reference" },
+      "Body C.",
+    );
     expect((await runCliAt(fixture, room, ["memory", "ingest"])).exitCode).toBe(0);
     const out = join(room, "MEMORY.md");
 
@@ -158,13 +164,21 @@ test("571 R3 memory render: deterministic for a fixed store, differs from the st
     expect(await readFile(out, "utf8")).toBe(firstText);
     expect(JSON.parse(second.stdout).data.hash).toBe(JSON.parse(first.stdout).data.hash);
 
-    // Every active fact appears once, superseded facts never, and nothing else carries content.
     expect(firstText).toContain("- ask-with-cards: Ask forks with cards (claude-auto 2026-06-08)");
-    expect(firstText).toContain("- hub-store: The Hub store is the memory source of truth (claude-auto 2026-09-04)");
-    expect(firstText.indexOf("## Feedback")).toBeLessThan(firstText.indexOf("## Project"));
+    expect(firstText).not.toContain("hub-store");
+    expect(firstText).not.toContain("## Project");
+    expect(firstText.indexOf("## Feedback")).toBeLessThan(firstText.indexOf("## Reference"));
     expect(firstText.startsWith("<!-- rendered by maestro memory render; content-hash: ")).toBe(true);
     const bullets = firstText.split("\n").filter((line) => line.startsWith("- "));
     expect(bullets).toHaveLength(2);
+    const long = bullets.find((line) => line.startsWith("- long-reference: Where the dcg hook — and its rules — live; word"));
+    expect(long?.endsWith("… (claude-auto 2026-09-05)")).toBe(true);
+    expect(Math.max(...firstText.split("\n").map((line) => line.length))).toBeLessThanOrEqual(140);
+    expect(firstText.trimEnd().split("\n").at(-1)).toBe('1 project fact not listed; find one with maestro search "<term>"');
+    expect(JSON.parse((await runCliAt(fixture, room, ["memory", "show", "hub-store", "--json"])).stdout).data.fact).toMatchObject({ kind: "project", state: "active" });
+    expect(JSON.parse((await runCliAt(fixture, room, ["search", "source of truth", "--json"])).stdout).data.matches).toContainEqual(
+      expect.objectContaining({ id: "m2" }),
+    );
     expect((await runCliAt(fixture, room, ["memory", "render", "--check"])).exitCode).toBe(0);
 
     await appendFile(out, "- sneaky hand-written rule\n");
@@ -370,7 +384,7 @@ test("675 memory kind changes a fact's kind, records memory.kind, and re-renders
     expect((await runCliAt(fixture, room, ["memory", "ingest"])).exitCode).toBe(0);
     expect((await runCliAt(fixture, room, ["memory", "render"])).exitCode).toBe(0);
     const index = join(room, "MEMORY.md");
-    expect(await readFile(index, "utf8")).toContain("## Project");
+    expect(await readFile(index, "utf8")).not.toContain("- dcg-hook-blocked-commands:");
     const kindEvents = () => {
       const database = new Database(join(room, ".maestro", "maestro.db"), { readonly: true });
       try {
