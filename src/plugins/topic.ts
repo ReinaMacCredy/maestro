@@ -19,14 +19,13 @@ async function ensureTopicRoot(root: string): Promise<void> {
   if (!existsSync(ignore)) await writeFile(ignore, "*\n");
 }
 
-async function listFiles(directory: string, prefix = ""): Promise<string[]> {
-  const files: string[] = [];
+async function countFiles(directory: string): Promise<number> {
+  let count = 0;
   for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const name = `${prefix}${entry.name}`;
-    if (entry.isDirectory()) files.push(...await listFiles(join(directory, entry.name), `${name}/`));
-    else files.push(name);
+    if (entry.isDirectory()) count += await countFiles(join(directory, entry.name));
+    else count += 1;
   }
-  return files.sort();
+  return count;
 }
 
 export const topicPlugin: BuiltInPlugin = {
@@ -72,7 +71,7 @@ export const topicPlugin: BuiltInPlugin = {
               topics.push({
                 slug: entry.name,
                 directory,
-                files: await listFiles(directory),
+                fileCount: await countFiles(directory),
                 modifiedAt: (await stat(directory)).mtime.toISOString(),
               });
             }
@@ -81,11 +80,11 @@ export const topicPlugin: BuiltInPlugin = {
           return {
             data: { topics },
             text: topics.length > 0
-              ? topics.map((topic) => `${topic.slug}  ${topic.files.join(", ")}`).join("\n")
+              ? topics.map((topic) => `${topic.slug}  ${topic.fileCount} ${topic.fileCount === 1 ? "file" : "files"}`).join("\n")
               : 'no topics; run: maestro topic path "<slug>"',
           };
         },
-        { description: "List topics under .maestro/topic with their files.", mutates: false },
+        { description: "List topics under .maestro/topic with their file counts.", mutates: false },
       ),
     );
   },

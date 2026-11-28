@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { realpath, writeFile } from "node:fs/promises";
+import { mkdir, realpath, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runCli, withFixture } from "./helpers.ts";
 
@@ -37,28 +37,37 @@ test("topic path refuses a slug that leaves the topic folder", async () => {
   });
 });
 
-test("topic list names each topic with its files", async () => {
+test("topic list prints one line per topic with its file count", async () => {
   await withFixture(async (fixture) => {
     const empty = await runCli(fixture, ["topic", "list"]);
     expect(empty.exitCode).toBe(0);
     expect(empty.stdout).toContain("no topics");
 
     await runCli(fixture, ["topic", "path", "sidebar"]);
+    await runCli(fixture, ["topic", "path", "single"]);
     const directory = join(fixture.repo, ".maestro", "topic", "sidebar");
     await writeFile(join(directory, "demo.html"), "<html></html>");
     await writeFile(join(directory, "shot.png"), "");
-    await writeFile(join(directory, "notes.md"), "");
+    await mkdir(join(directory, "captures"));
+    await writeFile(join(directory, "captures", "notes.md"), "");
+    const outside = join(fixture.repo, "outside");
+    await mkdir(outside);
+    await writeFile(join(outside, "a.txt"), "");
+    await writeFile(join(outside, "b.txt"), "");
+    await symlink(outside, join(directory, "linked"));
+    await writeFile(join(fixture.repo, ".maestro", "topic", "single", "only.md"), "");
 
     const listed = await runCli(fixture, ["topic", "list"]);
     expect(listed.exitCode).toBe(0);
-    expect(listed.stdout).toContain("sidebar");
-    expect(listed.stdout).toContain("demo.html");
-    expect(listed.stdout).not.toContain(".gitignore");
+    expect(listed.stdout.trimEnd().split("\n")).toEqual(["sidebar  4 files", "single  1 file"]);
+    expect(listed.stdout).not.toContain("demo.html");
 
     const json = await runCli(fixture, ["topic", "list", "--json"]);
-    const parsed = JSON.parse(json.stdout) as { data: { topics: { slug: string; files: string[] }[] } };
+    const parsed = JSON.parse(json.stdout) as { data: { topics: { slug: string; fileCount: number }[] } };
     expect(parsed.data.topics).toEqual([
-      expect.objectContaining({ slug: "sidebar", files: ["demo.html", "notes.md", "shot.png"] }),
+      expect.objectContaining({ slug: "sidebar", fileCount: 4 }),
+      expect.objectContaining({ slug: "single", fileCount: 1 }),
     ]);
+    expect(json.stdout).not.toContain("demo.html");
   });
 });

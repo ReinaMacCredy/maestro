@@ -499,14 +499,14 @@ usage: maestro term show <name>
 ### maestro topic --help
 topic  Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git.
 subverbs:
-  list  List topics under .maestro/topic with their files.
+  list  List topics under .maestro/topic with their file counts.
     --json  Emit one compact JSON success envelope.
   path  Create the folder for a topic and print its absolute path.
     usage: maestro topic path <slug>
     --json  Emit one compact JSON success envelope.
 
 ### maestro topic list --help
-topic list  List topics under .maestro/topic with their files.
+topic list  List topics under .maestro/topic with their file counts.
 usage: maestro topic list
     --json  Emit one compact JSON success envelope.
 

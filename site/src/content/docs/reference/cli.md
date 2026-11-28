@@ -171,8 +171,8 @@ maestro topic list
 
 `path` creates `.maestro/topic/<slug>` and prints its absolute path, the place
 for files an agent makes while discussing or researching a topic (demos,
-reports, notes, captures). The folder is outside Git. `list` lists the topics
-and their files.
+reports, notes, captures). The folder is outside Git. `list` prints one line
+per topic with its file count.
 
 ## Observation
 
