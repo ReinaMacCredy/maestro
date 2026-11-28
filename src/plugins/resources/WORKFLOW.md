@@ -157,13 +157,17 @@ outside any playbook is written directly.
   time: the strongest model for writing code and judging a diff, a mid model
   for bulk reading and reporting, a small model for search.
 - Brief every subagent in maestro-work's envelope, with file pointers rather
-  than pasted context. Give new work to a fresh subagent with consolidated
-  scope: the original brief, every later directive, the prior report and
-  branch. Resume an existing one only when the work needs state that lives
-  only in it, such as an uncommitted checkout or a running process.
-- You own every subagent's work. Review its diff and write your own summary;
-  never pass its report through. A second opinion is the same brief on a
-  different model family, and agreement is high-signal.
+  than pasted context. Give new work, a fix round or a retry to a fresh
+  subagent with consolidated scope: the original brief, every later
+  directive, the prior report and branch. Resume an existing one only when
+  the work needs state that lives only in it, such as an uncommitted
+  checkout or a running process.
+- A trivial mechanical edit may go to one subagent. Independent edits go to
+  parallel subagents on disjoint paths, one writer per worktree, and you
+  review every diff before it lands.
+- You own every subagent's work. Review its diff before anything else and
+  write your own summary; never pass its report through. A second opinion is
+  the same brief on a different model family, and agreement is high-signal.
 
 ## Autonomy
 
@@ -376,8 +380,9 @@ untracked content visible in the checkout
 is not owned by this thread merely because it is visible; leave it alone.
 Stage explicit task-owned paths only, and inspect the staged diff before
 committing. A commit happens only when the user asked for it or a delivery
-grant covers it; a push or a PR only under a delivery grant; merge, tag,
-publish, and release only on the user's word.
+grant covers it; without either, shape the same units in the working tree. A
+push or a PR happens only under a delivery grant; merge, tag, publish, and
+release only on the user's word.
 
 Files an agent produces while discussing or researching a topic (HTML
 demos, mockups, captures, sub-agent reports, inventories, plan briefs, owner

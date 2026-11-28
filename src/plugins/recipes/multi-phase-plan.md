@@ -69,8 +69,8 @@ pstack's multi-phase-plan playbook (Lauren Tan, MIT; notice in THIRD_PARTY.md).
      and set an absolute budget for it and for the end state the user waits
      for. Never claim a ratio between unlike scenarios. The cell names the
      metric, the interleaved probe, the base value measured first, and the
-     rule with the number that fails. Before any number is reported, run each
-     side at least five times alternating, count errors, and name the limiter.
+     rule with the number that fails. Before any number is reported, apply
+     **Explain the Number** (PRINCIPLES.md).
      A unit with no runtime cost writes `n/a: <reason>`.
 7. Write the plan in short, plain sentences with real symbol and file names,
    no filler and no em dashes. The body is a how-to, and each heading states

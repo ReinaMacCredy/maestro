@@ -13,9 +13,8 @@ THIRD_PARTY.md).
 1. Capture a baseline trace on the path the user waits on, through the
    repository's verify-<repo> skill (`maestro recipe show verification-skill`).
    Save the artifact in the topic folder (`maestro topic path <slug>`).
-   Before any number is reported or acted on, the baseline included, run each
-   side at least five times alternating under production settings, count
-   errors, confirm the work ran, and name the limiter.
+   Before any number is reported or acted on, the baseline included, apply
+   **Explain the Number** (PRINCIPLES.md).
 2. Ground the hypotheses by tracing the slow path in the code, citing
    file:line for each step. Do not claim a perf
    ceiling you have not run. Try the performance mantras in order, cheapest

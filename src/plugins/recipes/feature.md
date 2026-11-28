@@ -31,12 +31,8 @@ the lead.
    the success criteria, and the data shape with its organizing structure per
    **Model the Domain** (PRINCIPLES.md), chosen before the subagent writes
    logic. Prefer a state machine over scattered booleans, a table or registry
-   over branching, and a typed model over repeated shape assumptions.
-   - Review its diff yourself before anything else, and write your own
-     summary rather than passing its report through.
-   - A trivial mechanical edit may go to one delegate. Independent edits go
-     to parallel delegates on disjoint paths, one writer per worktree, and you
-     review every diff before it lands.
+   over branching, and a typed model over repeated shape assumptions. Review,
+   fan-out and retries follow `~/maestro/WORKFLOW.md#subagents`.
    - When the implementation admits several valid shapes (error handling,
      abstraction layer, test structure), have two or more delegates build it
      from the same brief in separate worktrees, score each against criteria
@@ -46,8 +42,6 @@ the lead.
      is review separation, not lines saved. A subagent forbidden to spawn
      satisfies this by owning the diff directly with the same review
      separation. No "standing by" reply that waits on a nested agent.
-   - A fix round or a retry goes to a fresh delegate with consolidated scope
-     (the original brief, every later directive, the prior report and branch).
    - The delegate keeps only the comments `maestro recipe show no-comments`
      keeps. Edits stay surgical. Upstream-derived files are re-grounded against
      their source. A shared-primitive improvement is ported to every consumer,
@@ -58,7 +52,8 @@ the lead.
    against a different product is not a pass. Flag it.
 6. Build, verify, and land each small unit before the next, per **Sequence
    Work into Verifiable Units** (PRINCIPLES.md), as small ordered commits
-   with follow-ups stacked. Commits happen only under a commit grant (`maestro recipe show opening-a-pr`, The grant); without one, shape the same units in the working tree.
+   with follow-ups stacked. Commit only as
+   `~/maestro/WORKFLOW.md#concurrency-and-git` allows.
 7. If the design is contested, have the diff reviewed before delivery:
    `maestro recipe show review`.
 8. Deliver: `maestro recipe show opening-a-pr`.

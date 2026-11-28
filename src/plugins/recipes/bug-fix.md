@@ -64,21 +64,14 @@ The smallest change the evidence justifies ships, nothing more.
    signatures before any body is written. Delegate the edit to a writing subagent
    on the strongest model with a brief in maestro-work's dispatch envelope
    (Objective, Owned scope, Excluded scope, Mutation, Stop condition, Evidence
-   required) and a specific scope.
-   - Review its diff yourself before anything else, and write your own
-     summary rather than passing its report through.
-   - A trivial mechanical edit may go to one delegate. Independent edits go
-     to parallel delegates on disjoint paths, one writer per worktree, and you
-     review every diff before it lands.
-   - A fix round or a retry goes to a fresh delegate with consolidated scope
-     (the original brief, every later directive, the prior report and branch).
+   required) and a specific scope. Review, fan-out and retries follow
+   `~/maestro/WORKFLOW.md#subagents`.
 6. Verify on the same product through the verify-<repo> skill. The original
    repro now passes. "Inconclusive" or a run against a different product than
    the repro is not a pass. Flag it. Unit tests show branch behavior, not bug
    absence. Name the evidence layer the proof reached (maestro-verify's
-   evidence layers). Before you report or act on a number you measured, run
-   each side at least five times alternating, count errors, confirm the work
-   ran, and name what limits it.
+   evidence layers). Before you report or act on a number you measured, apply
+   **Explain the Number** (PRINCIPLES.md).
 7. Decide whether the fix carries a test
    (`~/maestro/WORKFLOW.md#testing-discipline`). The failing-then-passing
    repro in the reply is the proof of the fix. A permanent regression check
@@ -88,7 +81,8 @@ The smallest change the evidence justifies ships, nothing more.
    warranted, extend an existing test before writing a new case, and stage the
    commits so it lands failing before the fix in git history. This is
    **Sequence Work into Verifiable Units** (PRINCIPLES.md), the failing check
-   first and the fix on top. Commits happen only under a commit grant (`maestro recipe show opening-a-pr`, The grant); without one, shape the same units in the working tree.
+   first and the fix on top. Commit only as
+   `~/maestro/WORKFLOW.md#concurrency-and-git` allows.
 8. Deliver: `maestro recipe show opening-a-pr`.
 
 ## Reply

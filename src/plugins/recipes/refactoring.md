@@ -53,13 +53,7 @@ This recipe is for the focused-to-medium change.
      with a brief in maestro-work's dispatch envelope (Objective, Owned scope,
      Excluded scope, Mutation, Stop condition, Evidence required) and a
      specific scope (file paths, the names being moved, the guards to hold).
-   - Review its diff yourself before anything else, and write your own
-     summary rather than passing its report through.
-   - A trivial mechanical edit may go to one delegate. Independent edits go
-     to parallel delegates on disjoint paths, one writer per worktree, and you
-     review every diff before it lands.
-   - A fix round or a retry goes to a fresh delegate with consolidated scope
-     (the original brief, every later directive, the prior report and branch).
+     Review, fan-out and retries follow `~/maestro/WORKFLOW.md#subagents`.
 6. Prove behavior is unchanged on the real artifact, not "it compiles", per
    **Prove It Works** (PRINCIPLES.md). Rerun every guard command and compare
    its output with the step 1 observation. For larger reshapes, run an
@@ -73,7 +67,8 @@ This recipe is for the focused-to-medium change.
 8. Rebase into small ordered commits. A subtraction commit, then the reshape,
    then any follow-on cleanup. Shape them per **Sequence Work into Verifiable
    Units** (PRINCIPLES.md), so each behavior-preserving slice stays green
-   before the next. Commits happen only under a commit grant (`maestro recipe show opening-a-pr`, The grant); without one, shape the same units in the working tree.
+   before the next. Commit only as
+   `~/maestro/WORKFLOW.md#concurrency-and-git` allows.
 9. Deliver: `maestro recipe show opening-a-pr`.
 
 ## Reply

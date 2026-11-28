@@ -463,3 +463,34 @@ test("U16 [lint] shipped text teaches no lease, holder, live peer or session id,
     expect({ path: path.slice(root.length + 1), taught }).toEqual({ path: path.slice(root.length + 1), taught: [] });
   }
 });
+
+test("U23 [lint] each delegation sentence and the measurement rule appear once under src/plugins, and the recipes cite where they live", async () => {
+  const plugins = join(import.meta.dir, "..", "src", "plugins");
+  const owners: Record<string, string> = {
+    "write your own summary": "resources/WORKFLOW.md",
+    "one writer per worktree": "resources/WORKFLOW.md",
+    "consolidated scope": "resources/WORKFLOW.md",
+    "shape the same units in the working tree": "resources/WORKFLOW.md",
+    "five times alternating": "resources/PRINCIPLES.md",
+  };
+  const seen: Record<string, string[]> = Object.fromEntries(Object.keys(owners).map((key) => [key, []]));
+  const texts: Record<string, string> = {};
+  for await (const path of new Bun.Glob("**/*").scan({ cwd: plugins })) {
+    const text = (await Bun.file(join(plugins, path)).text()).replaceAll(/\s+/g, " ");
+    texts[path] = text;
+    for (const key of Object.keys(owners)) {
+      for (let at = text.indexOf(key); at >= 0; at = text.indexOf(key, at + 1)) seen[key]?.push(path);
+    }
+  }
+  expect(seen).toEqual(Object.fromEntries(Object.entries(owners).map(([key, path]) => [key, [path]])));
+  expect(texts["resources/WORKFLOW.md"]).toContain("Review its diff before anything else and write your own summary; never pass its report through.");
+  expect(texts["resources/WORKFLOW.md"]).toContain("Independent edits go to parallel subagents on disjoint paths, one writer per worktree, and you review every diff before it lands.");
+  expect(texts["resources/WORKFLOW.md"]).toContain("Give new work, a fix round or a retry to a fresh subagent with consolidated scope");
+  for (const name of ["bug-fix", "feature", "refactoring"]) {
+    expect({ name, subagents: texts[`recipes/${name}.md`]?.includes("~/maestro/WORKFLOW.md#subagents") }).toEqual({ name, subagents: true });
+    expect({ name, commits: texts[`recipes/${name}.md`]?.includes("~/maestro/WORKFLOW.md#concurrency-and-git") }).toEqual({ name, commits: true });
+  }
+  for (const name of ["bug-fix", "perf-issue", "hillclimb", "multi-phase-plan", "prototype"]) {
+    expect({ name, rule: texts[`recipes/${name}.md`]?.includes("**Explain the Number** (PRINCIPLES.md)") }).toEqual({ name, rule: true });
+  }
+});
