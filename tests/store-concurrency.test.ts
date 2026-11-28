@@ -65,7 +65,7 @@ test("B3.10 concurrent shared-store startup and work creation avoid locks and du
   });
 }, 120_000);
 
-test("290 concurrent starts preserve the single lease winner and its audit event", async () => {
+test("290 concurrent starts from two worktrees both mark the card active and each writes its audit event", async () => {
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
     const worktree = join(fixture.root, "lease-worktree");
@@ -93,21 +93,8 @@ test("290 concurrent starts preserve the single lease winner and its audit event
           sessionEnvironment(contenders[1] as string),
         ),
       ]);
-      const successes = results.filter((result) => result.exitCode === 0);
-      const failures = results.filter((result) => result.exitCode !== 0);
-      expect(successes).toHaveLength(1);
-      expect(failures).toHaveLength(1);
-      const winner = successes[0]?.stdout.match(/started by (\S+)/)?.[1];
-      expect(winner).toBeOneOf(contenders);
-      if (!winner) throw new Error("missing lease winner in success output");
-      expect(failures[0]?.stderr).toContain('"code":"LEASE_HELD"');
-      const failureLine = failures[0]?.stderr
-        .split("\n")
-        .find((line) => line.includes('"code":"LEASE_HELD"')) ?? "{}";
-      const failureEnvelope = JSON.parse(failureLine) as {
-        error?: { holder?: string };
-      };
-      expect(failureEnvelope.error?.holder).toBe(winner);
+      expect(results.map((result) => result.exitCode)).toEqual([0, 0]);
+      expect(results.map((result) => result.stdout)).toEqual([`${target} started\n`, `${target} started\n`]);
 
       const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
         readonly: true,
@@ -123,8 +110,8 @@ test("290 concurrent starts preserve the single lease winner and its audit event
         )
         .get(target)?.count;
       database.close();
-      expect(persisted).toEqual({ held_by: winner, state: "active" });
-      expect(events).toBe(1);
+      expect(persisted).toEqual({ held_by: null, state: "active" });
+      expect(events).toBe(2);
     }
   });
 }, 120_000);
@@ -217,21 +204,13 @@ test("292 delayed work transitions cannot commit after their authorizing state c
     const active = JSON.parse(
       (await runCli(fixture, ["work", "show", cancelThenStart, "--json"])).stdout,
     ) as { data: { work: { heldBy: string | null; state: string } } };
-    expect(active.data.work).toEqual(
-      expect.objectContaining({ heldBy: "new-holder", state: "active" }),
-    );
+    expect(active.data.work).toEqual(expect.objectContaining({ state: "active" }));
 
-    const doneThenReclaim = idFrom(
-      await runCli(fixture, ["work", "add", "done then reclaim"]),
+    const doneThenCancel = idFrom(
+      await runCli(fixture, ["work", "add", "done then cancel"]),
     );
     expect(
-      (
-        await runCli(
-          fixture,
-          ["work", "start", doneThenReclaim],
-          sessionEnvironment("done-holder"),
-        )
-      ).exitCode,
+      (await runCli(fixture, ["work", "start", doneThenCancel], sessionEnvironment("done-lane"))).exitCode,
     ).toBe(0);
     const delayedDone = runFixturePluginCliAt(
       fixture,
@@ -240,29 +219,27 @@ test("292 delayed work transitions cannot commit after their authorizing state c
       [
         "work",
         "done",
-        doneThenReclaim,
+        doneThenCancel,
         "--claim",
         "transition finished",
         "--proof",
         "source: focused race",
       ],
-      { ...sessionEnvironment("done-holder"), MAESTRO_TEST_DELAY_EVENT: "work.done" },
+      { ...sessionEnvironment("done-lane"), MAESTRO_TEST_DELAY_EVENT: "work.done" },
     );
     await Bun.sleep(75);
-    const reclaimed = await runCli(
+    const cancelledDuringDone = await runCli(
       fixture,
-      ["work", "reclaim", doneThenReclaim, "--reason", "owner transferred"],
-      sessionEnvironment("replacement-holder"),
+      ["work", "cancel", doneThenCancel, "--reason", "cancelled during completion"],
+      sessionEnvironment("cancel-lane"),
     );
     const completed = await delayedDone;
-    expect(reclaimed.exitCode).toBe(0);
+    expect(cancelledDuringDone.exitCode).toBe(0);
     expect(completed.exitCode).not.toBe(0);
-    const afterReclaim = JSON.parse(
-      (await runCli(fixture, ["work", "show", doneThenReclaim, "--json"])).stdout,
-    ) as { data: { work: { heldBy: string | null; state: string } } };
-    expect(afterReclaim.data.work).toEqual(
-      expect.objectContaining({ heldBy: "replacement-holder", state: "active" }),
-    );
+    const afterCancel = JSON.parse(
+      (await runCli(fixture, ["work", "show", doneThenCancel, "--json"])).stdout,
+    ) as { data: { work: { state: string } } };
+    expect(afterCancel.data.work).toEqual(expect.objectContaining({ state: "cancelled" }));
   });
 }, 120_000);
 

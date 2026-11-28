@@ -11,15 +11,7 @@ export interface Work {
   parentId: string | null;
   updatedAt: string;
   blockedBy: { id: string; state: string }[];
-  holder: Holder | null;
   gate: Gate | null;
-}
-
-export interface Holder {
-  id: string;
-  harness: string | null;
-  live: boolean;
-  lastSeen: string | null;
 }
 
 export interface Gate {
@@ -47,7 +39,6 @@ export interface Decision {
 export interface Finding {
   kind: string;
   packet: string;
-  subjectSession: string | null;
   subjectWork: string | null;
   targets: string[];
   raisedAt: string;
@@ -90,10 +81,6 @@ export interface Card {
 
 export const DECISION_HOT_HOURS = 24;
 
-export function shortId(id: string | null | undefined): string {
-  return id ? id.slice(0, 8) : "";
-}
-
 export function ago(iso: string | null, now: Date): string {
   if (!iso) return "";
   const m = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 60000));
@@ -135,13 +122,12 @@ export function cards(repos: RepoSnapshot[], now: Date): Card[] {
   const out: Card[] = [];
   for (const r of repos) {
     for (const f of r.findings) {
-      const subject = f.subjectWork ?? shortId(f.subjectSession);
       out.push({
-        key: `${r.repo}:attention:${f.kind}:${subject}`,
+        key: `${r.repo}:attention:${f.kind}:${f.subjectWork ?? ""}`,
         variant: "attention",
         repo: r.repo,
-        title: `${f.kind} ${subject}`,
-        sub: f.subjectSession ? `holder ${shortId(f.subjectSession)}` : "",
+        title: f.subjectWork ? `${f.kind} ${f.subjectWork}` : f.kind,
+        sub: "",
         body: f.packet,
         command: f.subjectWork ? `maestro work show ${f.subjectWork}` : "maestro attention",
         at: f.raisedAt,

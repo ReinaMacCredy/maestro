@@ -37,135 +37,50 @@ function sessionEnvironment(id: string, pid = ""): Record<string, string> {
   };
 }
 
-test("54 sandboxed processes without an identity get fresh sessions and never inherit a lease (d704)", async () => {
+test("54 sandboxed processes without an identity get fresh sessions, and any of them closes the card another started (d704)", async () => {
   await withFixture(async (fixture) => {
     const id = idFrom(await runCli(fixture, ["work", "add", "sandbox bridge", "--kind", "idea"]));
     const environment = await noPsEnvironment(fixture);
 
-    const hooked = await runCli(
-      fixture,
-      ["hook", "record", "--event", "SessionStart", "--harness", "codex"],
-      environment,
-    );
+    for (let hook = 0; hook < 2; hook += 1) {
+      expect((await runCli(fixture, ["hook", "record", "--event", "SessionStart", "--harness", "codex"], environment)).exitCode)
+        .toBe(0);
+    }
+    const sessions = storedSessions(fixture).filter((session) => session.anchor === "ttl");
+    expect(sessions.length).toBe(2);
+    expect(new Set(sessions.map((session) => session.id)).size).toBe(2);
+
     const started = await runCli(fixture, ["work", "start", id], environment);
-    const holder = started.stdout.trim().split(" started by ")[1] ?? "missing session";
+    expect(started.stdout).toBe(`${id} started\n`);
     const completed = await runCli(
       fixture,
       ["work", "done", id, "--claim", "test: sandbox bridge", "--proof", "three processes"],
       environment,
     );
-
-    expect(hooked.exitCode).toBe(0);
-    expect(started.exitCode).toBe(0);
-    // Every identity-less process is its own session. The second cannot finish
-    // work the first holds, and the refusal names the holder instead of
-    // silently adopting it.
-    expect(completed.exitCode).not.toBe(0);
-    expect(completed.stderr).toContain("LEASE_HELD");
-    expect(completed.stderr).toContain(holder);
-
-    const sessions = storedSessions(fixture).filter((session) => session.anchor === "ttl");
-    expect(sessions.length).toBeGreaterThan(1);
-    expect(new Set(sessions.map((session) => session.id)).size).toBe(sessions.length);
-
-    // Carrying the identity forward is what restores continuity.
-    const recovered = await runCli(
-      fixture,
-      ["work", "done", id, "--claim", "test: sandbox bridge", "--proof", "explicit identity"],
-      { ...environment, MAESTRO_SESSION_ID: holder },
-    );
-    expect(recovered.exitCode).toBe(0);
+    expect(completed.exitCode).toBe(0);
+    expect(completed.stdout).toStartWith(`${id} done`);
   });
 });
 
-test("55 TTL liveness follows last_seen while PID liveness follows the PID", async () => {
+
+test("56 work done closes an open card and a card whose starter died, naming no holder (w548/d720)", async () => {
   await withFixture(async (fixture) => {
-    const noPs = await noPsEnvironment(fixture);
-    const staleId = idFrom(await runCli(fixture, ["work", "add", "stale ttl", "--kind", "idea"]));
-    const freshId = idFrom(await runCli(fixture, ["work", "add", "fresh ttl", "--kind", "idea"]));
-    const pidId = idFrom(await runCli(fixture, ["work", "add", "dead pid", "--kind", "idea"]));
+    const openId = idFrom(await runCli(fixture, ["work", "add", "never started", "--kind", "idea"]));
+    const open = await runCli(fixture, ["work", "done", openId, "--evidence", "none"]);
 
-    for (const [sessionId, workId] of [
-      ["stale-ttl", staleId],
-      ["fresh-ttl", freshId],
-    ] as const) {
-      const environment = { ...noPs, ...sessionEnvironment(sessionId) };
-      expect(
-        (
-          await runCli(
-            fixture,
-            ["hook", "record", "--event", "SessionStart", "--harness", "codex"],
-            environment,
-          )
-        ).exitCode,
-      ).toBe(0);
-      expect((await runCli(fixture, ["work", "start", workId], environment)).exitCode).toBe(0);
-    }
-
-    const sharedDeadPid = "99999999";
-    const exclusiveDeadPid = "99999998";
-    const pidEnvironment = sessionEnvironment("dead-pid", exclusiveDeadPid);
-    expect(
-      (
-        await runCli(
-          fixture,
-          ["hook", "record", "--event", "SessionStart", "--harness", "codex"],
-          pidEnvironment,
-        )
-      ).exitCode,
-    ).toBe(0);
-    expect((await runCli(fixture, ["work", "start", pidId], pidEnvironment)).exitCode).toBe(0);
-
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
-    database.query("UPDATE sessions SET pid = ?, last_seen = ? WHERE id = ?")
-      .run(Number(sharedDeadPid), new Date(Date.now() - 61 * 60 * 1000).toISOString(), "stale-ttl");
-    database.query("UPDATE sessions SET pid = ? WHERE id = ?")
-      .run(Number(sharedDeadPid), "fresh-ttl");
-    database.close();
-
-    const observer = { ...noPs, ...sessionEnvironment("observer") };
-    const listed = await runCli(fixture, ["work", "list", "--json"], observer);
-    expect(listed.exitCode).toBe(0);
-    const listedWorks = (JSON.parse(listed.stdout).data as {
-      works: Array<{ gate: unknown; holder: { live: boolean } | null; id: string }>;
-    }).works;
-    const holderLive = (id: string) => listedWorks.find((work) => work.id === id)?.holder?.live;
-    const stateOf = async (id: string) =>
-      (JSON.parse((await runCli(fixture, ["work", "show", id, "--json"], observer)).stdout).data as {
-        work: { state: string };
-      }).work.state;
-
-    expect(holderLive(staleId)).toBeFalse();
-    expect(holderLive(freshId)).toBeTrue();
-    expect(listedWorks.map((work) => work.gate)).toEqual([null, null, null]);
-    expect(await stateOf(staleId)).toBe("open");
-    expect(await stateOf(freshId)).toBe("active");
-    expect(await stateOf(pidId)).toBe("open");
-    expect((await runCli(fixture, ["brief", "--session"], observer)).stdout).not.toContain("- dead-pid holds:");
-  });
-});
-
-test("56 work done takes an unheld lease and names the holder that lost it (w548/d720)", async () => {
-  await withFixture(async (fixture) => {
-    const missingId = idFrom(await runCli(fixture, ["work", "add", "missing lease", "--kind", "idea"]));
-    const missing = await runCli(fixture, ["work", "done", missingId, "--evidence", "none"]);
-
-    const expiredId = idFrom(await runCli(fixture, ["work", "add", "expired lease", "--kind", "idea"]));
-    const expiredHolder = sessionEnvironment("expired-holder", "99999999");
-    expect((await runCli(fixture, ["work", "start", expiredId], expiredHolder)).exitCode).toBe(0);
-    const expired = await runCli(
+    const startedId = idFrom(await runCli(fixture, ["work", "add", "starter died", "--kind", "idea"]));
+    expect((await runCli(fixture, ["work", "start", startedId], sessionEnvironment("dead-starter", "99999999"))).exitCode).toBe(0);
+    const closed = await runCli(
       fixture,
-      ["work", "done", expiredId, "--evidence", "retry"],
-      sessionEnvironment("replacement-holder", String(process.pid)),
+      ["work", "done", startedId, "--evidence", "retry"],
+      sessionEnvironment("replacement", String(process.pid)),
     );
 
-    expect(missing.exitCode).toBe(0);
-    expect(missing.stdout).toContain(`${missingId} done`);
-    // The expiry reason the old error carried survives on the success path.
-    expect(expired.exitCode).toBe(0);
-    expect(expired.stdout).toContain(`${expiredId} done`);
-    expect(expired.stdout).toContain("expired-holder");
-    expect(expired.stdout.toLowerCase()).toContain("pid");
+    expect(open.exitCode).toBe(0);
+    expect(open.stdout).toStartWith(`${openId} done`);
+    expect(closed.exitCode).toBe(0);
+    expect(closed.stdout).toStartWith(`${startedId} done`);
+    expect(closed.stdout).not.toContain("dead-starter");
   });
 });
 

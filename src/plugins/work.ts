@@ -3,7 +3,7 @@ import { registerWorkAdd } from "./work/add.ts";
 import { registerWorkBlockers } from "./work/blockers.ts";
 import { registerWorkCancel } from "./work/cancel.ts";
 import { registerWorkDone } from "./work/done.ts";
-import { registerWorkReclaim, registerWorkRelease, registerWorkStart } from "./work/lease.ts";
+import { registerWorkStart } from "./work/lease.ts";
 import { registerWorkList } from "./work/list.ts";
 import { registerWorkNote } from "./work/note.ts";
 import { createWorkService } from "./work/service.ts";
@@ -57,8 +57,6 @@ export const workPlugin: BuiltInPlugin = {
 
     registerWorkAdd(context, service);
     registerWorkStart(context, service);
-    registerWorkRelease(context, service);
-    registerWorkReclaim(context, service);
     registerWorkNote(context);
     registerWorkDone(context, service);
     registerWorkBlockers(context, service);

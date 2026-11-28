@@ -21,15 +21,11 @@ interface Gate {
   reason: string;
 }
 
-function openChildrenGate(work: WorkRecord, open: WorkRecord[], sessionId: string): Gate {
+function openChildrenGate(work: WorkRecord, open: WorkRecord[]): Gate {
   const ids = open.map((child) => child.id);
-  const next = open.find(
-    (child) => child.state === "active" && child.heldBy === sessionId,
-  ) ?? open.find((child) => child.state === "active") ?? open[0] as WorkRecord;
+  const next = open.find((child) => child.state === "active") ?? open[0] as WorkRecord;
   const command = next.state === "active"
-    ? next.heldBy === sessionId
-      ? `maestro work done ${next.id}`
-      : `maestro work list --parent ${work.id}`
+    ? `maestro work done ${next.id}`
     : `maestro work start ${next.id}`;
   return {
     blocked: true,
@@ -42,9 +38,9 @@ function openChildrenGate(work: WorkRecord, open: WorkRecord[], sessionId: strin
   };
 }
 
-function gateFor(work: WorkRecord, children: WorkRecord[], sessionId: string): Gate | null {
+function gateFor(work: WorkRecord, children: WorkRecord[]): Gate | null {
   const open = openChildren(children);
-  return open.length > 0 ? openChildrenGate(work, open, sessionId) : null;
+  return open.length > 0 ? openChildrenGate(work, open) : null;
 }
 
 export const policyBreakdownPlugin: BuiltInPlugin = {
@@ -57,7 +53,7 @@ export const policyBreakdownPlugin: BuiltInPlugin = {
       context.effect(() =>
         context.events.on<WorkGateInput>(
           event,
-          async (input, next) => gateFor(input.work, input.children, input.sessionId) ?? next(),
+          async (input, next) => gateFor(input.work, input.children) ?? next(),
         )
       );
     }

@@ -4,7 +4,7 @@ $ maestro work add "README names install.sh" --kind task --acceptance "README in
 w1 added: README names install.sh
 
 $ maestro work start w1
-w1 started by test-session
+w1 started
 
 $ maestro work done w1 --claim "docs: README names install.sh" --proof "source: rg -n 'install.sh' README.md"
 w1 done

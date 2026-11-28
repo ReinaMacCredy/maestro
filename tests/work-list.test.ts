@@ -35,7 +35,7 @@ async function seed(fixture: Fixture): Promise<Seeded> {
   return { parent, reader, offByOne, waiting, chore, dropped };
 }
 
-test("work list prints open and active items in tree order with holders, blockers, gates and a count line (d893, d896)", async () => {
+test("work list prints open and active items in tree order with last-event ages, blockers, gates and a count line (d893, d896)", async () => {
   await withFixture(async (fixture) => {
     const { parent, reader, offByOne, waiting } = await seed(fixture);
 
@@ -47,7 +47,7 @@ test("work list prints open and active items in tree order with holders, blocker
     );
     expect([lines[0], ...lines.slice(2)]).toEqual([
       `${parent} [open] parser rewrite`,
-      `  ${reader} [active] split the reader  held by holder-live (live)`,
+      `  ${reader} [active] split the reader  last event 0m ago`,
       `  ${offByOne} [open] fix the off-by-one`,
       `  ${waiting} [open] wait for the reader  blocked by ${reader} [active], ${offByOne} [open]`,
       "1 done, 1 cancelled not shown; maestro work list --all",
@@ -65,7 +65,7 @@ test("work list --all lists every item with the same detail and no count line (d
     const lines = listed.stdout.trimEnd().split("\n");
     expect(lines).toContain(`${chore} [done] old chore`);
     expect(lines).toContain(`${dropped} [cancelled] dropped idea`);
-    expect(lines).toContain(`  ${reader} [active] split the reader  held by holder-live (live)`);
+    expect(lines).toContain(`  ${reader} [active] split the reader  last event 0m ago`);
     expect(lines.some((line) => line.startsWith(`  ${waiting} [open] wait for the reader  blocked by`))).toBe(true);
     expect(lines[1]).toStartWith(`  gated by policy-breakdown: ${parent} has open children`);
     expect(listed.stdout).not.toContain("not shown");
@@ -80,7 +80,7 @@ test("work list --parent lists the children of one item in every state (d893)", 
     const listed = await runCli(fixture, ["work", "list", "--parent", parent]);
     expect(listed.exitCode).toBe(0);
     expect(listed.stdout).toBe([
-      `${reader} [active] split the reader  held by holder-live (live)`,
+      `${reader} [active] split the reader  last event 0m ago`,
       `${offByOne} [cancelled] fix the off-by-one`,
       `${waiting} [open] wait for the reader  blocked by ${reader} [active]`,
       "",
@@ -96,32 +96,20 @@ test("work list --parent lists the children of one item in every state (d893)", 
   });
 });
 
-test("work list names a dead holder without expiring its lease, and only the count line when nothing is open (d896)", async () => {
+test("work list keeps a card active after its starter dies, and prints only the count line when nothing is open (d896)", async () => {
   await withFixture(async (fixture) => {
     const host = Bun.spawn(["sleep", "30"], { stderr: "ignore", stdout: "ignore" });
     try {
-      const held = await add(fixture, "held by a session that dies", ["--kind", "idea"]);
-      expect((await runCli(fixture, ["work", "start", held], session("holder-dead", host.pid))).exitCode)
+      const started = await add(fixture, "started by a session that dies", ["--kind", "idea"]);
+      expect((await runCli(fixture, ["work", "start", started], session("starter-dead", host.pid))).exitCode)
         .toBe(0);
       host.kill();
       await host.exited;
 
       const listed = await runCli(fixture, ["work", "list"], session("reader"));
-      expect(listed.stdout).toBe(`${held} [active] held by a session that dies  held by holder-dead (dead)\n`);
-      const json = JSON.parse((await runCli(fixture, ["work", "list", "--json"], session("reader"))).stdout) as {
-        data: { works: Array<{ holder: Record<string, unknown> | null }> };
-      };
-      expect(json.data.works[0]?.holder).toEqual(expect.objectContaining({ id: "holder-dead", live: false }));
+      expect(listed.stdout).toBe(`${started} [active] started by a session that dies  last event 0m ago\n`);
 
-      const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
-      try {
-        expect(database.query("SELECT state, held_by FROM work WHERE id = ?").get(held))
-          .toEqual({ state: "active", held_by: "holder-dead" });
-      } finally {
-        database.close();
-      }
-
-      expect((await runCli(fixture, ["work", "done", held, "--evidence", "taken over"], session("reader"))).exitCode)
+      expect((await runCli(fixture, ["work", "done", started, "--evidence", "taken over"], session("reader"))).exitCode)
         .toBe(0);
       expect((await runCli(fixture, ["work", "list"])).stdout).toBe("1 done not shown; maestro work list --all\n");
     } finally {
@@ -130,7 +118,34 @@ test("work list names a dead holder without expiring its lease, and only the cou
   });
 });
 
-test("work list --json keeps every work field and adds blockedBy, holder, gate and counts (d893)", async () => {
+test("work list prints the age of each active card's last event, and an active card never expires (F16)", async () => {
+  await withFixture(async (fixture) => {
+    const recent = await add(fixture, "worked this morning");
+    const stale = await add(fixture, "left last week");
+    const idle = await add(fixture, "not started");
+    for (const id of [recent, stale]) expect((await runCli(fixture, ["work", "start", id])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "note", stale, "still going"])).exitCode).toBe(0);
+    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    try {
+      database.exec("DROP TRIGGER event_log_no_update");
+      const age = database.query("UPDATE event_log SET created_at = ? WHERE entity_id = ?");
+      age.run(new Date(Date.now() - 3 * 60 * 60_000 - 60_000).toISOString(), recent);
+      age.run(new Date(Date.now() - 5 * 24 * 60 * 60_000 - 60_000).toISOString(), stale);
+    } finally {
+      database.close();
+    }
+
+    const listed = await runCli(fixture, ["work", "list"]);
+    expect(listed.stdout).toBe([
+      `${recent} [active] worked this morning  last event 3h ago`,
+      `${stale} [active] left last week  last event 5d ago`,
+      `${idle} [open] not started`,
+      "",
+    ].join("\n"));
+  });
+});
+
+test("work list --json keeps every work field and adds blockedBy, gate and counts (d893)", async () => {
   await withFixture(async (fixture) => {
     const { parent, reader, waiting, offByOne } = await seed(fixture);
 
@@ -144,17 +159,10 @@ test("work list --json keeps every work field and adds blockedBy, holder, gate a
     for (const work of data.works) {
       expect(Object.keys(work).sort()).toEqual([
         "acceptance", "atomicReason", "blockedBy", "cancelReason", "candidate", "createdAt",
-        "evidence", "gate", "heldBy", "holder", "id", "kind", "parentId", "reclaimReason",
-        "reclaimedBy", "reclaimedFrom", "state", "title", "updatedAt",
+        "evidence", "gate", "heldBy", "id", "kind", "parentId", "state", "title", "updatedAt",
       ]);
     }
     const byId = new Map(data.works.map((work) => [work.id, work]));
-    expect(Object.keys(byId.get(reader)?.holder as object).sort()).toEqual(["harness", "id", "lastSeen", "live"]);
-    expect(byId.get(reader)?.holder).toEqual(expect.objectContaining({
-      id: "holder-live",
-      lastSeen: expect.any(String),
-      live: true,
-    }));
     expect(byId.get(waiting)?.blockedBy).toEqual([
       { id: reader, state: "active" },
       { id: offByOne, state: "open" },
@@ -164,7 +172,7 @@ test("work list --json keeps every work field and adds blockedBy, holder, gate a
       origin: "policy-breakdown",
       reason: expect.stringContaining(`${parent} has open children`),
     });
-    expect(byId.get(offByOne)).toEqual(expect.objectContaining({ blockedBy: [], gate: null, holder: null }));
+    expect(byId.get(offByOne)).toEqual(expect.objectContaining({ blockedBy: [], gate: null }));
   });
 });
 
@@ -174,7 +182,7 @@ test("work list works under MAESTRO_READ_ONLY=1 and ready is gone (d896)", async
 
     const observed = await runCli(fixture, ["work", "list"], { MAESTRO_READ_ONLY: "1" });
     expect(observed.exitCode).toBe(0);
-    expect(observed.stdout).toContain(`${reader} [active] split the reader  held by holder-live (live)`);
+    expect(observed.stdout).toContain(`${reader} [active] split the reader  last event 0m ago`);
 
     const ready = await runCli(fixture, ["ready"]);
     expect(ready.exitCode).not.toBe(0);

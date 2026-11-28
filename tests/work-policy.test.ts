@@ -180,48 +180,41 @@ test("67 work list separates startable work from policy-breakdown gated work", a
   });
 });
 
-test("11 live leases refuse a second session and dead-session leases expire passively", async () => {
+test("11 a second session may start an active card again, release and reclaim are gone, and an active card never expires", async () => {
   await withFixture(async (fixture) => {
-    const holder = Bun.spawn(["sleep", "30"]);
+    const host = Bun.spawn(["sleep", "30"]);
     try {
       const id = idFrom(await runCli(fixture, ["work", "add", "shared", "--kind", "idea"]));
-      const claimed = await runCli(fixture, ["work", "start", id], {
-        MAESTRO_SESSION_ID: "session-a",
-        MAESTRO_SESSION_PID: String(holder.pid),
-      });
-      const refused = await runCli(fixture, ["work", "start", id], {
-        MAESTRO_SESSION_ID: "session-b",
-        MAESTRO_SESSION_PID: String(process.pid),
-      });
+      const first = { MAESTRO_SESSION_ID: "session-a", MAESTRO_SESSION_PID: String(host.pid) };
+      const second = { MAESTRO_SESSION_ID: "session-b", MAESTRO_SESSION_PID: String(process.pid) };
+      const started = await runCli(fixture, ["work", "start", id], first);
+      expect(started.exitCode).toBe(0);
+      expect(started.stdout).toBe(`${id} started\n`);
+      const again = await runCli(fixture, ["work", "start", id], second);
+      expect(again.exitCode).toBe(0);
+      expect(again.stdout).toBe(`${id} started\n`);
+      for (const verb of ["release", "reclaim"]) {
+        expect((await runCli(fixture, ["work", verb, id, "--reason", "check"], second)).exitCode).toBe(2);
+      }
 
-      expect(claimed.exitCode).toBe(0);
-      expect(refused.exitCode).not.toBe(0);
-      expect(refused.stderr).toContain("session-a");
-      const completionCollision = await runCli(
-        fixture,
-        ["work", "done", id, "--evidence", "not mine"],
-        {
-          MAESTRO_SESSION_ID: "session-b",
-          MAESTRO_SESSION_PID: String(process.pid),
-        },
-      );
-      expect(completionCollision.exitCode).not.toBe(0);
-      expect(completionCollision.stderr).toContain("session-a");
-
-      holder.kill();
-      await holder.exited;
-      const passivelyOpen = await runCli(fixture, ["work", "show", id], {
-        MAESTRO_SESSION_ID: "session-b",
-        MAESTRO_SESSION_PID: String(process.pid),
-      });
-      expect(passivelyOpen.stdout).toContain(`${id} [open]`);
-      const reclaimed = await runCli(fixture, ["work", "start", id], {
-        MAESTRO_SESSION_ID: "session-b",
-        MAESTRO_SESSION_PID: String(process.pid),
-      });
-      expect(reclaimed.exitCode).toBe(0);
+      host.kill();
+      await host.exited;
+      const shown = await runCli(fixture, ["work", "show", id], second);
+      expect(shown.stdout).toStartWith(`${id} [active] shared\nkind: idea\n`);
+      expect(shown.stdout).not.toContain("held by");
+      const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+      try {
+        expect(database.query("SELECT state, held_by FROM work WHERE id = ?").get(id)).toEqual({ state: "active", held_by: null });
+        const payloads = database
+          .query<{ payload: string }, [string]>("SELECT payload FROM event_log WHERE type = 'work.start' AND entity_id = ? ORDER BY id")
+          .all(id)
+          .map((row) => JSON.parse(row.payload));
+        expect(payloads).toEqual([{}, {}]);
+      } finally {
+        database.close();
+      }
     } finally {
-      holder.kill();
+      host.kill();
     }
   });
 });
@@ -381,20 +374,23 @@ test("30 proof blocks name concrete unblocking commands", async () => {
   });
 });
 
-test("work add --start creates the card and holds its lease in one command (d919)", async () => {
+test("work add --start creates the card and starts it in one command (d919)", async () => {
   await withFixture(async (fixture) => {
     const session = { MAESTRO_SESSION_ID: "starter", MAESTRO_SESSION_PID: String(process.pid) };
     const added = await runCli(fixture, ["work", "add", "one step", "--start"], session);
     expect(added.exitCode).toBe(0);
-    expect(added.stdout).toBe("w1 added: one step\nw1 started by starter\n");
-    expect((await runCli(fixture, ["work", "show", "w1"])).stdout).toContain("w1 [active] one step\nkind: task\nheld by: starter");
+    expect(added.stdout).toBe("w1 added: one step\nw1 started\n");
+    const shown = (await runCli(fixture, ["work", "show", "w1"])).stdout;
+    expect(shown).toStartWith("w1 [active] one step\nkind: task\n");
+    expect(shown).not.toContain("held by");
     expect(workEvents(fixture, "w1").split("\n").map((line) => line.split(" ")[1])).toEqual(["work.add", "work.start"]);
-    const taken = await runCli(fixture, ["work", "start", "w1"], { MAESTRO_SESSION_ID: "other", MAESTRO_SESSION_PID: String(process.pid) });
-    expect(JSON.parse(taken.stderr).error.code).toBe("LEASE_HELD");
+    const again = await runCli(fixture, ["work", "start", "w1"], { MAESTRO_SESSION_ID: "other", MAESTRO_SESSION_PID: String(process.pid) });
+    expect(again.exitCode).toBe(0);
+    expect(again.stdout).toBe("w1 started\n");
 
-    const plain = await runCli(fixture, ["work", "add", "unheld"]);
-    expect(plain.stdout).toBe("w2 added: unheld\n");
-    expect((await runCli(fixture, ["work", "show", "w2"])).stdout).toContain("w2 [open] unheld");
+    const plain = await runCli(fixture, ["work", "add", "unstarted"]);
+    expect(plain.stdout).toBe("w2 added: unstarted\n");
+    expect((await runCli(fixture, ["work", "show", "w2"])).stdout).toContain("w2 [open] unstarted");
   });
 });
 
@@ -407,6 +403,60 @@ test("work add --start refuses like work start and leaves no card behind (d919)"
     expect(JSON.parse(sessionless.stderr).error.code).toBe("SESSION_REQUIRED");
     const listed = JSON.parse((await runCli(fixture, ["work", "list", "--all", "--json"])).stdout);
     expect(listed.data.works.map((work: { id: string }) => work.id)).toEqual([blocker]);
+  });
+});
+
+function doneRow(fixture: Fixture, id: string): { events: Array<{ payload: string; type: string }>; row: { held_by: string | null; state: string } | null } {
+  const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+  try {
+    return {
+      events: database.query<{ payload: string; type: string }, [string]>("SELECT payload, type FROM event_log WHERE entity_id = ? ORDER BY id").all(id),
+      row: database.query<{ held_by: string | null; state: string }, [string]>("SELECT held_by, state FROM work WHERE id = ?").get(id),
+    };
+  } finally {
+    database.close();
+  }
+}
+
+test("540 work done closes an open card in one command and writes no start (w548/d720)", async () => {
+  await withFixture(async (fixture) => {
+    const work = idFrom(await runCli(fixture, ["work", "add", "relay card"]));
+    const done = await runCli(fixture, ["work", "done", work, "--claim", "relayed: reported done", "--proof", "source: report"], {
+      MAESTRO_SESSION_ID: "relay-session",
+      MAESTRO_SESSION_PID: String(process.pid),
+    });
+    expect(done.exitCode).toBe(0);
+    expect(done.stdout).toStartWith(`${work} done`);
+    const { events, row } = doneRow(fixture, work);
+    expect(row).toEqual({ held_by: null, state: "done" });
+    expect(events.map((event) => event.type)).toEqual(["work.add", "work.done"]);
+    expect(JSON.parse(events[1]?.payload ?? "{}")).not.toHaveProperty("claimedOnDone");
+  });
+});
+
+test("541 work done closes a card another session started (w548/d720)", async () => {
+  await withFixture(async (fixture) => {
+    const work = idFrom(await runCli(fixture, ["work", "add", "started card"]));
+    expect((await runCli(fixture, ["work", "start", work], { MAESTRO_SESSION_ID: "first", MAESTRO_SESSION_PID: String(process.pid) })).exitCode).toBe(0);
+    const closed = await runCli(fixture, ["work", "done", work, "--claim", "finished it", "--proof", "source: test"], {
+      MAESTRO_SESSION_ID: "second",
+      MAESTRO_SESSION_PID: String(process.pid),
+    });
+    expect(closed.exitCode).toBe(0);
+    expect(closed.stdout).toStartWith(`${work} done`);
+    expect(doneRow(fixture, work).row).toEqual({ held_by: null, state: "done" });
+  });
+});
+
+test("542 work done answers to blockers on an open card (w548/d720)", async () => {
+  await withFixture(async (fixture) => {
+    const blocker = idFrom(await runCli(fixture, ["work", "add", "blocker"]));
+    const blocked = idFrom(await runCli(fixture, ["work", "add", "blocked card", "--blocked-by", blocker]));
+    const done = await runCli(fixture, ["work", "done", blocked, "--claim", "skipped ahead", "--proof", "source: none"]);
+    expect(done.exitCode).not.toBe(0);
+    expect(done.stderr).toContain("BLOCKED");
+    expect(done.stderr).toContain(blocker);
+    expect(doneRow(fixture, blocked).row).toEqual({ held_by: null, state: "open" });
   });
 });
 

@@ -3,15 +3,10 @@ import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 interface WorkListEnvelope {
-  data?: {
-    works?: Array<{
-      holder?: { id?: string; live?: boolean } | null;
-    }>;
-  };
+  data?: { works?: unknown };
 }
 
 interface RepoActivationScan {
-  holders: number;
   repo: string;
   unsafe: boolean;
 }
@@ -48,27 +43,15 @@ async function readRepoJson(repo: string, args: string[]): Promise<unknown | nul
   }
 }
 
-async function scanRepo(repo: string, caller: string): Promise<RepoActivationScan> {
+async function scanRepo(repo: string): Promise<RepoActivationScan> {
   try {
     const [repoStat, storeStat] = await Promise.all([stat(repo), stat(join(repo, ".maestro"))]);
-    if (!repoStat.isDirectory() || !storeStat.isDirectory()) {
-      return { holders: 0, repo, unsafe: true };
-    }
+    if (!repoStat.isDirectory() || !storeStat.isDirectory()) return { repo, unsafe: true };
   } catch {
-    return { holders: 0, repo, unsafe: true };
+    return { repo, unsafe: true };
   }
   const listed = await readRepoJson(repo, ["work", "list", "--json"]) as WorkListEnvelope | null;
-  const works = listed?.data?.works;
-  if (!Array.isArray(works)) {
-    return { holders: 0, repo, unsafe: true };
-  }
-  const holders = new Set(
-    works
-      .map((work) => work?.holder)
-      .filter((holder) => holder?.live === true && typeof holder.id === "string" && holder.id !== caller)
-      .map((holder) => holder?.id),
-  ).size;
-  return { holders, repo, unsafe: false };
+  return { repo, unsafe: !Array.isArray(listed?.data?.works) };
 }
 
 export async function warnBeforeRuntimeActivation(
@@ -80,16 +63,7 @@ export async function warnBeforeRuntimeActivation(
     process.stderr.write(`[${action}] repository registry unreadable; treating as unsafe\n`);
     return;
   }
-  const caller = process.env.MAESTRO_SESSION_ID ?? "";
-  const results = await Promise.all(repos.map((repo) => scanRepo(repo, caller)));
-  const holders = results.reduce((count, result) => count + result.holders, 0);
-  const holderRepos = results.filter((result) => result.holders > 0).map((result) => result.repo);
-  if (holders > 0) {
-    const subject = holders === 1 ? "1 live session holds" : `${holders} live sessions hold`;
-    process.stderr.write(
-      `[${action}] ${subject} work (repos: ${holderRepos.join(", ")}); they load the new runtime on their next maestro call\n`,
-    );
-  }
+  const results = await Promise.all(repos.map(scanRepo));
   const unsafeRepos = results.filter((result) => result.unsafe).map((result) => result.repo);
   if (unsafeRepos.length > 0) {
     const subject = unsafeRepos.length === 1

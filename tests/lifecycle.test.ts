@@ -356,7 +356,7 @@ test("47 update fast-forwards and resyncs while divergence and fetch failure cha
   // machine, so the 5s default is a flake waiting for a loaded CI runner.
 }, 120_000);
 
-test("438 update warns about live holders and still completes", async () => {
+test("438 update completes with active work in a registered repository and names no holder", async () => {
   await withFixture(async (fixture) => {
     const { source } = await createSourceCheckout(fixture);
     const runtime = await installSource(fixture, source);
@@ -389,9 +389,7 @@ test("438 update warns about live holders and still completes", async () => {
     const updated = await runInstalled(fixture, runtime, source, ["update"]);
 
     expect(updated.exitCode).toBe(0);
-    expect(updated.stderr).toContain(
-      `[update] 1 live session holds work (repos: ${fixture.repo}); they load the new runtime on their next maestro call`,
-    );
+    expect(updated.stderr).not.toContain("live session");
   });
 });
 

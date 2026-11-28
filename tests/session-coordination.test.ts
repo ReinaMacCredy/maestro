@@ -14,7 +14,7 @@ test("13 hook record persists a session event reflected by status", async () => 
   });
 });
 
-test("14 SessionStart brief contains held work and no enabled-policies or next line (d911)", async () => {
+test("14 SessionStart brief prints held work: none after a start, and no enabled-policies or next line (d911)", async () => {
   await withFixture(async (fixture) => {
     const id = idFrom(await runCli(fixture, ["work", "add", "held item", "--kind", "idea"]));
     expect(
@@ -31,7 +31,8 @@ test("14 SessionStart brief contains held work and no enabled-policies or next l
     });
 
     expect(brief.exitCode).toBe(0);
-    expect(brief.stdout).toContain(id);
+    expect(brief.stdout).toContain("held work: none");
+    expect(brief.stdout).not.toContain(id);
     expect(brief.stdout).not.toContain("enabled policies");
     expect(brief.stdout).not.toContain("next:");
     expect(brief.stdout).not.toContain("attention");

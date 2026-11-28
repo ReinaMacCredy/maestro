@@ -12,7 +12,7 @@ test("91 an empty work list points at work add", async () => {
   });
 });
 
-test("92 gate envelope carries origin without a duplicated reason; lease keeps command", async () => {
+test("92 gate envelope carries origin without a duplicated reason", async () => {
   await withFixture(async (fixture) => {
     const gated = idFrom(await runCli(fixture, ["work", "add", "gated root", "--kind", "feature"]));
     const blocked = await runCli(fixture, ["work", "done", gated]);
@@ -23,17 +23,9 @@ test("92 gate envelope carries origin without a duplicated reason; lease keeps c
     expect(typeof gateError.message).toBe("string");
     expect("reason" in gateError).toBe(false);
     expect("command" in gateError).toBe(false);
-
-    const loose = idFrom(
-      await runCli(fixture, ["work", "add", "atomic item", "--kind", "task"]),
-    );
-    const unleased = await runCli(fixture, ["work", "reclaim", loose, "--reason", "nobody holds it"]);
-    expect(unleased.exitCode).not.toBe(0);
-    const leaseError = (JSON.parse(unleased.stderr) as { error: Record<string, unknown> }).error;
-    expect(leaseError.code).toBe("LEASE_REQUIRED");
-    expect(leaseError.command).toBe(`maestro work start ${loose}`);
   });
 });
+
 
 test("93 breakdown structure is visible: show lists children, list indents them and gates the parent", async () => {
   await withFixture(async (fixture) => {
@@ -99,19 +91,6 @@ test("94 a parent with open children cannot start or complete", async () => {
   });
 });
 
-test("95 status reflects completion instead of pinning the last start", async () => {
-  await withFixture(async (fixture) => {
-    const item = idFrom(
-      await runCli(fixture, ["work", "add", "atomic item", "--kind", "task"]),
-    );
-    expect((await runCli(fixture, ["work", "start", item])).exitCode).toBe(0);
-    expect((await runCli(fixture, ["work", "done", item, "--evidence", "done"])).exitCode).toBe(0);
-
-    const lastEvents = storedSessions(fixture).map((session) => session.last_event);
-    expect(lastEvents).toContain("work.done");
-    expect(lastEvents).not.toContain("work.start");
-  });
-});
 
 test("96 [lint] public docs name the stderr JSON failure envelope", async () => {
   const root = join(import.meta.dir, "..");
@@ -132,69 +111,7 @@ test("97 [lint] maestro-work names the opaque evidence form", async () => {
   expect(unwrapped).toContain("opaque");
 });
 
-test("98 session lastEvent records what happened, not what was attempted", async () => {
-  await withFixture(async (fixture) => {
-    const session = { MAESTRO_SESSION_ID: "honest-session", MAESTRO_SESSION_PID: String(process.pid) };
-    const lastEvent = async (): Promise<string | undefined> =>
-      storedSessions(fixture).find((candidate) => candidate.id === session.MAESTRO_SESSION_ID)?.last_event;
-    expect(
-      (await runCli(fixture, ["hook", "record", "--event", "SessionStart"], session)).exitCode,
-    ).toBe(0);
 
-    const gated = idFrom(
-      await runCli(fixture, ["work", "add", "gated root", "--kind", "feature"], session),
-    );
-    await runCli(fixture, ["work", "add", "open child", "--kind", "task", "--parent", gated], session);
-    expect((await runCli(fixture, ["work", "start", gated], session)).exitCode).not.toBe(0);
-    expect(await lastEvent()).toBe("work.add");
-
-    const item = idFrom(
-      await runCli(
-        fixture,
-        ["work", "add", "atomic item", "--kind", "task"],
-        session,
-      ),
-    );
-    expect((await runCli(fixture, ["work", "start", item], session)).exitCode).toBe(0);
-    expect((await runCli(fixture, ["work", "done", item], session)).exitCode).not.toBe(0);
-    expect(await lastEvent()).toBe("work.start");
-
-    expect(
-      (await runCli(fixture, ["work", "done", item, "--evidence", "done"], session)).exitCode,
-    ).toBe(0);
-    expect(await lastEvent()).toBe("work.done");
-  });
-});
-
-test("99 status renders held work per session", async () => {
-  await withFixture(async (fixture) => {
-    const session = { MAESTRO_SESSION_ID: "holder-session", MAESTRO_SESSION_PID: String(process.pid) };
-    expect(
-      (await runCli(fixture, ["hook", "record", "--event", "SessionStart"], session)).exitCode,
-    ).toBe(0);
-    const item = idFrom(
-      await runCli(
-        fixture,
-        ["work", "add", "held item", "--kind", "task"],
-        session,
-      ),
-    );
-    expect((await runCli(fixture, ["work", "start", item], session)).exitCode).toBe(0);
-
-    const held = async (): Promise<string[]> =>
-      (JSON.parse((await runCli(fixture, ["work", "list", "--all", "--json"], session)).stdout) as {
-        data: { works: Array<{ holder: { id: string } | null; id: string }> };
-      }).data.works
-        .filter((work) => work.holder?.id === session.MAESTRO_SESSION_ID)
-        .map((work) => work.id);
-    expect(await held()).toEqual([item]);
-
-    expect(
-      (await runCli(fixture, ["work", "done", item, "--evidence", "done"], session)).exitCode,
-    ).toBe(0);
-    expect(await held()).toEqual([]);
-  });
-});
 
 test("100 completing already-done work fails INVALID_STATE, not a lease dead-end", async () => {
   await withFixture(async (fixture) => {
@@ -318,38 +235,33 @@ test("108 help documents the kind vocabulary and the gates work list shows", asy
     const help = await runCli(fixture, ["help", "work"]);
     expect(help.exitCode).toBe(0);
     expect(help.stdout).toContain("feature|task|bug|chore|implement|idea|research");
-    expect(help.stdout).toContain("List open and active work with holders, blockers and gates");
+    expect(help.stdout).toContain("List open and active work with blockers, gates and the age of each active item's last event");
   });
 });
 
-test("109 current holders can abandon active work and dead holders recover before cancellation", async () => {
+test("109 any session cancels active work, including work whose starter died", async () => {
   await withFixture(async (fixture) => {
     const current = {
-      MAESTRO_SESSION_ID: "current-holder",
+      MAESTRO_SESSION_ID: "current-session",
       MAESTRO_SESSION_PID: String(process.pid),
     };
     const peer = {
       MAESTRO_SESSION_ID: "other-session",
       MAESTRO_SESSION_PID: String(process.pid),
     };
-    const staleHolder = Bun.spawn(["sleep", "30"]);
+    const deadStarter = Bun.spawn(["sleep", "30"]);
     try {
-      const stale = idFrom(
-        await runCli(fixture, ["work", "add", "stale lease", "--kind", "idea"], {
-          MAESTRO_SESSION_ID: "stale-holder",
-          MAESTRO_SESSION_PID: String(staleHolder.pid),
-        }),
-      );
+      const stale = idFrom(await runCli(fixture, ["work", "add", "starter died", "--kind", "idea"], current));
       expect(
         (await runCli(fixture, ["work", "start", stale], {
-          MAESTRO_SESSION_ID: "stale-holder",
-          MAESTRO_SESSION_PID: String(staleHolder.pid),
+          MAESTRO_SESSION_ID: "dead-starter",
+          MAESTRO_SESSION_PID: String(deadStarter.pid),
         })).exitCode,
       ).toBe(0);
-      staleHolder.kill();
-      await staleHolder.exited;
+      deadStarter.kill();
+      await deadStarter.exited;
       expect(
-        (await runCli(fixture, ["work", "cancel", stale, "--reason", "holder died"], current))
+        (await runCli(fixture, ["work", "cancel", stale, "--reason", "starter died"], current))
           .exitCode,
       ).toBe(0);
 
@@ -357,37 +269,21 @@ test("109 current holders can abandon active work and dead holders recover befor
         await runCli(fixture, ["work", "add", "abandoned attempt", "--kind", "idea"], current),
       );
       expect((await runCli(fixture, ["work", "start", active], current)).exitCode).toBe(0);
-
-      const foreign = await runCli(
-        fixture,
-        ["work", "cancel", active, "--reason", "not mine"],
-        peer,
-      );
-      expect(foreign.exitCode).not.toBe(0);
-      expect((JSON.parse(foreign.stderr) as { error: { code: string } }).error.code).toBe(
-        "LEASE_HELD",
-      );
-
       const abandoned = await runCli(
         fixture,
         ["work", "cancel", active, "--reason", "approach is invalid"],
-        current,
+        peer,
       );
       expect(abandoned.exitCode).toBe(0);
       const shown = await runCli(fixture, ["work", "show", active], current);
       expect(shown.stdout).toContain(`[cancelled] abandoned attempt`);
       expect(shown.stdout).toContain("cancel reason: approach is invalid");
-      expect(shown.stdout).not.toContain("held by:");
-      expect(
-        (JSON.parse((await runCli(fixture, ["work", "list", "--all", "--json"], current)).stdout) as {
-          data: { works: Array<{ holder: { id: string } | null }> };
-        }).data.works.filter((work) => work.holder?.id === current.MAESTRO_SESSION_ID),
-      ).toEqual([]);
     } finally {
-      staleHolder.kill();
+      deadStarter.kill();
     }
   });
 });
+
 
 test("110 terminal parents refuse new children and point at top-level work", async () => {
   await withFixture(async (fixture) => {
@@ -546,7 +442,7 @@ test("116 repository install from the installed runtime avoids machine-global wr
   });
 });
 
-test("117 work list tells a closed ledger and work held elsewhere apart from an empty one", async () => {
+test("117 work list tells a closed ledger and active work apart from an empty one", async () => {
   await withFixture(async (fixture) => {
     const done = idFrom(await runCli(fixture, ["work", "add", "finished", "--kind", "idea"]));
     expect((await runCli(fixture, ["work", "start", done])).exitCode).toBe(0);
@@ -565,17 +461,13 @@ test("117 work list tells a closed ledger and work held elsewhere apart from an 
     const mixedTerminal = await runCli(fixture, ["work", "list"]);
     expect(mixedTerminal.stdout).toBe("1 done, 1 cancelled not shown; maestro work list --all\n");
 
-    const peer = {
-      MAESTRO_SESSION_ID: "other-holder",
-      MAESTRO_SESSION_PID: String(process.pid),
-    };
     const active = idFrom(
-      await runCli(fixture, ["work", "add", "held elsewhere", "--kind", "idea"], peer),
+      await runCli(fixture, ["work", "add", "an active card", "--kind", "idea"]),
     );
-    expect((await runCli(fixture, ["work", "start", active], peer)).exitCode).toBe(0);
-    const held = await runCli(fixture, ["work", "list"]);
-    expect(held.stdout).toContain(`${active} [active] held elsewhere  held by other-holder (live)`);
-    expect(held.stdout).not.toContain("work add");
+    expect((await runCli(fixture, ["work", "start", active])).exitCode).toBe(0);
+    const started = await runCli(fixture, ["work", "list"]);
+    expect(started.stdout).toContain(`${active} [active] an active card  last event 0m ago`);
+    expect(started.stdout).not.toContain("work add");
   });
 });
 
@@ -658,7 +550,7 @@ test("118 explicit blockers prevent start and stay visible in work list", async 
   });
 });
 
-test("119 work list and work start tell the current holder to finish an active child", async () => {
+test("119 work list and work start point at finishing an active child", async () => {
   await withFixture(async (fixture) => {
     const parent = idFrom(
       await runCli(fixture, ["work", "add", "parent feature", "--kind", "feature"]),

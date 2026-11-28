@@ -76,7 +76,6 @@ decisionPlugin
 defaultBufferDirectories
 driftAdvisory
 editDistance
-expireDeadLease
 failureEnvelope
 forgetRepository
 formatDecision
@@ -92,7 +91,6 @@ installPlugin
 installStampFile
 isRoom
 latestCheckpoints
-latestLeaseExpiration
 legacyPlugin
 lessonPlugin
 lifecyclePlugin
@@ -124,8 +122,6 @@ registerWorkCancel
 registerWorkDone
 registerWorkList
 registerWorkNote
-registerWorkReclaim
-registerWorkRelease
 registerWorkShow
 registerWorkStart
 renderIndex

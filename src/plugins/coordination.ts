@@ -14,18 +14,6 @@ interface LivePeer {
   id: string;
 }
 
-interface WorkStartInput {
-  sessionId: string;
-  work: WorkRecord;
-}
-
-interface WorkStartResult {
-  blocked: boolean;
-  evidence?: string;
-  origin?: string;
-  reason?: string;
-}
-
 type BriefContributor = (sessionId: string, event: string) => string | Promise<string>;
 
 interface BriefEntry {
@@ -248,28 +236,6 @@ export const coordinationPlugin: BuiltInPlugin = {
       brief.register(() =>
         driftAdvisory(process.env.HOME ?? process.cwd(), resolve(import.meta.dir, "..", "..")),
       ),
-    );
-
-    context.effect(() =>
-      context.events.on<WorkStartInput, WorkStartResult>("work.start", async (input, next) => {
-        const overlaps = work
-          .list()
-          .filter(
-            (item) =>
-              item.id !== input.work.id &&
-              item.parentId === input.work.parentId &&
-              item.heldBy !== null &&
-              item.heldBy !== input.sessionId,
-          );
-        if (overlaps.length > 0) {
-          process.stderr.write(
-            `[overlap] ${input.work.id} is a sibling of ${overlaps
-              .map((item) => `${item.id} held by ${item.heldBy}`)
-              .join(", ")}\n`,
-          );
-        }
-        return next();
-      }),
     );
 
     context.effect(() =>

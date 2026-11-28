@@ -126,9 +126,6 @@
   @keyframes todo-shine { 0%,18% { background-position: 100% 0; } 82%,100% { background-position: 0% 0; } }
   .todoMeta { margin-left: auto; flex: none; display: inline-flex; gap: 6px; align-items: center; font-family: var(--mono); font-size: 10.5px; color: var(--muted); padding-top: 2px; }
   .todoMeta .id { color: var(--muted); }
-  .todoMeta .who { padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--fg) 6%, transparent); color: var(--fg); }
-  .todoMeta .who.codex { background: color-mix(in srgb, var(--blue) 14%, transparent); color: var(--blue); }
-  .todoMeta .who.claude { background: color-mix(in srgb, var(--amber) 14%, transparent); color: var(--amber); }
   .todoMeta .lock { color: var(--muted); }
   @property --todo-pie { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
   .todoHeadPie { position: absolute; inset: 0; margin: auto; width: 13px; height: 13px; border-radius: 50%; color: var(--strong); transition: opacity 140ms ease, --todo-pie 400ms ease; }

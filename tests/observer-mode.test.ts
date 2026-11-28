@@ -45,8 +45,6 @@ test("209 every session-attributed write door shares the SESSION_REQUIRED gate",
     const commands = [
       ["work", "add"],
       ["work", "start"],
-      ["work", "release"],
-      ["work", "reclaim"],
       ["work", "note"],
       ["work", "done"],
       ["work", "cancel"],
@@ -109,7 +107,7 @@ test("211 read-only observation does not refresh session last_seen", async () =>
   });
 });
 
-test("212 read-only work show expires a dead lease only in memory", async () => {
+test("212 read-only work show reads a card an older store holds as active, names no holder, and writes nothing", async () => {
   await withFixture(async (fixture) => {
     const work = idFrom(await runCli(fixture, ["work", "add", "observer lease"]));
     const path = join(fixture.repo, ".maestro", "maestro.db");
@@ -127,7 +125,8 @@ test("212 read-only work show expires a dead lease only in memory", async () => 
 
     const result = await runCli(fixture, ["work", "show", work], readOnly);
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain(`${work} [open]`);
+    expect(result.stdout).toContain(`${work} [active]`);
+    expect(result.stdout).not.toContain("held by");
 
     const stored = new Database(path, { readonly: true });
     try {

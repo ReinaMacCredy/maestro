@@ -13,9 +13,6 @@ export interface WorkRecord {
   evidence: string | null;
   candidate: string | null;
   heldBy: string | null;
-  reclaimedFrom: string | null;
-  reclaimedBy: string | null;
-  reclaimReason: string | null;
   cancelReason: string | null;
   createdAt: string;
   updatedAt: string;
@@ -32,9 +29,6 @@ export interface WorkRow {
   evidence: string | null;
   candidate: string | null;
   held_by: string | null;
-  reclaimed_from: string | null;
-  reclaimed_by: string | null;
-  reclaim_reason: string | null;
   cancelled_at: string | null;
   cancel_reason: string | null;
   created_at: string;
@@ -84,20 +78,17 @@ export interface WorkService {
   get(id: string): WorkRecord | null;
   list(): WorkRecord[];
   children(id: string): WorkRecord[];
-  release(id: string, holder: string, updatedAt: string): boolean;
   snapshot(): WorkRecord[];
 }
 
 export interface WorkGateInput {
   children: WorkRecord[];
-  sessionId: string;
   work: WorkRecord;
 }
 
 export interface WorkAddGateInput {
   kind: string;
   parentId: string | null;
-  sessionId: string;
   title: string;
 }
 
@@ -122,9 +113,6 @@ export function toWork(row: WorkRow): WorkRecord {
     evidence: row.evidence,
     candidate: row.candidate ?? null,
     heldBy: row.held_by,
-    reclaimedFrom: row.reclaimed_from,
-    reclaimedBy: row.reclaimed_by,
-    reclaimReason: row.reclaim_reason,
     cancelReason: row.cancel_reason,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -135,51 +123,7 @@ export function getWork(context: PluginContext, id: string): WorkRecord | null {
   const row = context.store.database
     .query<WorkRow, [string]>("SELECT * FROM work WHERE id = ?")
     .get(id);
-  return row ? expireDeadLease(context, toWork(row)) : null;
-}
-
-export function expireDeadLease(context: PluginContext, work: WorkRecord): WorkRecord {
-  if (!work.heldBy) return work;
-  const previousHolder = work.heldBy;
-  const liveness = context.sessions.liveness(previousHolder);
-  if (liveness.live) return work;
-  const updatedAt = new Date().toISOString();
-  const expired = { ...work, state: "open" as const, heldBy: null, updatedAt };
-  if (context.store.readOnly) return expired;
-  const result = context.store.database
-    .query(
-      `UPDATE work
-       SET state = 'open', held_by = NULL, updated_at = ?
-       WHERE id = ? AND held_by = ? AND state = 'active'`,
-    )
-    .run(updatedAt, work.id, previousHolder);
-  if (result.changes === 0) return work;
-  context.log.append({
-    type: "work.lease.expire",
-    entityType: "work",
-    entityId: work.id,
-    payload: { holder: previousHolder, reason: liveness.reason },
-  });
-  return expired;
-}
-
-export function latestLeaseExpiration(
-  context: PluginContext,
-  id: string,
-): { holder: string; reason: string } | null {
-  const event = context.log
-    .list("work", id)
-    .filter((candidate) =>
-      candidate.type === "work.start" ||
-      candidate.type === "work.done" ||
-      candidate.type === "work.lease.expire"
-    )
-    .at(-1);
-  if (event?.type !== "work.lease.expire") return null;
-  const payload = event.payload as { holder?: unknown; reason?: unknown };
-  return typeof payload.holder === "string" && typeof payload.reason === "string"
-    ? { holder: payload.holder, reason: payload.reason }
-    : null;
+  return row ? toWork(row) : null;
 }
 
 export function requireWork(context: PluginContext, id: string): WorkRecord {
@@ -211,16 +155,8 @@ export function unresolvedBlockers(context: PluginContext, id: string): WorkReco
   );
 }
 
-function nextBlockerCommand(
-  context: PluginContext,
-  blocker: WorkRecord,
-  sessionId: string,
-): string {
-  if (blocker.state === "active") {
-    return blocker.heldBy === sessionId
-      ? `maestro work done ${blocker.id}`
-      : "maestro work list";
-  }
+function nextBlockerCommand(context: PluginContext, blocker: WorkRecord): string {
+  if (blocker.state === "active") return `maestro work done ${blocker.id}`;
   return unresolvedBlockers(context, blocker.id).length === 0
     ? `maestro work start ${blocker.id}`
     : "maestro work list";
@@ -230,9 +166,8 @@ export function blockerDetails(
   context: PluginContext,
   id: string,
   blockers: WorkRecord[],
-  sessionId: string,
 ): { blockers: string[]; command: string; reason: string } {
-  const command = nextBlockerCommand(context, blockers[0] as WorkRecord, sessionId);
+  const command = nextBlockerCommand(context, blockers[0] as WorkRecord);
   return {
     blockers: blockers.map((blocker) => blocker.id),
     command,
@@ -247,8 +182,7 @@ export function listWork(context: PluginContext): WorkRecord[] {
   return context.store.database
     .query<WorkRow, []>("SELECT * FROM work ORDER BY CAST(SUBSTR(id, 2) AS INTEGER)")
     .all()
-    .map(toWork)
-    .map((work) => expireDeadLease(context, work));
+    .map(toWork);
 }
 
 export function blockIfNeeded(result: GateResult): void {

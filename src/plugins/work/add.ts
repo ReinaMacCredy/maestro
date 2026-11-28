@@ -51,11 +51,11 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
             multiple: true,
           },
           "--acceptance": { description: "Record the observable acceptance condition.", value: true },
-          "--start": { description: "Also start the new item, claiming its lease for this session, as work start does." },
+          "--start": { description: "Also start the new item, as work start does." },
           "--mode": { hidden: true, value: true },
         },
         positionals: [{ name: "title", required: true }],
-        rootDescription: "Manage tracked work, leases, dependencies, and evidence.",
+        rootDescription: "Manage tracked work, dependencies, and evidence.",
       },
     ),
   );
@@ -73,7 +73,7 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
     const sessionId = context.sessions.current().id;
     const gate = await context.events.waterfall<WorkAddGateInput, GateResult>(
       "work.add",
-      { kind, parentId, sessionId, title },
+      { kind, parentId, title },
       async () => ({ blocked: false }),
     );
     blockIfNeeded(gate);
@@ -89,7 +89,6 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
         }
       }
       id = context.store.nextCountedId("w", ["work", "slp_work"]);
-      context.sessions.record("work.add");
       context.store.database
         .query(
           `INSERT INTO work
@@ -104,7 +103,7 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
       if (start) {
         const unresolved = unresolvedBlockers(context, id);
         if (unresolved.length > 0) {
-          const details = blockerDetails(context, id, unresolved, sessionId);
+          const details = blockerDetails(context, id, unresolved);
           throw new CliError("BLOCKED", details.reason, {
             blockers: details.blockers,
             command: details.command,
@@ -113,14 +112,13 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
         blockIfNeeded(
           await context.events.waterfall<WorkGateInput, GateResult>(
             "work.start",
-            { work: requireWork(context, id), children: [], sessionId },
+            { work: requireWork(context, id), children: [] },
             async () => ({ blocked: false }),
           ),
         );
-        context.sessions.record("work.start");
         context.store.database
-          .query("UPDATE work SET state = 'active', held_by = ?, updated_at = ? WHERE id = ?")
-          .run(sessionId, now, id);
+          .query("UPDATE work SET state = 'active', updated_at = ? WHERE id = ?")
+          .run(now, id);
       }
       context.store.database.exec("COMMIT");
     } catch (error) {
@@ -142,11 +140,11 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
       entityType: "work",
       entityId: id,
       sessionId,
-      payload: { holder: sessionId },
+      payload: {},
     });
     return {
       data: { work: service.get(id) },
-      text: `${id} added: ${title}\n${id} started by ${sessionId}`,
+      text: `${id} added: ${title}\n${id} started`,
     };
   }
 }

@@ -77,7 +77,6 @@ export function registerWorkBlockers(context: PluginContext, service: WorkServic
             "INSERT INTO work_blockers (work_id, blocker_id) VALUES (?, ?)",
           );
           for (const blocker of blockers) insert.run(id, blocker);
-          context.sessions.record("work.block");
           context.log.append({
             type: "work.block",
             entityType: "work",
@@ -121,7 +120,6 @@ export function registerWorkBlockers(context: PluginContext, service: WorkServic
               });
             }
           }
-          context.sessions.record("work.unblock");
           context.log.append({
             type: "work.unblock",
             entityType: "work",

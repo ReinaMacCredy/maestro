@@ -15,7 +15,6 @@ interface WorkRow {
   id: string;
   state: string;
   parentId: string | null;
-  heldBy: string | null;
 }
 
 const sessions: Record<Actor, Record<string, string>> = {
@@ -92,7 +91,6 @@ test("work and decision invariants hold over random command sequences from two s
           const [verb, action, target] = step.argv;
           const result = await runCli(fixture, step.argv, sessions[step.actor]);
           const after = await works(fixture);
-          const session = sessions[step.actor].MAESTRO_SESSION_ID;
 
           if (verb === "work" && action === "add" && result.exitCode === 0) {
             const fresh = [...after.keys()].filter((id) => !before.has(id));
@@ -107,10 +105,6 @@ test("work and decision invariants hold over random command sequences from two s
           }
           if (verb === "work" && action === "note" && result.exitCode === 0) {
             written.set(/zq\d+x/.exec(step.argv[3] as string)![0], target as string);
-          }
-          if (verb === "work" && (action === "start" || action === "done") && result.exitCode === 0) {
-            const holder = before.get(target as string)?.heldBy ?? null;
-            expect(holder === null || holder === session).toBe(true);
           }
           if (verb === "work" && action === "done" && result.exitCode === 0) {
             const open = [...before.values()].filter(

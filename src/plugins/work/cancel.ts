@@ -22,19 +22,10 @@ export function registerWorkCancel(context: PluginContext, service: WorkService)
         if (work.state === "done") {
           throw new CliError("INVALID_STATE", `${id} is done; completed work cannot be cancelled`);
         }
-        if (work.state === "active") {
-          const sessionId = context.sessions.current().id;
-          if (work.heldBy !== sessionId) {
-            throw new CliError("LEASE_HELD", `${id} is held by ${work.heldBy}`, {
-              holder: work.heldBy,
-            });
-          }
-        }
         const reason = stringOption(invocation, "reason");
         if (!reason) {
           throw new CliError("MISSING_ARGUMENT", "work cancel requires --reason <text>");
         }
-        const sessionId = context.sessions.current().id;
         const mutableDescendantsQuery = context.store.database.query<{ id: string }, [string]>(
           `WITH RECURSIVE descendants(id, depth) AS (
                SELECT id, 1 FROM work WHERE parent_id = ?
@@ -54,7 +45,7 @@ export function registerWorkCancel(context: PluginContext, service: WorkService)
           const target = targetId === id ? work : requireWork(context, targetId);
           const result = await context.events.waterfall<WorkGateInput, GateResult>(
             "work.cancel",
-            { work: target, children: service.children(targetId), sessionId },
+            { work: target, children: service.children(targetId) },
             async () => ({ blocked: false }),
           );
           blockIfNeeded(result);
@@ -67,7 +58,7 @@ export function registerWorkCancel(context: PluginContext, service: WorkService)
           if (current.state === "done") {
             throw new CliError("INVALID_STATE", `${id} is done; completed work cannot be cancelled`);
           }
-          if (current.state !== work.state || current.heldBy !== work.heldBy) {
+          if (current.state !== work.state) {
             throw new CliError("INVALID_STATE", `${id} changed while cancellation was pending`);
           }
           const now = new Date().toISOString();
@@ -92,7 +83,7 @@ export function registerWorkCancel(context: PluginContext, service: WorkService)
           const cancelWork = context.store.database
             .query(
               `UPDATE work
-                 SET cancelled_at = ?, cancel_reason = ?, held_by = NULL, updated_at = ?
+                 SET cancelled_at = ?, cancel_reason = ?, updated_at = ?
                  WHERE id = ? AND state IN ('open', 'active') AND cancelled_at IS NULL`,
             );
           for (const cancellation of cancellations) {
@@ -109,7 +100,7 @@ export function registerWorkCancel(context: PluginContext, service: WorkService)
               );
             }
           }
-          context.sessions.record("work.cancel");
+          const sessionId = context.sessions.current().id;
           for (const cancellation of cancellations) {
             context.log.append({
               type: "work.cancel",
@@ -126,7 +117,7 @@ export function registerWorkCancel(context: PluginContext, service: WorkService)
       },
       {
         description:
-          "Cancel open or currently held work and its open or active descendants with a recorded reason.",
+          "Cancel open or active work and its open or active descendants with a recorded reason.",
         flags: {
           "--reason": { description: "Record why this work is cancelled.", value: true },
         },

@@ -9,7 +9,6 @@ export type AttentionKind =
   | "LESSONS_PENDING";
 
 interface AttentionWorkRow {
-  heldBy: string | null;
   id: string;
   state: "open" | "active" | "done" | "cancelled";
 }
@@ -34,7 +33,6 @@ interface Detection {
   fingerprint: string;
   kind: AttentionKind;
   packet: string;
-  subjectSession: string | null;
   subjectWork: string | null;
 }
 
@@ -44,7 +42,6 @@ export interface AttentionFinding {
   packet: string;
   raised: boolean;
   raisedAt: string;
-  subjectSession: string | null;
   subjectWork: string | null;
 }
 
@@ -62,7 +59,6 @@ function workRows(context: PluginContext): AttentionWorkRow[] {
   return (context.work as WorkService)
     .snapshot()
     .map((work) => ({
-      heldBy: work.heldBy,
       id: work.id,
       state: work.state,
     }));
@@ -136,13 +132,12 @@ function repeatedFailureDetections(
       fingerprint: `repeat:${work.id}:${third.id}`,
       kind: "REPEATED_FAILURE",
       packet: packet("REPEATED_FAILURE", work.id, {
-        observed: `${notes.length} failed passes since the latest lease`,
+        observed: `${notes.length} failed passes since the latest start`,
         evidence: `${startEvidence}; third failed note #${third.id}`,
         unknown: "whether the failures share one mechanism or need a new decision",
         question: "inspect the episode, re-scope, or revisit the decision?",
         smallestAction: `maestro work show ${work.id}`,
       }),
-      subjectSession: work.heldBy,
       subjectWork: work.id,
     }];
   });
@@ -185,7 +180,6 @@ function humanDecisionRequiredDetections(
         smallestAction: `maestro decision show ${decision.id}`,
         humanDecision: true,
       }),
-      subjectSession: work.heldBy,
       subjectWork: work.id,
     }];
   });
@@ -218,7 +212,6 @@ function lessonsPendingDetections(context: PluginContext, now: number): Detectio
       question: "edit the doctrine they name, or answer them with maestro lesson process?",
       smallestAction: "maestro lesson list",
     }),
-    subjectSession: null,
     subjectWork: null,
   }];
 }
@@ -241,7 +234,6 @@ function raise(context: PluginContext, detection: Detection): AttentionFinding {
       packet: detection.packet,
       raised: false,
       raisedAt: "not recorded (read-only)",
-      subjectSession: detection.subjectSession,
       subjectWork: detection.subjectWork,
     };
   }
@@ -256,14 +248,13 @@ function raise(context: PluginContext, detection: Detection): AttentionFinding {
     context.store.database
       .query(
         `INSERT INTO attention
-          (kind, fingerprint, subject_work, subject_session, packet, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+          (kind, fingerprint, subject_work, packet, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
       )
       .run(
         detection.kind,
         detection.fingerprint,
         detection.subjectWork,
-        detection.subjectSession,
         detection.packet,
         createdAt,
       );
@@ -286,7 +277,6 @@ function raise(context: PluginContext, detection: Detection): AttentionFinding {
     packet: detection.packet,
     raised: result.raised,
     raisedAt: result.raisedAt,
-    subjectSession: detection.subjectSession,
     subjectWork: detection.subjectWork,
   };
 }

@@ -1,11 +1,8 @@
-import type { Holder, RepoSnapshot } from "../model";
-import { progress, shortId, workRows } from "../model";
+import type { RepoSnapshot } from "../model";
+import { progress, workRows } from "../model";
 import { Icons } from "./icons";
 
 // aicss task-list (TodoList) rendered from a repo snapshot; no demo timers.
-export function Who({ holder }: { holder: Holder }) {
-  return <span className={`who ${holder.harness ?? ""}`}>{holder.harness ? `${holder.harness} ${shortId(holder.id)}` : shortId(holder.id)}</span>;
-}
 
 export function TaskList({
   repo,
@@ -58,7 +55,6 @@ export function TaskList({
                     <span className="todoLabel" data-label={r.work.title}>{r.work.title}</span>
                     <span className="todoMeta">
                       <span className="id">{r.work.id}</span>
-                      {r.status === "active" && r.work.holder ? <Who holder={r.work.holder} /> : null}
                       {r.status === "gated" && r.blockers.length ? <span className="lock">{`chờ ${r.blockers.join(", ")}`}</span> : null}
                     </span>
                   </li>

@@ -103,7 +103,7 @@ Empty required arguments are refused.
 ## Verb tour
 
 - `maestro work add|start|note|done|show|list|cancel` runs the work lifecycle;
-  `maestro work block|unblock|release|reclaim` manage blockers and leases.
+  `maestro work block|unblock` manage blockers.
 - `maestro decision add|draft|lock|withdraw|show|list` records choices.
 - `maestro bundle open|close|list|show|check` runs design bundles;
   `maestro handoff` seeds a bundle's NOTES.md from the store and Git.

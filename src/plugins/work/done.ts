@@ -14,11 +14,9 @@ import { registerSessionCommand } from "../session-required.ts";
 import {
   blockerDetails,
   blockIfNeeded,
-  latestLeaseExpiration,
   requireWork,
   unresolvedBlockers,
   type GateResult,
-  type WorkGateInput,
   type WorkRecord,
   type WorkService,
 } from "./records.ts";
@@ -60,7 +58,7 @@ export function registerWorkDone(context: PluginContext, service: WorkService): 
       "work done",
       (invocation) => completeWork(context, service, invocation),
       {
-        description: "Complete work with policy-checked evidence, taking an unheld lease.",
+        description: "Complete open or active work with policy-checked evidence.",
         flags: {
           "--evidence": {
             description: "Record opaque completion evidence.",
@@ -97,36 +95,13 @@ async function completeWork(
   if (work.state === "done") {
     throw new CliError("INVALID_STATE", `${id} is already done; nothing to complete`);
   }
-  const sessionId = context.sessions.current().id;
-  // A card nobody holds closes in one command: done takes the lease
-  // itself. The start gates and blockers run first, so the implicit
-  // claim is not a way around anything work start would refuse.
-  const claimsLease = work.heldBy !== sessionId;
-  const expired = claimsLease ? latestLeaseExpiration(context, id) : null;
-  if (claimsLease) {
-    if (work.heldBy) {
-      throw new CliError("LEASE_HELD", `${id} is held by ${work.heldBy}`, {
-        holder: work.heldBy,
-      });
-    }
-    const blockers = unresolvedBlockers(context, id);
-    if (blockers.length > 0) {
-      const details = blockerDetails(context, id, blockers, sessionId);
-      throw new CliError("BLOCKED", details.reason, {
-        blockers: details.blockers,
-        command: details.command,
-      });
-    }
-    const start = await context.events.waterfall<WorkGateInput, GateResult>(
-      "work.start",
-      {
-        work: { ...work, heldBy: null },
-        children: service.children(id),
-        sessionId,
-      },
-      async () => ({ blocked: false }),
-    );
-    blockIfNeeded(start);
+  const blockers = unresolvedBlockers(context, id);
+  if (blockers.length > 0) {
+    const details = blockerDetails(context, id, blockers);
+    throw new CliError("BLOCKED", details.reason, {
+      blockers: details.blockers,
+      command: details.command,
+    });
   }
   const evidence = stringOption(invocation, "evidence") ?? "";
   const candidate = stringOption(invocation, "candidate") ?? null;
@@ -143,7 +118,6 @@ async function completeWork(
       claims: string[];
       evidence: string;
       proofs: string[];
-      sessionId: string;
       work: WorkRecord;
     },
     GateResult
@@ -156,7 +130,6 @@ async function completeWork(
       evidence,
       claims,
       proofs,
-      sessionId,
     },
     async (completion) => ({ blocked: false, evidence: completion.evidence }),
   );
@@ -168,16 +141,11 @@ async function completeWork(
   const completed = writeCompletion(context, service, {
     candidate,
     claims,
-    claimsLease,
     id,
     proof,
     proofs,
     recordedEvidence,
-    sessionId,
   });
-  const lostLease = expired
-    ? `; previous lease held by ${expired.holder} expired because ${expired.reason}`
-    : "";
   const modified = candidate || namesCommit([recordedEvidence, ...claims, ...proofs].join(" "))
     ? 0
     : await modifiedTrackedFiles(process.cwd());
@@ -189,7 +157,7 @@ async function completeWork(
       (proof.exitCode === 0 ? "" : "; recorded, and the card closed (observe mode)")
     : "";
   const reactions = (await context.events.serial("work.completed", completed)).filter((line) => typeof line === "string");
-  return { data: { work: completed, proof }, text: [`${id} done${lostLease}${checked}${unlanded}`, ...reactions].join("\n") };
+  return { data: { work: completed, proof }, text: [`${id} done${checked}${unlanded}`, ...reactions].join("\n") };
 }
 
 function writeCompletion(
@@ -198,15 +166,13 @@ function writeCompletion(
   completion: {
     candidate: string | null;
     claims: string[];
-    claimsLease: boolean;
     id: string;
     proof: ProofRecord;
     proofs: string[];
     recordedEvidence: string;
-    sessionId: string;
   },
 ): WorkRecord | null {
-  const { candidate, claims, claimsLease, id, proof, proofs, recordedEvidence, sessionId } = completion;
+  const { candidate, claims, id, proof, proofs, recordedEvidence } = completion;
   const complete = context.store.database.transaction(() => {
     const current = requireWork(context, id);
     if (current.state === "cancelled") {
@@ -218,46 +184,23 @@ function writeCompletion(
     if (current.state === "done") {
       throw new CliError("INVALID_STATE", `${id} is already done; nothing to complete`);
     }
-    const now = new Date().toISOString();
-    if (current.heldBy !== sessionId) {
-      if (current.heldBy) {
-        throw new CliError("LEASE_HELD", `${id} is held by ${current.heldBy}`, {
-          holder: current.heldBy,
-        });
-      }
-      const claimed = context.store.database
-        .query(
-          `UPDATE work
-                   SET state = 'active', held_by = ?, updated_at = ?
-                   WHERE id = ? AND state != 'done' AND cancelled_at IS NULL AND held_by IS NULL`,
-        )
-        .run(sessionId, now, id);
-      if (claimed.changes === 0) {
-        const refreshed = requireWork(context, id);
-        throw new CliError("LEASE_HELD", `${id} is held by ${refreshed.heldBy}`, {
-          holder: refreshed.heldBy,
-        });
-      }
-    }
     const completed = context.store.database
       .query(
         `UPDATE work
-                 SET state = 'done', evidence = ?, candidate = ?, held_by = NULL, updated_at = ?
-                 WHERE id = ? AND state = 'active' AND cancelled_at IS NULL AND held_by = ?`,
+                 SET state = 'done', evidence = ?, candidate = ?, updated_at = ?
+                 WHERE id = ? AND state IN ('open', 'active') AND cancelled_at IS NULL`,
       )
-      .run(recordedEvidence, candidate, now, id, sessionId);
+      .run(recordedEvidence, candidate, new Date().toISOString(), id);
     if (completed.changes === 0) {
       throw new CliError("INVALID_STATE", `${id} changed while completion was pending`);
     }
-    context.sessions.record("work.done");
     context.log.append({
       type: "work.done",
       entityType: "work",
       entityId: id,
-      sessionId,
+      sessionId: context.sessions.current().id,
       payload: {
         candidate,
-        ...(claimsLease ? { claimedOnDone: true } : {}),
         evidence: recordedEvidence,
         claims,
         proofs,

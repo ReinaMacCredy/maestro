@@ -1,12 +1,9 @@
-import type { Holder, RepoSnapshot, Work } from "./model";
+import type { RepoSnapshot, Work } from "./model";
 
 // Store snapshot from 2026-08-25 (maestro) plus one synthetic repo carrying a
 // REPEATED_FAILURE finding so every card variant renders. Used by tests and by
 // `vite dev` outside Tauri.
 export const FIXTURE_NOW = new Date("2026-08-25T11:40:00Z");
-
-const CODEX: Holder = { id: "01a03893-3def-7643-a2ac-6078976a34ef", harness: "codex", live: true, lastSeen: "2026-08-25T11:37:13Z" };
-const CLAUDE: Holder = { id: "4763685d-6962-4abb-bd85-c372c1d58508", harness: "claude", live: true, lastSeen: "2026-08-25T11:06:00Z" };
 
 const w = (
   id: string,
@@ -14,7 +11,7 @@ const w = (
   state: "open" | "active",
   parentId: string | null,
   extra: Partial<Work> = {},
-): Work => ({ id, title, kind: "task", state, parentId, updatedAt: "2026-08-25T11:37:13.571Z", blockedBy: [], holder: null, gate: null, ...extra });
+): Work => ({ id, title, kind: "task", state, parentId, updatedAt: "2026-08-25T11:37:13.571Z", blockedBy: [], gate: null, ...extra });
 
 export const MAESTRO: RepoSnapshot = {
   repo: "maestro",
@@ -28,7 +25,7 @@ export const MAESTRO: RepoSnapshot = {
         command: "maestro work list --parent w15",
       },
     }),
-    w("w21", "D3 PostToolUse delivery: install wires the event for both harnesses", "active", "w15", { holder: CODEX }),
+    w("w21", "D3 PostToolUse delivery: install wires the event for both harnesses", "active", "w15"),
   ],
   counts: { open: 1, active: 1, done: 5, cancelled: 0 },
   decisions: [
@@ -57,7 +54,7 @@ export const ASTRA: RepoSnapshot = {
   path: "/Users/reinamaccredy/Code/astra",
   at: "2026-08-25T11:39:59Z",
   works: [
-    w("w3", "plugin-engine: hot-reload SLP plugins without restart", "active", null, { holder: CLAUDE }),
+    w("w3", "plugin-engine: hot-reload SLP plugins without restart", "active", null),
     w("w4", "web-debug recipe: capture console + network in one bundle", "open", null),
     w("w5", "plugin-engine docs", "open", null, { blockedBy: [{ id: "w3", state: "active" }] }),
   ],
@@ -66,8 +63,7 @@ export const ASTRA: RepoSnapshot = {
   findings: [
     {
       kind: "REPEATED_FAILURE",
-      packet: "attention REPEATED_FAILURE work w3\n  observed: 3 failed passes since the latest lease\n  smallest action: maestro work show w3",
-      subjectSession: CLAUDE.id,
+      packet: "attention REPEATED_FAILURE work w3\n  observed: 3 failed passes since the latest start\n  smallest action: maestro work show w3",
       subjectWork: "w3",
       targets: [],
       raisedAt: "2026-08-25T11:06:00Z",

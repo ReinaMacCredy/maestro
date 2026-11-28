@@ -22,7 +22,7 @@ verbs:
   uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.
   update     Fast-forward the recorded source checkout and resync the runtime.
   version    Show the installed or source Maestro version. *
-  work       Manage tracked work, leases, dependencies, and evidence. *
+  work       Manage tracked work, dependencies, and evidence. *
 
 environment:
   MAESTRO_READ_ONLY=1  Run only pure observer verbs without persisting session, lease, or liveness updates.
@@ -215,7 +215,7 @@ verbs:
   uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.
   update     Fast-forward the recorded source checkout and resync the runtime.
   version    Show the installed or source Maestro version. *
-  work       Manage tracked work, leases, dependencies, and evidence. *
+  work       Manage tracked work, dependencies, and evidence. *
 
 environment:
   MAESTRO_READ_ONLY=1  Run only pure observer verbs without persisting session, lease, or liveness updates.
@@ -530,7 +530,7 @@ usage: maestro version
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro work --help
-work  Manage tracked work, leases, dependencies, and evidence.
+work  Manage tracked work, dependencies, and evidence.
 subverbs:
   add      Add a tracked work item.
     usage: maestro work add <title>
@@ -539,16 +539,16 @@ subverbs:
     --json                             Emit one compact JSON success envelope.
     --kind <value>                     Set the work kind: feature|task|bug|chore|implement|idea|research (policies key on kind; default task).
     --parent <value>                   Attach the item beneath a parent work ID.
-    --start                            Also start the new item, claiming its lease for this session, as work start does.
+    --start                            Also start the new item, as work start does.
   block    Add blocking work IDs to an existing work item.
     usage: maestro work block <id>
     --by <value> (repeatable)  The blocking work ID.
     --json                     Emit one compact JSON success envelope.
-  cancel   Cancel open or currently held work and its open or active descendants with a recorded reason.
+  cancel   Cancel open or active work and its open or active descendants with a recorded reason.
     usage: maestro work cancel <id>
     --json            Emit one compact JSON success envelope.
     --reason <value>  Record why this work is cancelled.
-  done     Complete work with policy-checked evidence, taking an unheld lease.
+  done     Complete open or active work with policy-checked evidence.
     usage: maestro work done <id>
     --candidate <value>           Record an opaque commit or digest.
     --check <value>               Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check is recorded and the card still closes.
@@ -556,7 +556,7 @@ subverbs:
     --evidence <value>            Record opaque completion evidence.
     --json                        Emit one compact JSON success envelope.
     --proof <value> (repeatable)  Record proof paired with a claim.
-  list     List open and active work with holders, blockers and gates; done and cancelled work is counted. *
+  list     List open and active work with blockers, gates and the age of each active item's last event; done and cancelled work is counted. *
     --all             List every item, done and cancelled included.
     --json            Emit one compact JSON success envelope.
     --parent <value>  List the children of one work ID in every state.
@@ -564,19 +564,11 @@ subverbs:
     usage: maestro work note <id> <text>
     --file <value>  Read the note body from this file instead of the text argument.
     --json          Emit one compact JSON success envelope.
-  reclaim  Take an existing lease with a recorded reason without completing work.
-    usage: maestro work reclaim <id>
-    --json            Emit one compact JSON success envelope.
-    --reason <value>  Record why this lease is being reclaimed.
-  release  Release the current session's lease without completing work.
-    usage: maestro work release <id>
-    --force  Drop another session's lease even while that session is alive; the event records who forced it.
-    --json   Emit one compact JSON success envelope.
   show     Show one work item with its done gates, blockers, evidence, children, and the last five notes. *
     usage: maestro work show <id>
     --json           Emit one compact JSON success envelope.
     --notes <value>  How many notes to print, newest last: an integer or all (default 5).
-  start    Start work and claim its live session lease.
+  start    Start work: mark it active.
     usage: maestro work start <id>
     --json  Emit one compact JSON success envelope.
   unblock  Remove blocking work IDs from an existing work item.
@@ -593,7 +585,7 @@ usage: maestro work add <title>
     --json                             Emit one compact JSON success envelope.
     --kind <value>                     Set the work kind: feature|task|bug|chore|implement|idea|research (policies key on kind; default task).
     --parent <value>                   Attach the item beneath a parent work ID.
-    --start                            Also start the new item, claiming its lease for this session, as work start does.
+    --start                            Also start the new item, as work start does.
 
 ### maestro work block --help
 work block  Add blocking work IDs to an existing work item.
@@ -602,13 +594,13 @@ usage: maestro work block <id>
     --json                     Emit one compact JSON success envelope.
 
 ### maestro work cancel --help
-work cancel  Cancel open or currently held work and its open or active descendants with a recorded reason.
+work cancel  Cancel open or active work and its open or active descendants with a recorded reason.
 usage: maestro work cancel <id>
     --json            Emit one compact JSON success envelope.
     --reason <value>  Record why this work is cancelled.
 
 ### maestro work done --help
-work done  Complete work with policy-checked evidence, taking an unheld lease.
+work done  Complete open or active work with policy-checked evidence.
 usage: maestro work done <id>
     --candidate <value>           Record an opaque commit or digest.
     --check <value>               Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check is recorded and the card still closes.
@@ -618,7 +610,7 @@ usage: maestro work done <id>
     --proof <value> (repeatable)  Record proof paired with a claim.
 
 ### maestro work list --help
-work list  List open and active work with holders, blockers and gates; done and cancelled work is counted. *
+work list  List open and active work with blockers, gates and the age of each active item's last event; done and cancelled work is counted. *
 usage: maestro work list
     --all             List every item, done and cancelled included.
     --json            Emit one compact JSON success envelope.
@@ -631,18 +623,6 @@ usage: maestro work note <id> <text>
     --file <value>  Read the note body from this file instead of the text argument.
     --json          Emit one compact JSON success envelope.
 
-### maestro work reclaim --help
-work reclaim  Take an existing lease with a recorded reason without completing work.
-usage: maestro work reclaim <id>
-    --json            Emit one compact JSON success envelope.
-    --reason <value>  Record why this lease is being reclaimed.
-
-### maestro work release --help
-work release  Release the current session's lease without completing work.
-usage: maestro work release <id>
-    --force  Drop another session's lease even while that session is alive; the event records who forced it.
-    --json   Emit one compact JSON success envelope.
-
 ### maestro work show --help
 work show  Show one work item with its done gates, blockers, evidence, children, and the last five notes. *
 usage: maestro work show <id>
@@ -651,7 +631,7 @@ usage: maestro work show <id>
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro work start --help
-work start  Start work and claim its live session lease.
+work start  Start work: mark it active.
 usage: maestro work start <id>
     --json  Emit one compact JSON success envelope.
 

@@ -42,7 +42,7 @@ test("282 first install needs no rollback binary and leaves every shell startup 
   }
 }, 30_000);
 
-test("439 install warns about a live work holder and still completes", async () => {
+test("439 install completes with active work in a registered repository and names no holder", async () => {
   await withFixture(async (fixture) => {
     const peer = {
       MAESTRO_SESSION_ID: "activation-install-peer",
@@ -73,9 +73,7 @@ test("439 install warns about a live work holder and still completes", async () 
     });
 
     expect(installed.exitCode).toBe(0);
-    expect(installed.stderr).toContain(
-      `[install] 1 live session holds work (repos: ${fixture.repo}); they load the new runtime on their next maestro call`,
-    );
+    expect(installed.stderr).not.toContain("live session");
   });
 });
 

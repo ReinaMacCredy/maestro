@@ -23,11 +23,11 @@ describe("Panel", () => {
     expect(html).not.toMatch(/Approve|Reject|Chấp nhận|Từ chối/);
   });
 
-  test("renders one task-list per repo with tree rows, holder badge and gated marker", () => {
+  test("renders one task-list per repo with tree rows and a gated marker, and no holder badge", () => {
     expect((html.match(/class="todo"/g) ?? []).length).toBe(3);
     expect(html).toContain('class="todoItem gated "');
     expect(html).toContain('class="todoItem active child"');
-    expect(html).toContain("codex 01a03893");
+    expect(html).not.toContain('class="who');
     expect(html).toContain("chờ w3");
     expect(html).not.toContain(">chờ <");
     expect(html).toContain("Không có work đang theo dõi.");
