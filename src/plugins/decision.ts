@@ -74,6 +74,7 @@ interface DecisionRow {
 export interface DecisionService {
   get(id: string): DecisionRecord | null;
   list(): DecisionRecord[];
+  lockedForWork(workId: string, limit: number): { decisions: DecisionRecord[]; total: number };
 }
 
 function fromRow(row: DecisionRow): DecisionRecord {
@@ -230,6 +231,16 @@ export const decisionPlugin: BuiltInPlugin = {
           )
           .all()
           .map(fromRow),
+      lockedForWork: (workId, limit) => {
+        const rows = context.store.database
+          .query<DecisionRow, [string]>(
+            `SELECT * FROM decisions
+             WHERE work_id = ? AND state = 'locked' AND withdrawn_at IS NULL AND superseded_by_id IS NULL
+             ORDER BY CAST(SUBSTR(id, 2) AS INTEGER) DESC`,
+          )
+          .all(workId);
+        return { decisions: rows.slice(0, limit).map(fromRow), total: rows.length };
+      },
     };
     context.effect(() => context.provide("decision", service));
 

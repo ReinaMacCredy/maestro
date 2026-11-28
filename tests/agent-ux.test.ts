@@ -48,7 +48,7 @@ test("54 sandboxed processes without an identity close the card another started 
     }
 
     const started = await runCli(fixture, ["work", "start", id], environment);
-    expect(started.stdout).toBe(`${id} started\n`);
+    expect(started.stdout).toBe(`${id} started\nclose: maestro work done ${id} --check "<command>"\n`);
     const completed = await runCli(
       fixture,
       ["work", "done", id, "--claim", "test: sandbox bridge", "--proof", "three processes"],

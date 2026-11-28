@@ -94,7 +94,8 @@ test("290 concurrent starts from two worktrees both mark the card active and eac
         ),
       ]);
       expect(results.map((result) => result.exitCode)).toEqual([0, 0]);
-      expect(results.map((result) => result.stdout)).toEqual([`${target} started\n`, `${target} started\n`]);
+      const startedText = `${target} started\nclose: maestro work done ${target} --check "<command>"\n`;
+      expect(results.map((result) => result.stdout)).toEqual([startedText, startedText]);
 
       const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
         readonly: true,

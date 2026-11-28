@@ -189,10 +189,10 @@ test("11 a second session may start an active card again, release and reclaim ar
       const second = { MAESTRO_SESSION_ID: "session-b", MAESTRO_SESSION_PID: String(process.pid) };
       const started = await runCli(fixture, ["work", "start", id], first);
       expect(started.exitCode).toBe(0);
-      expect(started.stdout).toBe(`${id} started\n`);
+      expect(started.stdout).toBe(`${id} started\nclose: maestro work done ${id} --check "<command>"\n`);
       const again = await runCli(fixture, ["work", "start", id], second);
       expect(again.exitCode).toBe(0);
-      expect(again.stdout).toBe(`${id} started\n`);
+      expect(again.stdout).toBe(started.stdout);
       for (const verb of ["release", "reclaim"]) {
         expect((await runCli(fixture, ["work", verb, id, "--reason", "check"], second)).exitCode).toBe(2);
       }
@@ -374,6 +374,65 @@ test("30 proof blocks name concrete unblocking commands", async () => {
   });
 });
 
+test("work start returns the card's acceptance, newest locked decisions, open children, checkpoint next and close command under 1,200 bytes (d923)", async () => {
+  await withFixture(async (fixture) => {
+    const long = (label: string) => `${label} ${"word ".repeat(200)}\nsecond line`;
+    const card = idFrom(await runCli(fixture, ["work", "add", "context card", "--kind", "idea", "--acceptance", long("accept")]));
+    for (let index = 1; index <= 10; index += 1) {
+      expect((await runCli(fixture, ["decision", "add", long(`ruling ${index}`), "--work", card])).exitCode).toBe(0);
+    }
+    expect((await runCli(fixture, ["decision", "draft", "a draft ruling", "--work", card])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["decision", "add", long("replacement"), "--work", card, "--supersedes", "d10"])).exitCode).toBe(0);
+    const withdrawn = idFrom(await runCli(fixture, ["decision", "draft", "a withdrawn ruling", "--work", card]));
+    expect((await runCli(fixture, ["decision", "withdraw", withdrawn, "--reason", "dropped"])).exitCode).toBe(0);
+    const children: string[] = [];
+    for (let index = 1; index <= 14; index += 1) {
+      children.push(idFrom(await runCli(fixture, ["work", "add", `child ${index}`, "--kind", "idea", "--parent", card])));
+    }
+    expect((await runCli(fixture, ["work", "done", children[0] as string, "--evidence", "done"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "cancel", children[1] as string, "--reason", "dropped"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "start", children[2] as string])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "note", card, "checkpoint:\nstate: old\nnext: an older step"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "note", card, `checkpoint:\nstate: mid\nnext: ${"step ".repeat(200)}\navoid: none`])).exitCode).toBe(0);
+
+    const started = await runCli(fixture, ["work", "start", card]);
+    expect(started.exitCode).toBe(0);
+    const lines = started.stdout.trimEnd().split("\n");
+    expect(lines[0]).toBe(`${card} started`);
+    for (const line of lines.slice(1)) {
+      expect(line).toMatch(/^(accept:|decision |decisions:|open children:|next:|close:)/);
+    }
+    expect(lines[1]).toStartWith("accept: accept word word");
+    expect(lines.filter((line) => line.startsWith("decision ")).map((line) => line.split(":")[0])).toEqual([
+      "decision d12",
+      "decision d9",
+      "decision d8",
+    ]);
+    expect(lines[2]).toStartWith("decision d12: replacement word");
+    expect(lines).toContain(`decisions: +7 more; maestro decision list --work ${card}`);
+    const childLine = lines.find((line) => line.startsWith("open children:")) ?? "";
+    expect(childLine).toStartWith(`open children: ${children.slice(2, 12).join(", ")}, +2 more`);
+    expect(lines.find((line) => line.startsWith("next:"))).toStartWith("next: step step");
+    expect(lines.at(-1)).toBe(`close: maestro work done ${card} --check "<command>"`);
+    expect(Buffer.byteLength(started.stdout)).toBeLessThan(1200);
+  });
+});
+
+test("work start on a card with nothing linked adds only the close line, and that command closes the card (d923)", async () => {
+  await withFixture(async (fixture) => {
+    const gated = idFrom(await runCli(fixture, ["work", "add", "bare", "--kind", "idea"]));
+    const started = await runCli(fixture, ["work", "start", gated]);
+    expect(started.stdout).toBe(`${gated} started\nclose: maestro work done ${gated} --check "<command>"\n`);
+    expect((await runCli(fixture, ["work", "done", gated, "--check", "true"])).exitCode).toBe(0);
+
+    expect((await runCli(fixture, ["plugin", "disable", "policy-proof"])).exitCode).toBe(0);
+    const open = idFrom(await runCli(fixture, ["work", "add", "bare too", "--kind", "idea"]));
+    const ungated = await runCli(fixture, ["work", "start", open]);
+    expect(ungated.stdout).toBe(`${open} started\nclose: maestro work done ${open}\n`);
+    expect((await runCli(fixture, ["work", "done", open])).exitCode).toBe(0);
+  });
+});
+
 test("work add --start creates the card and starts it in one command (d919)", async () => {
   await withFixture(async (fixture) => {
     const session = { MAESTRO_SESSION_ID: "starter", MAESTRO_SESSION_PID: String(process.pid) };
@@ -386,7 +445,7 @@ test("work add --start creates the card and starts it in one command (d919)", as
     expect(workEvents(fixture, "w1").split("\n").map((line) => line.split(" ")[1])).toEqual(["work.add", "work.start"]);
     const again = await runCli(fixture, ["work", "start", "w1"], { MAESTRO_SESSION_ID: "other", MAESTRO_SESSION_PID: String(process.pid) });
     expect(again.exitCode).toBe(0);
-    expect(again.stdout).toBe("w1 started\n");
+    expect(again.stdout).toBe('w1 started\nclose: maestro work done w1 --check "<command>"\n');
 
     const plain = await runCli(fixture, ["work", "add", "unstarted"]);
     expect(plain.stdout).toBe("w2 added: unstarted\n");

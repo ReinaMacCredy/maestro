@@ -5,6 +5,8 @@ w1 added: README names install.sh
 
 $ maestro work start w1
 w1 started
+accept: README install line matches scripts/install.sh
+close: maestro work done w1 --check "<command>"
 
 $ maestro work done w1 --claim "docs: README names install.sh" --proof "source: rg -n 'install.sh' README.md"
 w1 done

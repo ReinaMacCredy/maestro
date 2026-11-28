@@ -4,9 +4,11 @@ import {
   type CliResult,
 } from "../../kernel/cli.ts";
 import type { PluginContext } from "../../kernel/loader.ts";
+import type { DecisionService } from "../decision.ts";
 import {
   blockerDetails,
   blockIfNeeded,
+  latestCheckpoints,
   requireWork,
   unresolvedBlockers,
   type GateResult,
@@ -14,6 +16,31 @@ import {
   type WorkRecord,
   type WorkService,
 } from "./records.ts";
+
+function oneLine(value: string, limit: number): string {
+  const compact = value.replaceAll(/\s+/g, " ").trim();
+  return compact.length <= limit ? compact : `${compact.slice(0, limit - 1).trimEnd()}…`;
+}
+
+function startContext(context: PluginContext, service: WorkService, work: WorkRecord): string[] {
+  const id = work.id;
+  const linked = (context.decision as DecisionService | undefined)?.lockedForWork(id, 3) ?? { decisions: [], total: 0 };
+  const more = linked.total - linked.decisions.length;
+  const open = service.children(id).filter((child) => child.state === "open" || child.state === "active");
+  const shown = open.slice(0, 10).map((child) => child.id);
+  const next = latestCheckpoints(context.store.database, [id]).get(id)?.next ?? "";
+  const proof = context.loader.records.some((record) => record.name === "policy-proof" && record.status === "active");
+  return [
+    work.acceptance ? `accept: ${oneLine(work.acceptance, 160)}` : null,
+    ...linked.decisions.map((decision) => `decision ${decision.id}: ${oneLine(decision.text, 140)}`),
+    more > 0 ? `decisions: +${more} more; maestro decision list --work ${id}` : null,
+    open.length > 0
+      ? `open children: ${[...shown, ...(open.length > shown.length ? [`+${open.length - shown.length} more`] : [])].join(", ")}`
+      : null,
+    next ? `next: ${oneLine(next, 160)}` : null,
+    `close: maestro work done ${id}${proof ? ' --check "<command>"' : ""}`,
+  ].filter((line): line is string => line !== null);
+}
 
 function requireStartable(context: PluginContext, id: string): WorkRecord {
   const work = requireWork(context, id);
@@ -59,7 +86,10 @@ export function registerWorkStart(context: PluginContext, service: WorkService):
         });
         return service.get(id);
       });
-      return { data: { work: start.immediate() }, text: `${id} started` };
+      return {
+        data: { work: start.immediate() },
+        text: [`${id} started`, ...startContext(context, service, work)].join("\n"),
+      };
     }, {
       description: "Start work: mark it active.",
       positionals: [{ name: "id", required: true }],
