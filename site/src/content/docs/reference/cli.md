@@ -1,6 +1,6 @@
 ---
 title: CLI reference
-description: Every Maestro verb, its subverbs and flags, and the SLP plugin's team operations.
+description: Every Maestro verb, its subverbs and flags.
 ---
 
 The live binary is the final source of flag details:
@@ -64,10 +64,6 @@ maestro work reclaim <id> --reason "<why>"
   session's lease even while it is alive, and the event records who forced
   it. `reclaim` takes an existing lease with a recorded reason.
 
-`work take`, `work return`, `work accept`, and the `--to`, `--fresh`,
-`--model`, `--blocked`, `--owner`, and `--rework` flags belong to the SLP
-plugin; see [SLP plugin](#slp-plugin).
-
 ### `decision`
 
 ```sh
@@ -124,11 +120,10 @@ maestro lesson process <id> --commit <commit>
 maestro lesson process <id> --answer "<why no edit>"
 ```
 
-A lesson records a correction to a recipe, rule, template, skill or Workspace
-Pack. `file` requires `--target`, `--expected`, `--why`, and at least one
-`--evidence` work or decision id. `process` marks a lesson answered by the
-commit that carries the edit, or by the reason no edit was made. Nothing
-deletes a lesson.
+A lesson records a correction to a recipe, rule, template or skill. `file`
+requires `--target`, `--expected`, `--why`, and at least one `--evidence` work
+or decision id. `process` marks a lesson answered by the commit that carries
+the edit, or by the reason no edit was made. Nothing deletes a lesson.
 
 ### `search`
 
@@ -228,9 +223,6 @@ session brief as its initialize instructions. It offers no tools.
 
 - `maestro install` installs the runtime, wires the current repository, and
   creates or refreshes the Hub room.
-- `maestro install --seat-token` also reads one `claude setup-token` token
-  from stdin and stores it at `~/.maestro/claude/oauth-token` (0600) for every
-  Claude seat; run it as `claude setup-token | maestro install --seat-token`.
 - `maestro update` fast-forwards the recorded source and resynchronizes the
   runtime.
 - `maestro uninstall` removes managed repository wiring without deleting its
@@ -247,204 +239,3 @@ without uninstalling it. `room mark` is run by the installer only.
 - `maestro version` prints the package and source identity.
 - `maestro hook record --event <name> [--harness <name>] [--source <why>]`
   records a harness event and prints the brief.
-
-## SLP plugin
-
-The team verbs belong to the built-in plugin `slp`, which is off by default.
-Enable it with `maestro plugin enable slp` in the Hub room and in the project;
-`maestro team start` enables it in its target project. While it is off, these
-verbs are refused with a line naming the enable command. See
-[SLP setup and storage](/getting-started/slp-setup/).
-
-A team's seats have exactly nine public operations. Flags configure one
-operation; they are not separate tools.
-
-```text
-maestro team start
-maestro team stop
-maestro status [work-id]
-maestro work add
-maestro work take
-maestro work note
-maestro work return
-maestro work accept
-maestro decide
-```
-
-### `team start`
-
-```sh
-maestro team start <project> "<objective>" [--lead-model <model>] [--peer-model <model>]
-```
-
-Hub Supervisor authority; it runs from `~/maestro`. It pins the Workspace Pack
-`~/maestro/SLP.md` and both seat files into the project generation, opens the
-Lead from its seat file and waits for it to acknowledge, creates initial
-`OPEN` work for the Lead, and opens the generation's runtime pane through
-Maestro's Herdr plugin. Repeating an identical running start verifies and
-restores missing panes without duplicates. Every Herdr call goes over the
-socket at `HERDR_SOCKET_PATH`; an unreachable socket fails with
-`HERDR_UNAVAILABLE`, and a generation whose runtime pane did not open fails
-with `RUNTIME_PANE_FAILED` naming `maestro install`.
-
-`--lead-model` and `--peer-model` launch that seat with the named model
-(`claude --model` or `codex --model` on its launch line) and are recorded on
-the team row. The seat file's own model is the default; the seat file and its
-pinned digest are unchanged. An empty value is `INVALID_OPTION`, and the name
-is passed through unvalidated for the harness to judge. A seat whose render is
-missing fails with `SEAT_NOT_INSTALLED`, and a Claude seat with no seat token
-fails with `SEAT_TOKEN_MISSING`, both before any pane opens.
-
-### `team stop`
-
-```sh
-cd ~/maestro
-maestro team stop <team-id> --reason "<closing report>"
-maestro team stop <team-id> --emergency --reason "<why this generation is abandoned>"
-```
-
-Hub Supervisor authority. Normal stop requires every work item to be `DONE`.
-It closes the Peers, the Lead, the runtime pane, and the workspace, and
-records `STOPPED` only once every pane and the workspace are gone; a partial
-close stays `RUNNING` and a retry continues cleanup. `--reason` is the closing
-report the Hub's `maestro status` prints as
-`<team> g<n> STOPPED (supervisor): <reason>`.
-
-Emergency stop keeps each unfinished item's four-state value and records
-immutable abandonment actor, reason, generation, and time. Later generations
-neither inherit nor change those records. Without `--reason`, Maestro records
-a generic Hub emergency reason.
-
-### `status`
-
-```sh
-maestro status [--all]
-maestro status <work-id> [--json]
-maestro status <decision-id>
-```
-
-Read-only and scoped to the caller. At the Hub it lists team generations with
-their runtime pane state, missing panes, abandoned work counts, and each
-escalation waiting on the Hub as `blocked for the Hub: <team-id>:<id>
-<note>`. In a team pane it lists the team's unfinished items (a Peer sees only
-its own) with `*` on those waiting on the caller and collapses `DONE` into a
-count that `--all` expands. The work form prints state, revision, objective,
-the latest entry, linked decisions, and a `next:` line naming what the caller
-may run; its text shows one line of the objective and `--json` prints it in
-full. A decision id prints that decision's choice, why and scope.
-
-### `work add` in a team
-
-```sh
-maestro work add "<objective>"
-maestro work add "<objective>" --to <peer-name>
-maestro work add "<objective>" --to <peer-name> --fresh
-maestro work add "<objective>" --to <peer-name> --model <model>
-```
-
-Without `--to`, the Lead opens an item for itself, `OPEN` with no pane opened
-and no line pushed. With `--to`, Maestro reuses the named Peer or opens it from
-the generation's pinned Peer seat file, then wakes it with `[from
-<role>][<id> OPEN] <objective>; read: maestro status <id>` whether it was just
-opened or already acknowledged. A Claude Peer is opened with
-`CLAUDE_CONFIG_DIR=~/.maestro/claude/peer`. Inside a team, `--acceptance` and
-`--blocked-by` are refused with `INVALID_OPTION`; write them into the
-objective, which never changes.
-
-`--fresh` resets a reused Peer pane to a fresh harness context first (Claude
-Code `/clear`, Codex `/new`), proven by a new harness session and the same
-READY check a new pane passes. It is refused with `PEER_ACTIVE` while that
-Peer holds ACTIVE work, and with `PEER_RESET_FAILED`, nothing added, when the
-reset does not take. `--model <model>` launches that one Peer with the named
-model over the generation's `--peer-model`. It is `INVALID_OPTION` without
-`--to`, with an empty value, or on a Peer pane that is already running: drop
-it to reuse that pane, or pick another Peer name.
-
-### `work take`
-
-```sh
-maestro work take <work-id>
-```
-
-The assigned Lead or Peer moves `OPEN` work to `ACTIVE`. `RETURNED` work also
-requires an unused reviewer grant for its current return revision.
-
-### `work note` in a team
-
-```sh
-maestro work note <work-id> "<material note>"
-maestro work note <work-id> "<specific gap>" --rework
-maestro work note <work-id> "<what I need>" --blocked
-maestro work note <work-id> "owner asked: <what>" --owner
-```
-
-A note adds context without changing state. `--rework` is restricted to the
-reviewer of that return; it grants the same assignee one retake of the current
-return revision. `--blocked` flags the note and pushes a `BLOCKED` line to the
-seat above the caller. `--owner` records an owner instruction typed into the
-caller's pane: it sets no blocked flag, pushes an `OWNER` line to the seat
-above, and is refused together with `--blocked` or `--rework` as
-`INVALID_OPTION`. The Hub may record a plain note on the Lead's item, which
-reaches the Lead's pane as `[from hub-supervisor][<id> NOTE]`; `--blocked` and
-`--owner` stay refused from the Hub. No form can change the objective.
-
-### `work return`
-
-```sh
-maestro work return <work-id> "<result; proof; blocker; residual risk>"
-```
-
-The current owner moves `ACTIVE` work to `RETURNED`. One concise body carries
-the result and any blocker or residual risk.
-
-### `work accept`
-
-```sh
-maestro work accept <work-id>
-maestro work accept <work-id> --outcome cancelled
-```
-
-Moves `RETURNED` work to `DONE`. The Lead accepts Peer work; the Hub
-Supervisor accepts Lead work. Nobody accepts their own return. Cancellation may
-close `OPEN` or `RETURNED` work; `ACTIVE` work must return first.
-
-### `decide`
-
-```sh
-maestro decide "<choice>" --why "<reason>" \
-  [--work <work-id>] \
-  [--replaces <decision-id>] \
-  [--scope owner|cross-team]
-```
-
-Writes one immutable settled decision. The Lead owns technical scope, and the
-Hub Supervisor owns owner or cross-team scope. `--work <work-id>` links the
-item and wakes the seat holding it with a `DECIDED` line. At the Hub, a unique
-work id resolves directly; qualify an id shared by several teams as
-`<team-id>:<work-id>`.
-
-### Work states
-
-```text
-OPEN -> ACTIVE -> RETURNED -> DONE
-```
-
-`work note` changes no state. Rework is `work note --rework` by the reviewer
-followed by one assignee retake of that exact return revision. A blocker is
-written in the return body, or flagged on a note with `work note --blocked`
-while the holder keeps the item; there is no separate blocked state.
-
-### `slp runtime`, `slp restore`, and `slp status`
-
-`maestro install` renders `~/maestro/herdr-plugin.toml` and links the Hub
-room as the Herdr plugin `maestro`; `maestro uninstall` removes the link and
-the file. These subverbs are not SLP operations. Herdr launches the first two
-from that manifest: `slp runtime` is the `runtime` pane entrypoint
-(`team start` opens it with `MAESTRO_SLP_TEAM` and `MAESTRO_SLP_GENERATION` in
-its environment; it holds the generation's event subscription and records
-stalls, idle wakes and pane loss as the actor `runtime`), and `slp restore` is
-the startup hook that reopens the runtime pane of every RUNNING generation
-whose seat panes survived a Herdr restart. `maestro slp status`, from a team
-pane, prints whether the runtime is running, the Hub pane `team start`
-recorded, the wakes it still holds for working seats, and the wakes it dropped
-as `unreachable` because no target could be resolved.

@@ -8,8 +8,7 @@ description: How install wires Claude Code and Codex, and how the session brief 
 `maestro install` writes hooks for Claude Code and Codex into the repository
 and merges only Maestro's own entries into each harness's settings.
 `SessionStart` and `UserPromptSubmit` record the session and print the
-current brief. No hook sends mail, starts a team, prompts another seat, or
-streams pane transcript.
+current brief. No hook sends mail or prompts another agent.
 
 The brief is short. It reaches one harness process once, whichever transport
 speaks first. It names how to add and close tracked work
@@ -32,10 +31,6 @@ maestro hook record --event SessionStart
 
 Install adds nothing to the repository's `AGENTS.md` or `CLAUDE.md`. The shared
 method lives at `~/maestro/WORKFLOW.md`, and the brief points agents there.
-
-An SLP seat does not read those files either: its contract is the pinned
-project `.maestro/SLP.md` plus its seat file, rendered into the seat's own
-config dir.
 
 ## MCP transport
 

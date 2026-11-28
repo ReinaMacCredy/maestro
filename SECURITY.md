@@ -55,7 +55,7 @@ agent harness hooks. In scope:
 ## What is out of scope
 
 - Anything requiring an attacker who already has your shell or user account.
-- The behavior of the coding agents Maestro coordinates, and of Herdr, Bun,
-  Git, or any other external tool.
+- The behavior of the coding agents Maestro coordinates, and of Bun, Git, or
+  any other external tool.
 - Repository content you wrote yourself, or a plugin you explicitly trusted.
 - Denial of service through ordinary resource use, such as a very large store.

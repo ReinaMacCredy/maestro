@@ -74,7 +74,6 @@ export default defineConfig({
             { label: 'Overview', slug: 'index' },
             { label: 'Install', slug: 'getting-started/install' },
             { label: 'Quick start', slug: 'getting-started/quick-start' },
-            { label: 'SLP setup and storage', slug: 'getting-started/slp-setup' },
           ],
         },
         {
@@ -85,8 +84,6 @@ export default defineConfig({
               label: 'Work, decisions, and evidence',
               slug: 'concepts/work-decisions-evidence',
             },
-            { label: 'Roles', slug: 'concepts/roles' },
-            { label: 'Team collaboration', slug: 'concepts/lanes' },
           ],
         },
         {
@@ -99,8 +96,6 @@ export default defineConfig({
             { label: 'Attention and brief', slug: 'guides/attention-and-brief' },
             { label: 'Read-only mode', slug: 'guides/read-only-mode' },
             { label: 'Harness integration', slug: 'guides/harness-integration' },
-            { label: 'Supervised teams', slug: 'guides/supervised-teams' },
-            { label: 'SLP scenarios', slug: 'guides/slp-scenarios' },
           ],
         },
         {

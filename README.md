@@ -163,39 +163,6 @@ proof) and `policy-breakdown` (a card whose write-like children are still
 open cannot be started or finished). `policy-card-budget` and `policy-auto-pr` are off until you enable
 them.
 
-## Teams (SLP)
-
-SLP is Maestro's team layer. It runs several agents on one project, each in
-its own pane of [Herdr](https://herdr.dev), a terminal workspace for agents,
-and records every hand-off in the store. It is a built-in plugin named `slp` and is off by default. Turn it on
-with `maestro plugin enable slp` in the Hub room and in the project.
-`maestro team start` also turns it on in the project it starts a team for.
-
-A team has one shape. Your Hub agent in `~/maestro` starts the team and
-reviews the Lead. The Lead does the work itself or hands bounded pieces to
-Peers, and reviews what each Peer returns. Each of these roles is a seat: one
-agent session with its own mandate. The contract every seat follows is
-`~/maestro/SLP.md`, which `team start` pins into the project. `--lead-model`
-and `--peer-model` choose the model each seat launches with. The team uses
-nine operations:
-
-```text
-maestro team start
-maestro team stop
-maestro status [work-id]
-maestro work add
-maestro work take
-maestro work note
-maestro work return
-maestro work accept
-maestro decide
-```
-
-SLP is a cooperative-agent protocol, not a shell security sandbox. It checks
-its own operations, but it does not block native commands or direct Herdr
-calls. Read [SLP setup and storage](https://maestro.maccredyreina.me/getting-started/slp-setup/)
-before starting a team.
-
 ## Rust-era data
 
 The last Rust stores are kept under `legacy/rust/`; see

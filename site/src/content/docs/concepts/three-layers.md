@@ -19,8 +19,7 @@ workflow policy.
 Plugins add verbs and optional gates. Every plugin is built in; repository
 entries in `.maestro/config` turn one on or off without changing the kernel.
 The default configuration enables the proof and breakdown gates and leaves
-the card budget and the delivery grant off. SLP, the team layer, is a plugin
-too and is off by default.
+the card budget and the delivery grant off.
 
 ## Recipes and skills
 

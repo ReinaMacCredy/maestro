@@ -60,9 +60,3 @@ maestro decision add "Link the installer from the README" --rationale "first thi
 ```
 
 `decision add` records the choice and locks it in one command.
-
-## Run a team instead
-
-This page shows Maestro in one session. To run a Lead and Peers in their own
-Herdr panes, enable the SLP plugin and continue with
-[SLP setup and storage](/getting-started/slp-setup/).

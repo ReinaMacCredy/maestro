@@ -130,9 +130,6 @@ reports lessons that are still pending.
 
 Each repository keeps its work, notes, decisions, bundles, and lessons in
 `<git-common-root>/.maestro/maestro.db`, shared by linked worktrees. The Hub
-room at `~/maestro` keeps the global memory and, when SLP is enabled, the
-record of each team. Never edit a store by hand; use Maestro commands so the
-state and its activity line change in the same transaction.
-
-Teams use a separate four-state lifecycle, `OPEN -> ACTIVE -> RETURNED ->
-DONE`, described in [Supervised teams](/guides/supervised-teams/).
+room at `~/maestro` keeps the global memory. Never edit a store by hand; use
+Maestro commands so the state and its activity line change in the same
+transaction.

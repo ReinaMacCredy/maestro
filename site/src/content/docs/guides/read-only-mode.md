@@ -3,8 +3,7 @@ title: Read-only mode
 description: Read Maestro state without persisting session, lease, liveness, or application records.
 ---
 
-Read-only mode is a setting for one process. It is not a team seat and starts
-no background process.
+Read-only mode is a setting for one process. It starts no background process.
 
 Set `MAESTRO_READ_ONLY=1` for a process that must fail closed on mutation:
 
@@ -24,7 +23,6 @@ bookkeeping would be an unwanted side effect.
 
 ## What it does not do
 
-- It does not read raw Herdr pane transcript.
 - It does not make stale state current.
 - It does not grant access to another project store. `maestro search` still
   reads the Hub room at `~/maestro` by default (pass `--local` to skip it);

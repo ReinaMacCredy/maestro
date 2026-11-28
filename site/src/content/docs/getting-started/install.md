@@ -64,22 +64,6 @@ maestro uninstall
 ```
 
 Uninstall removes Maestro's hooks and settings keys from the current
-repository, Maestro's entries in `.maestro/config`, the Claude seat config
-dirs under `~/.maestro/claude/`, and the Herdr plugin link. It does not delete
+repository and Maestro's entries in `.maestro/config`. It does not delete
 repository data, the machine runtime, the shim, or the Hub room. To drop a
 repository from the Hub registry only, run `maestro room forget <path>`.
-
-## Install Herdr for teams
-
-SLP, the team layer, is an optional plugin that is off by default. You need it
-only to run a Lead and Peers in their own panes. Its seats and its runtime
-pane need Herdr 0.8.2 or newer. Install Herdr separately:
-
-```sh
-curl -fsSL https://herdr.dev/install.sh | sh
-```
-
-Maestro remains the durable record. Herdr owns the workspace, the panes,
-agent launch, prompting, and pane closure. Continue with
-[SLP setup and storage](/getting-started/slp-setup/) to enable the plugin and
-start a team.
