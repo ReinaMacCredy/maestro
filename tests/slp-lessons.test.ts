@@ -207,10 +207,7 @@ test("548 any pending lesson raises LESSONS_PENDING with the count, the oldest a
 
     const brief = await runCli(fixture, ["hook", "record", "--event", "SessionStart"]);
     expect(brief.exitCode).toBe(0);
-    expect(brief.stdout).toContain(
-      "attention LESSONS_PENDING 2 lessons pending, oldest l1 (68 days); read them: maestro lesson list",
-    );
-    expect(brief.stdout).not.toContain("team start");
+    expect(brief.stdout).not.toContain("LESSONS_PENDING");
 
     for (const id of ["l1", "l2"]) {
       expect((await runCli(fixture, ["lesson", "process", id, "--answer", "covered"])).exitCode).toBe(0);

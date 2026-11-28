@@ -7,6 +7,7 @@ import { CliError, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin } from "../kernel/loader.ts";
 import { resolveStoreLocation } from "../kernel/store.ts";
 import { warnBeforeRuntimeActivation } from "./activation-scan.ts";
+import { lessonsPendingLine } from "./attention.ts";
 import {
   agentDirectories,
   codexHookTrustRecorded,
@@ -20,6 +21,7 @@ import {
 } from "./install.ts";
 import { readInstallStamp } from "./install-stamp.ts";
 import { resolveHomeDirectory } from "./home.ts";
+import { bufferFactsLine } from "./memory.ts";
 import { installInRoomMessage, isRoom, scaffoldRoom } from "./room.ts";
 import { formatSkillSync, materializeSkills, skillNames } from "./skills.ts";
 import { readSourceRecord } from "./source-record.ts";
@@ -669,10 +671,12 @@ async function doctor(): Promise<CliResult> {
           "SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
         )
         .get();
+      const lessons = lessonsPendingLine(database);
       database.close();
       checks.push(`store: ok (${tables?.count ?? 0} tables)`);
       const legacy = legacyStoreCheck(storePath);
       if (legacy) checks.push(legacy);
+      if (lessons) checks.push(lessons);
     } catch (error) {
       issues.push({
         component: "store",
@@ -681,6 +685,9 @@ async function doctor(): Promise<CliResult> {
       });
     }
   }
+
+  const buffer = bufferFactsLine(home);
+  if (buffer) checks.push(buffer);
 
   if (issues.length > 0) {
     throw new CliError(

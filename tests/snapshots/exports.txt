@@ -60,6 +60,7 @@ blockIfNeeded
 blockerDetails
 blockersFor
 briefPlugin
+bufferFactsLine
 builtInPlugins
 bundlePlugin
 codexHookTrustRecorded
@@ -86,6 +87,7 @@ isRoom
 latestCheckpoints
 legacyPlugin
 lessonPlugin
+lessonsPendingLine
 lifecyclePlugin
 listWork
 materializeProfiles

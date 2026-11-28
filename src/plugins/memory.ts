@@ -805,6 +805,24 @@ function projectFactsLine(facts: MemoryFact[], root: string): string {
   return `project memory (${matching.length}): ${named}${rest > 0 ? ` +${rest}` : ""}; maestro memory show <slug>`;
 }
 
+export function bufferFactsLine(home: string): string {
+  const hub = resolveHubRoom(home);
+  if (!existsSync(hub.storePath)) return "";
+  try {
+    const database = new Database(hub.storePath, { readonly: true });
+    let facts: MemoryFact[];
+    try {
+      facts = listFacts(database, true);
+    } finally {
+      database.close();
+    }
+    const pending = pendingBufferFacts(facts, collectBufferFacts(defaultBufferDirectories(home)));
+    return pending > 0 ? `memory: ${pending} buffer facts not yet in the Hub; run: maestro memory ingest --dry-run` : "";
+  } catch {
+    return "";
+  }
+}
+
 export const memoryPlugin: BuiltInPlugin = {
   name: "memory",
   inject: ["brief"],
@@ -830,24 +848,6 @@ export const memoryPlugin: BuiltInPlugin = {
         updated_at TEXT NOT NULL
       );
     `);
-
-    context.effect(() =>
-      (context.brief as BriefService).register(() => {
-        const hub = resolveHubRoom();
-        if (!existsSync(hub.storePath)) return "";
-        try {
-          const pending = pendingBufferFacts(
-            readHub(context, (database) => listFacts(database, true)),
-            collectBufferFacts(defaultBufferDirectories(resolveHomeDirectory())),
-          );
-          return pending > 0
-            ? `memory: ${pending} buffer facts not yet in the Hub; run: maestro memory ingest --dry-run`
-            : "";
-        } catch {
-          return "";
-        }
-      }, { events: ["SessionStart"] }),
-    );
 
     context.effect(() =>
       (context.brief as BriefService).register(() => {

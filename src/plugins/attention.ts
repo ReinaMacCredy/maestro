@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import type { CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
 import type { BriefService } from "./coordination.ts";
@@ -185,9 +186,10 @@ function humanDecisionRequiredDetections(
   });
 }
 
-function lessonsPendingDetections(context: PluginContext, now: number): Detection[] {
-  if (!context.store.hasColumn("lessons", "state")) return [];
-  const pending = context.store.database
+function lessonsPendingDetections(database: Database, now: number): Detection[] {
+  const columns = database.query<{ name: string }, []>("PRAGMA table_info(lessons)").all();
+  if (!columns.some((column) => column.name === "state")) return [];
+  const pending = database
     .query<{ created_at: string; id: string }, []>(
       `SELECT id, created_at FROM lessons
        WHERE state = 'pending'
@@ -222,8 +224,16 @@ function detect(context: PluginContext): Detection[] {
   return [
     ...repeatedFailureDetections(context, works),
     ...humanDecisionRequiredDetections(context, workById),
-    ...lessonsPendingDetections(context, Date.now()),
+    ...lessonsPendingDetections(context.store.database, Date.now()),
   ];
+}
+
+export function lessonsPendingLine(database: Database): string {
+  try {
+    return lessonsPendingDetections(database, Date.now())[0]?.packet.split("\n")[0] ?? "";
+  } catch {
+    return "";
+  }
 }
 
 function raise(context: PluginContext, detection: Detection): AttentionFinding {
@@ -307,10 +317,10 @@ export const attentionPlugin: BuiltInPlugin = {
     };
     context.effect(() => context.provide("attention", service));
     context.effect(() =>
-      (context.brief as BriefService).register((event) =>
+      (context.brief as BriefService).register(() =>
         service
           .scan()
-          .filter((finding) => event === "SessionStart" || finding.kind !== "LESSONS_PENDING")
+          .filter((finding) => finding.kind !== "LESSONS_PENDING")
           .map((finding) => finding.packet.split("\n")[0] ?? finding.kind)
           .join("\n")
       )

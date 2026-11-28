@@ -3,7 +3,7 @@ import { expect, setDefaultTimeout, test } from "bun:test";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { formatDecision, type DecisionRecord } from "../src/plugins/decision.ts";
-import { idFrom, initializeGitRepository, runCli, runCliAt, withFixture, type Fixture } from "./helpers.ts";
+import { idFrom, initializeGitRepository, prepareInstallFixture, runCli, runCliAt, withFixture, type Fixture } from "./helpers.ts";
 
 setDefaultTimeout(20_000);
 
@@ -24,7 +24,7 @@ async function writeClaudeFact(fixture: Fixture, file: string, name: string, des
   );
 }
 
-test("601 memory list|show read the Hub from a project cwd; the SessionStart brief counts buffer facts the Hub lacks", async () => {
+test("601 memory list|show read the Hub from a project cwd; doctor, not the SessionStart brief, counts buffer facts the Hub lacks", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     await writeClaudeFact(fixture, "feedback_one.md", "one", "First fact");
@@ -45,11 +45,57 @@ test("601 memory list|show read the Hub from a project cwd; the SessionStart bri
     expect(write.exitCode).toBe(0);
     expect(write.stdout).toContain("dry-run: promoted 0, updated 0, skipped 1, refused 0");
 
-    const quiet = await runCli(fixture, ["hook", "record", "--event", "SessionStart"], session);
+    await initializeGitRepository(fixture.repo);
+    const { path } = await prepareInstallFixture(fixture);
+    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
+    const line = "memory: 1 buffer facts not yet in the Hub; run: maestro memory ingest --dry-run";
+    const quiet = await runCli(fixture, ["doctor"], { PATH: path });
+    expect(quiet.exitCode).toBe(0);
     expect(quiet.stdout).not.toContain("buffer facts not yet in the Hub");
     await writeClaudeFact(fixture, "feedback_two.md", "two", "Second fact");
-    const pending = await runCli(fixture, ["hook", "record", "--event", "SessionStart"], session);
-    expect(pending.stdout).toContain("memory: 1 buffer facts not yet in the Hub; run: maestro memory ingest --dry-run");
+    const pending = await runCli(fixture, ["doctor"], { PATH: path });
+    expect(pending.exitCode).toBe(0);
+    expect(pending.stdout).toContain(line);
+    for (const args of [["hook", "record", "--event", "SessionStart"], ["brief", "--session"]]) {
+      const brief = await runCli(fixture, args, session);
+      expect(brief.exitCode).toBe(0);
+      expect(brief.stdout).not.toContain("buffer facts not yet in the Hub");
+    }
+  });
+});
+
+test("681 doctor prints LESSONS_PENDING and the session brief does not; REPEATED_FAILURE stays in the brief", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    const { path } = await prepareInstallFixture(fixture);
+    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
+    const quiet = await runCli(fixture, ["doctor"], { PATH: path });
+    expect(quiet.exitCode).toBe(0);
+    expect(quiet.stdout).not.toContain("LESSONS_PENDING");
+
+    const filed = await runCli(fixture, [
+      "lesson", "file", "a correction", "--target", "recipe work", "--expected", "one command",
+      "--why", "a relay card is a handoff", "--evidence", "w1",
+    ]);
+    expect(filed.exitCode).toBe(0);
+    const failing = idFrom(await runCli(fixture, ["work", "add", "failing lane", "--json"], session));
+    for (const note of ["failed: first", "failed: second", "failed: third"]) {
+      expect((await runCli(fixture, ["work", "note", failing, note], session)).exitCode).toBe(0);
+    }
+
+    const doctor = await runCli(fixture, ["doctor"], { PATH: path });
+    expect(doctor.exitCode).toBe(0);
+    expect(doctor.stdout).toContain(
+      "attention LESSONS_PENDING 1 lesson pending, oldest l1 (0 days); read them: maestro lesson list",
+    );
+    for (const args of [["hook", "record", "--event", "SessionStart"], ["brief", "--session"]]) {
+      const brief = await runCli(fixture, args, session);
+      expect(brief.exitCode).toBe(0);
+      expect(brief.stdout).not.toContain("LESSONS_PENDING");
+      expect(brief.stdout).toContain(`attention REPEATED_FAILURE work ${failing}`);
+    }
+    const attention = await runCli(fixture, ["attention"]);
+    expect(attention.stdout).toContain("attention LESSONS_PENDING 1 lesson pending");
   });
 });
 
