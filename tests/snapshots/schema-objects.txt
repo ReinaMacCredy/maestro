@@ -13,17 +13,6 @@ table meta
 table prompts
 table search_index_state
 table sessions
-table slp_activity
-table slp_decisions
-table slp_lesson_candidates
-table slp_lifecycle_operations
-table slp_local_roles
-table slp_local_teams
-table slp_rework_grants
-table slp_team_roles
-table slp_teams
-table slp_work
-table slp_work_entries
 table terms
 table work
 table work_blockers

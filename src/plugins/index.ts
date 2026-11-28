@@ -18,7 +18,6 @@ import { recipePlugin } from "./recipe.ts";
 import { attentionPlugin } from "./attention.ts";
 import { versionPlugin } from "./version.ts";
 import { workPlugin } from "./work.ts";
-import { slpPlugin } from "./slp.ts";
 import { termPlugin } from "./term.ts";
 import { topicPlugin } from "./topic.ts";
 import { memoryPlugin } from "./memory.ts";
@@ -45,6 +44,5 @@ export const builtInPlugins: readonly BuiltInPlugin[] = [
   mcpPlugin,
   versionPlugin,
   installPlugin,
-  slpPlugin,
   lifecyclePlugin,
 ];

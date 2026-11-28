@@ -5,25 +5,17 @@
 
 # 0 files over 1000 lines
 
-# 20 function bodies over 150 lines
+# 12 function bodies over 150 lines
 fn src/plugins/decision.ts apply
 fn src/plugins/bundle.ts apply
-fn src/plugins/slp/start.ts startTeam
-fn src/plugins/slp/work-ops.ts maybeHandleSlpWorkAdd
-fn src/plugins/slp/status.ts maybeHandleSlpStatus
 fn src/plugins/memory.ts apply
 fn src/plugins/lifecycle.ts doctor
 fn src/plugins/install.ts apply
-fn src/plugins/slp/apply.ts applySlp
 fn src/plugins/memory.ts ingest
 fn src/plugins/lesson.ts apply
 fn src/plugins/lifecycle.ts update
 fn src/plugins/observability.ts apply
-fn src/plugins/slp/stop.ts reserveStop
-fn src/plugins/slp/stop.ts reserveStop>arrow
 fn src/plugins/coordination.ts apply
 fn src/plugins/install.ts apply>arrow
-fn src/plugins/slp/start.ts reserveStart
 fn src/plugins/install.ts apply>arrow
-fn src/plugins/slp/start.ts reserveStart>arrow
 

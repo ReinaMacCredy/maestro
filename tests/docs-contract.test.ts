@@ -3,77 +3,7 @@ import { join } from "node:path";
 import { builtInPlugins } from "../src/plugins/index.ts";
 import { scaffoldRoom } from "../src/plugins/room.ts";
 import { skillNames } from "../src/plugins/skills.ts";
-import { enableSlp, runCli, withFixture } from "./helpers.ts";
-
-// room d134 (d892): the pack carries two shared blocks, the default one every
-// seat reads and the Peer's.
-function block(pack: string, marker: string): string {
-  return (new RegExp(`<!-- slp:${marker}:begin -->([\\s\\S]*?)<!-- slp:${marker}:end -->`)
-    .exec(pack)?.[1] ?? "").trim();
-}
-
-const slpOperations = [
-  "maestro team start",
-  "maestro team stop",
-  "maestro status [work-id]",
-  "maestro work add",
-  "maestro work take",
-  "maestro work note",
-  "maestro work return",
-  "maestro work accept",
-  "maestro decide",
-] as const;
-
-test("308 [lint] the canonical Workspace Pack exposes only the locked SLP v2 contract", async () => {
-  const pack = await Bun.file(join(import.meta.dir, "..", "src", "plugins", "resources", "SLP.md"))
-    .text();
-  const publicSurface = (
-    pack.match(/The public SLP surface is exactly:\n\n```text\n([\s\S]*?)\n```/)?.[1] ?? ""
-  ).split("\n");
-  expect(publicSurface).toEqual([...slpOperations]);
-  expect(pack).toContain("OPEN -> ACTIVE -> RETURNED -> DONE");
-
-  // Hub d91/d98: the seat mandates live in the shipped seat files, not the pack.
-  // room d134 (d891, d894): the Peer mandate names no rung and no verb it
-  // cannot run; its surface is listed in the pack's Peer block instead.
-  const peer = await Bun.file(
-    join(import.meta.dir, "..", "src", "plugins", "resources", "slp", "peer.md"),
-  ).text();
-  expect(pack).not.toContain("slp:role:peer:begin");
-  for (const allowed of ["the scope it names is yours", "work note", "the blocker named", "Judgment inside the scope is yours"]) {
-    expect(peer).toContain(allowed);
-  }
-  for (const forbidden of ["team start", "team stop", "accept Peer", "decide technical", "Role: Peer", "the Lead", "Team Supervisor", "SLP"]) {
-    expect(peer).not.toContain(forbidden);
-  }
-  const peerBlock = pack.match(/<!-- slp:shared:peer:begin -->([\s\S]*?)<!-- slp:shared:peer:end -->/)?.[1] ?? "";
-  expect(peerBlock).not.toBe("");
-  for (const surface of ["maestro status", "maestro work take", "maestro work note", "maestro work return"]) {
-    expect(peerBlock).toContain(surface);
-  }
-  // d894: the refusal is a verb it does not run, never a sentence about rank.
-  expect(peerBlock).toContain("`maestro work accept` is not a command you\nrun");
-  expect(peerBlock).not.toContain("maestro team start");
-  expect(peerBlock).not.toContain("maestro decide");
-
-  const recipe = await Bun.file(join(import.meta.dir, "..", "src", "plugins", "recipes", "slp.md"))
-    .text();
-  const readme = await Bun.file(join(import.meta.dir, "..", "README.md")).text();
-  for (const surface of [recipe, readme]) {
-    for (const operation of slpOperations) expect(surface).toContain(operation);
-    expect(surface).toContain("~/maestro/SLP.md");
-    expect(surface).not.toContain("advisor-<team>");
-    expect(surface).not.toContain("observer-<team>");
-    expect(surface).not.toContain("maestro-team-sensor");
-  }
-  // Doctrine review 7: a brief that opens with a capitalised "You are ..." is
-  // read by a Claude pane as the slash command /You and dropped silently.
-  const shared = pack.match(/<!-- slp:shared:begin -->([\s\S]*?)<!-- slp:shared:end -->/)?.[1] ?? "";
-  for (const surface of [shared, recipe]) {
-    expect(surface).toContain("plain lowercase sentence");
-    expect(surface).toContain("agent_status=working");
-  }
-});
+import { runCli, withFixture } from "./helpers.ts";
 
 function documentedCommands(readme: string): string[][] {
   const verbTour = readme.match(/## Verb tour\n([\s\S]*?)(?=\n## )/)?.[1] ?? "";
@@ -115,74 +45,22 @@ test("309 [lint] every README verb-tour command resolves through CLI help", asyn
   // actually works under.
 }, 30_000);
 
-test("310 [lint] supervised-team site guidance matches the registered lifecycle surface", async () => {
+test("310 [lint] the CLI reference documents term, memory, --local and HUB_UNAVAILABLE, and read-only mode documents --local", async () => {
   const docsRoot = join(import.meta.dir, "..", "site", "src", "content", "docs");
-  const setup = await Bun.file(join(docsRoot, "getting-started", "slp-setup.md")).text();
-  const guide = await Bun.file(join(docsRoot, "guides", "supervised-teams.md")).text();
-  const roles = await Bun.file(join(docsRoot, "concepts", "roles.md")).text();
-  const lanes = await Bun.file(join(docsRoot, "concepts", "lanes.md")).text();
   const readOnlyMode = await Bun.file(join(docsRoot, "guides", "read-only-mode.md")).text();
-  const scenarios = await Bun.file(join(docsRoot, "guides", "slp-scenarios.md")).text();
   const reference = await Bun.file(join(docsRoot, "reference", "cli.md")).text();
-  const combined = [setup, guide, roles, lanes, readOnlyMode, scenarios, reference].join("\n");
-
-  for (const command of slpOperations) expect(combined).toContain(command);
-  expect(guide).toContain("No model watches the team.");
-  expect(guide).toContain("## Runtime pane");
-  expect(guide).toContain("It is not an agent");
-  expect(guide).toContain("deleted at stop.");
-  expect(setup).toContain("~/maestro/SLP.md");
-  expect(setup).toContain("<project>/.maestro/SLP.md");
-  expect(scenarios).not.toContain("herdr workspace create --cwd ~/Code/rewrite");
   for (const documented of ["### `term`", "### `memory`", "--local", "HUB_UNAVAILABLE"]) {
     expect(reference).toContain(documented);
   }
   expect(readOnlyMode).toContain("--local");
+});
 
-  await withFixture(async (fixture) => {
-    await enableSlp(fixture);
-    for (const command of [
-      ["team"],
-      ["team", "start"],
-      ["team", "stop"],
-      ["status"],
-      ["work", "add"],
-      ["work", "take"],
-      ["work", "note"],
-      ["work", "return"],
-      ["work", "accept"],
-      ["decide"],
-    ]) {
-      const result = await runCli(fixture, ["help", ...command]);
-      expect({ command: command.join(" "), exitCode: result.exitCode }).toEqual({
-        command: command.join(" "),
-        exitCode: 0,
-      });
-    }
-  });
-}, 30_000);
-
-test("311 [lint] SLP v2 is the only registered team architecture and states its cooperative boundary", async () => {
+test("311 [lint] no team plugin is registered or shipped, slp included", async () => {
   const root = join(import.meta.dir, "..");
   const pluginNames = builtInPlugins.map((plugin) => plugin.name);
-  expect(pluginNames.filter((name) => name === "slp")).toEqual(["slp"]);
-  for (const retired of ["team", "team-runtime", "team-observer", "team-sensor", "team-advisor"]) {
+  for (const retired of ["slp", "team", "team-runtime", "team-observer", "team-sensor", "team-advisor"]) {
     expect(pluginNames).not.toContain(retired);
     expect(await Bun.file(join(root, "src", "plugins", `${retired}.ts`)).exists()).toBe(false);
-  }
-
-  const surfaces = await Promise.all([
-    Bun.file(join(root, "src", "plugins", "resources", "SLP.md")).text(),
-    Bun.file(join(root, "src", "plugins", "recipes", "slp.md")).text(),
-    Bun.file(join(root, "README.md")).text(),
-    Bun.file(join(root, "site", "src", "content", "docs", "guides", "supervised-teams.md")).text(),
-    Bun.file(join(root, "site", "src", "content", "docs", "concepts", "roles.md")).text(),
-    Bun.file(join(root, "site", "src", "content", "docs", "getting-started", "slp-setup.md")).text(),
-  ]);
-  for (const surface of surfaces) {
-    expect(surface).toContain("cooperative-agent protocol");
-    expect(surface).toContain("not a shell security sandbox");
-    expect(surface).toContain("direct Herdr");
   }
 });
 
@@ -340,195 +218,6 @@ test("651 [lint] maestro-council: a short Lead-only procedure with the d94 unani
   expect(work).toContain("COUNCIL_REQUEST");
 });
 
-test("docs-contract: pack v3 markers, no Observer, the room d128 model flags named, no --peer-profile or --lead-profile, OWNER.md template names the two seat files (red 11, item 9, d906)", async () => {
-  const root = join(import.meta.dir, "..");
-  const pack = await Bun.file(join(root, "src", "plugins", "resources", "SLP.md")).text();
-  expect(pack).toContain("<!-- slp:version=3 -->");
-  expect(pack).not.toContain("slp:profile:team-supervisor");
-  expect(await Bun.file(join(root, "src", "plugins", "resources", "profiles")).exists()).toBe(false);
-  for (const seat of ["lead", "peer"]) {
-    expect(pack).toContain(`<!-- slp:profile:${seat}=${seat} -->`);
-    expect(await Bun.file(join(root, "src", "plugins", "resources", "slp", `${seat}.md`)).exists()).toBe(true);
-  }
-  expect(pack).not.toContain("slp:model:");
-  expect(pack).not.toContain("slp:role:observer");
-  expect(pack).not.toContain("## Observer");
-  expect(pack).toContain("--blocked");
-  // herdr-adapter (Hub d96, d97): the runtime pane is the second attention
-  // layer and the shared section names the lines a seat may receive.
-  expect(pack).not.toMatch(/no seat or process watches panes for stalls/);
-  expect(pack).toContain("[from runtime][<work-id>]");
-  expect(pack).toContain("[attention] <seat> idle");
-  expect(pack).not.toContain("slp:watch:begin");
-  expect(pack).not.toContain("Watch Pane");
-
-  const recipe = await Bun.file(join(root, "src", "plugins", "recipes", "slp.md")).text();
-  const cli = await Bun.file(join(root, "site", "src", "content", "docs", "reference", "cli.md")).text();
-  const readme = await Bun.file(join(root, "README.md")).text();
-  expect(recipe).not.toContain("--peer-profile");
-  for (const surface of [recipe, cli]) {
-    expect(surface).not.toContain("--lead-profile");
-    expect(surface).not.toContain("--observer-model");
-    expect(surface).not.toContain("sentinel");
-  }
-  expect(cli).not.toContain("--stall repeat");
-  // room d128 (w728): a seat's model is a launch-time choice. The Hub
-  // Supervisor section of the pack, the README and the CLI reference name
-  // the team start model flags and say they change the model only, never
-  // the mandate or the pinned digest; the retired-flag refusal is gone.
-  const hub = /<!-- slp:role:hub-supervisor:begin -->([\s\S]*?)<!-- slp:role:hub-supervisor:end -->/.exec(pack)?.[1] ?? "";
-  for (const surface of [hub, readme, cli]) {
-    for (const flag of ["--lead-model", "--peer-model"]) expect(surface).toContain(flag);
-    expect(surface).not.toContain("RETIRED_FLAG");
-  }
-  expect(hub).not.toContain("--supervisor-model");
-  expect(hub).toContain("never its mandate or the pinned seat file digest");
-  expect(cli).toContain('maestro work add "<objective>" --to <peer-name> --model <model>');
-
-  await withFixture(async (fixture) => {
-    const room = await scaffoldRoom(fixture.home);
-    const owner = await Bun.file(join(room, "OWNER.md")).text();
-    for (const seat of ["`lead`", "`peer`"]) expect(owner).toContain(seat);
-    expect(owner).not.toContain("`team-supervisor`");
-    expect(owner).toContain("profiles/peer.md");
-    expect(owner).not.toContain("| rung |");
-  });
-});
-
-// seat-config-dirs R8 (d847): a Peer reaches the Lead and other Peers only
-// through recorded notes and returns; the shipped shared contract and peer
-// mandate no longer tell it to prompt panes by hand, while the Lead keeps the
-// hand-typed ask.
-test("seat-dirs-doctrine: the shipped SLP.md shared contract and peer.md drop the Peer's direct hand-prompt wording; the Lead keeps its own (R8, d847)", async () => {
-  const root = join(import.meta.dir, "..");
-  const pack = await Bun.file(join(root, "src", "plugins", "resources", "SLP.md")).text();
-  const unwrap = (text: string) => text.replaceAll(/\s+/g, " ");
-  const shared = unwrap(/<!-- slp:shared:begin -->([\s\S]*?)<!-- slp:shared:end -->/.exec(pack)?.[1] ?? "");
-  expect(shared).not.toContain("Communicate directly along the team topology");
-  expect(shared).not.toContain("When you prompt a pane by hand");
-  expect(shared).not.toContain("Hand-typed asks are allowed");
-  expect(shared).toContain("A Peer reaches the Lead and other Peers only through recorded work notes and returns");
-  expect(shared).toContain("The Lead may add a hand-typed ask");
-  expect(shared).toContain("herdr agent prompt");
-
-  const seats = join(root, "src", "plugins", "resources", "slp");
-  // room d134: the same doctrine, in words that name nobody to reach.
-  const peer = unwrap(await Bun.file(join(seats, "peer.md")).text());
-  expect(peer).not.toContain("Communicate directly");
-  expect(peer).not.toContain("herdr agent prompt");
-  expect(peer).toContain("record `maestro work note <work-id> \"<the premise, the evidence, and what the request would become>\" --blocked`");
-  expect(unwrap(block(pack, "shared:peer"))).toContain("the item stays yours, and there is no dialog to ask a question through");
-  expect(unwrap(await Bun.file(join(seats, "lead.md")).text())).toContain("Communicate directly with every Peer");
-
-  const recipe = unwrap(await Bun.file(join(root, "src", "plugins", "recipes", "slp.md")).text());
-  expect(recipe).not.toContain("The Team Supervisor, Lead, and Peers may talk directly");
-  expect(recipe).toContain("recorded work notes and returns");
-});
-
-// room d118: the Lead self-works its items by default and opens a Peer the way
-// a harness opens a sub-agent; the Lead-must-not-implement rule is replaced by
-// "may implement its own items and any item not already assigned to a Peer".
-// room d117, d898: a team is one Lead under the Hub Supervisor, which is the
-// Lead's reviewer.
-test("slp-doctrine: the shipped Lead mandate makes self-work the default and Peers sub-agent-shaped, and the pack carries the one team shape in the shared contract and the Hub Supervisor section (room d117, room d118, d898)", async () => {
-  const root = join(import.meta.dir, "..");
-  const unwrap = (text: string) => text.replaceAll(/\s+/g, " ");
-  const lead = unwrap(await Bun.file(join(root, "src", "plugins", "resources", "slp", "lead.md")).text());
-
-  // d118: implementing is the Lead's default path, not the Peer brief.
-  expect(lead).toContain("Working your own items is the default path");
-  expect(lead).toContain("You may implement your own items and any item you have not already assigned to a Peer");
-  expect(lead).toContain("Open a Peer the way a harness opens a sub-agent, never as the default path for every item");
-  expect(lead).not.toContain("never implement a Peer's item yourself");
-  expect(lead).not.toContain("Brief every Peer");
-  // What d118 does not touch: an item already delegated, context hygiene,
-  // review of every return, and acceptance that is never the Lead's own.
-  expect(lead).toContain("An item that is already a Peer's stays the Peer's");
-  expect(lead).toContain("read returns through `maestro status <work-id>`, not pane transcripts");
-  expect(lead).toContain("Review every Peer return before accepting it with `maestro work accept`");
-  expect(lead).toContain("you never accept your own");
-
-  const pack = await Bun.file(join(root, "src", "plugins", "resources", "SLP.md")).text();
-  const shared = unwrap(/<!-- slp:shared:begin -->([\s\S]*?)<!-- slp:shared:end -->/.exec(pack)?.[1] ?? "");
-  expect(shared).toContain("A team is one Lead plus the runtime pane, and the Peers the Lead opens");
-  expect(shared).toContain("The Lead's reviewer is the Hub Supervisor");
-  expect(shared).toContain("the Lead's `--blocked` note escalates to the Hub");
-  expect(shared).toContain("a Peer's reviewer is its Lead");
-  for (const gone of ["Team Supervisor", "lead-only", "supervised shape", "--lead-only"]) {
-    expect({ gone, shared }).toEqual({ gone, shared: expect.not.stringContaining(gone) });
-  }
-
-  const hub = unwrap(/<!-- slp:role:hub-supervisor:begin -->([\s\S]*?)<!-- slp:role:hub-supervisor:end -->/.exec(pack)?.[1] ?? "");
-  expect(hub).toContain("You are the Lead's reviewer");
-  expect(hub).toContain("accept it or grant `--rework` on it");
-  expect(hub).toContain("You never manage Peers directly");
-  for (const gone of ["Team Supervisor", "lead-only", "supervised team"]) {
-    expect({ gone, hub }).toEqual({ gone, hub: expect.not.stringContaining(gone) });
-  }
-
-  // The locked surface and pack version stand.
-  expect(pack).toContain("<!-- slp:version=3 -->");
-  const publicSurface = (
-    pack.match(/The public SLP surface is exactly:\n\n```text\n([\s\S]*?)\n```/)?.[1] ?? ""
-  ).split("\n");
-  expect(publicSurface).toEqual([...slpOperations]);
-});
-
-// room d122-d126: the collaboration and autonomy layer is doctrine text plus
-// one small mechanism, work note --owner. The pack version, marker lines and
-// the nine-operation surface stay byte-unchanged.
-test("slp-doctrine: the shipped pack carries the --blocked ladder and the owner walk-in, drops presence and provisional rulings, and every seat file knows its part (room d122-d126, d899)", async () => {
-  const root = join(import.meta.dir, "..");
-  const unwrap = (text: string) => text.replaceAll(/\s+/g, " ");
-  const read = async (...parts: string[]) => Bun.file(join(root, "src", "plugins", "resources", ...parts)).text();
-  const pack = await read("SLP.md");
-  const shared = unwrap(/<!-- slp:shared:begin -->([\s\S]*?)<!-- slp:shared:end -->/.exec(pack)?.[1] ?? "");
-  const hub = unwrap(/<!-- slp:role:hub-supervisor:begin -->([\s\S]*?)<!-- slp:role:hub-supervisor:end -->/.exec(pack)?.[1] ?? "");
-
-  // d122: one seat at a time, every seat filters, the Hub embodies the owner
-  // above the team.
-  expect(shared).toContain("A `--blocked` fork climbs one seat at a time and every seat filters");
-  expect(shared).toContain("a technical question is answered by the seat that owns it (a Lead decides)");
-  expect(shared).toContain("The Hub is the owner's embodiment above the team");
-  expect(shared).toContain("decides what a Hub Supervisor may decide and puts to the owner only what is hers");
-  // d123: the walk-in note.
-  expect(shared).toContain('record it first as `maestro work note <id> "owner asked: <what>" --owner`');
-  expect(shared).toContain("a provenance flag exclusive with `--blocked` and `--rework` that stops nobody, sets no blocked flag");
-  expect(shared).toContain("pushes `[from <role>][<work-id> OWNER]` one seat up");
-  expect(shared).toContain("Inside the item's objective act at once; outside it, record the `--owner` note and do not widen the item: the Lead reads the push and opens new work");
-  expect(shared).toContain("A walk-in never rewrites an objective or an acceptance, and never redefines a seat's mandate");
-
-  // The Hub section teaches no presence and no provisional ruling; one an
-  // older store holds is still listed.
-  for (const gone of ["maestro owner", "owner: here|away", "--provisional", "decision confirm", "away`"]) {
-    expect({ gone, hub }).toEqual({ gone, hub: expect.not.stringContaining(gone) });
-  }
-  expect(hub).toContain("A provisional ruling an older store still holds stays listed by `maestro status`.");
-  expect(hub).toContain("You also run the normal stop of a team, `maestro team stop <team-id> --reason \"<closing report>\"`, once its work is DONE");
-
-  // Every seat file knows the walk-in and its place on the ladder.
-  const lead = unwrap(await read("slp", "lead.md"));
-  expect(lead).toContain('`maestro work note <id> "owner asked: <what>" --owner`');
-  expect(lead).toContain("outside it open new work");
-  expect(lead).toContain("never widen the item");
-  expect(lead).toContain("a technical fork you own you decide");
-  // room d134: the walk-in reaches the Peer through the pack's Peer block, and
-  // it names no seat that opens the follow-up work.
-  const peerBlock = unwrap(block(pack, "shared:peer"));
-  expect(peerBlock).toContain('`maestro work note <work-id> "owner asked: <what>" --owner`');
-  expect(peerBlock).toContain("new work will come for it");
-  expect(peerBlock).not.toContain("the Lead opens the work");
-
-  // Byte-unchanged: version, marker lines, and the locked surface.
-  expect(pack).toContain("<!-- slp:version=3 -->");
-  expect(pack).toContain("<!-- slp:version=3 -->\n<!-- slp:profile:lead=lead -->\n<!-- slp:profile:peer=peer -->");
-  const publicSurface = (
-    pack.match(/The public SLP surface is exactly:\n\n```text\n([\s\S]*?)\n```/)?.[1] ?? ""
-  ).split("\n");
-  expect(publicSurface).toEqual([...slpOperations]);
-  expect(publicSurface).not.toContain("maestro owner");
-});
-
 // room lessons l16, l21, l22, l23, l25: the room's own evidence rule. The
 // intake line already sends a question about the room to IDENTITY.md, so the
 // corrections land there rather than in the workflow every repository reads.
@@ -604,27 +293,6 @@ test("657 [lint] WORKFLOW.md words safety clauses in the affirmative polarity (l
   expect(workflow).toContain("the condition's expiry coincides with the hazard's end");
 });
 
-// room lesson l13: an edit to profiles/lead.md while two generations were
-// RUNNING blocked every Lead peer dispatch in both teams, and nothing the room
-// reads said team start pins the seat files.
-test("658 [lint] the Hub section and the SLP recipe say team start pins both seat files, so seat file edits wait for a generation boundary (l13)", async () => {
-  const root = join(import.meta.dir, "..", "src", "plugins");
-  const unwrap = (text: string) => text.replaceAll(/\s+/g, " ");
-  const pack = await Bun.file(join(root, "resources", "SLP.md")).text();
-  const hub = unwrap(
-    /<!-- slp:role:hub-supervisor:begin -->([\s\S]*?)<!-- slp:role:hub-supervisor:end -->/
-      .exec(pack)?.[1] ?? "",
-  );
-  expect(hub).toContain("pins the bytes of both seat files");
-  expect(hub).toContain("whether or not that generation ever opens a Peer");
-  expect(hub).toContain("`SLP_SNAPSHOT_CHANGED`");
-  expect(hub).toContain("a seat file edit belongs at a generation boundary");
-  const recipe = unwrap(await Bun.file(join(root, "recipes", "slp.md")).text());
-  expect(recipe).toContain("the bytes of both seat files");
-  expect(recipe).toContain("whether or not it ever opens a Peer");
-  expect(recipe).not.toContain("every profile it referenced");
-});
-
 // room lesson l14: the room told a team the runtime was ten commits behind
 // when the true figure was one, and the team had refused maestro update partly
 // on the size of the ten. The single commit was w700, the one that changes how
@@ -655,29 +323,6 @@ test("660 [lint] the shared contract requires an acceptance clause the receiving
   expect(shared).toContain("a mechanism that seat does not control");
   expect(shared).toContain("state in advance the exact words for reporting it unproven");
   expect(shared).toContain("rather than a contract nobody can accept");
-});
-
-// room lessons l15 and l26: a stop that had to land before the peer's next
-// tool call went out as plain work notes, which wake nobody; and l8's
-// described remedy for zsh command substitution in a brief recurred, so the
-// remedy is now a shipped shell function and the improver is told to prefer a
-// mechanism over a sentence.
-test("662 [lint] the pack and the recipe name the waking channel and the file-based brief (l15, l26)", async () => {
-  const root = join(import.meta.dir, "..", "src", "plugins");
-  const unwrap = (text: string) => text.replaceAll(/\s+/g, " ");
-  const pack = await Bun.file(join(root, "resources", "SLP.md")).text();
-  const shared = unwrap(/<!-- slp:shared:begin -->([\s\S]*?)<!-- slp:shared:end -->/.exec(pack)?.[1] ?? "");
-  // w740 (d899): decide joined the four, so the count in this sentence moved
-  // with it; the rule it states - a waking operation, never a plain note - is
-  // what l15 pins and is unchanged.
-  expect(shared).toContain("An instruction whose value expires before the recipient's next action travels on one of those five waking operations, never on a plain note");
-  expect(shared).toContain("a pane inside a tool call is not a slow reader but no reader at all");
-  expect(shared).toContain("work already running cannot be stopped from outside its own pane");
-  expect(shared).toContain("`mbrief <agent> <file>` in the room's shellrc, never as an inline double-quoted argument");
-  expect(shared).toContain("zsh performs command substitution inside double quotes");
-  const recipe = unwrap(await Bun.file(join(root, "recipes", "slp.md")).text());
-  expect(recipe).toContain("`mbrief <agent> <file>` from the room's shellrc");
-  expect(recipe).toContain("never on a plain note");
 });
 
 // room d129 point 4: the two capture points are recorded, and the shared
@@ -773,11 +418,7 @@ test("674 [lint] ANTI_PATTERN.md carries the eight patterns in order and WORKFLO
   for (const section of text.split(/^## /m).slice(1)) {
     expect(section).toContain("evidence:");
   }
-  // room d134 re-worded the mandate this quotes; the balloon entry has to keep
-  // quoting what resources/slp/peer.md actually says, or its evidence is a fiction.
   expect(unwrap(text)).toContain("work you notice beyond this one is `maestro work note");
-  expect(unwrap(await Bun.file(join(root, "resources", "slp", "peer.md")).text()))
-    .toContain("work you notice beyond this one is `maestro work note");
   expect(unwrap(text)).toContain("not yet seen here");
   const workflow = unwrap(await Bun.file(join(root, "resources", "WORKFLOW.md")).text());
   expect(workflow).toContain("ANTI_PATTERN.md");
@@ -810,35 +451,12 @@ test("w736 [lint] the Hub section carries the plain note down to the Lead, its p
   expect(shared).toContain("never on a plain note");
 });
 
-// d898/d899: decide is a waking operation and bundle open --work is the design
-// signal; d906 removed the question-back pass, which ran only as a profile, so
-// no shipped text names it any more.
-test("w740 [lint] the pack carries the decide wake and the design signal, and no shipped text names the question-back pass (d898, d899, d906)", async () => {
-  const unwrap = (text: string) => text.replaceAll(/\s+/g, " ");
-  const resources = join(import.meta.dir, "..", "src", "plugins", "resources");
-  const flat = async (...parts: string[]) =>
-    unwrap(await Bun.file(join(resources, ...parts)).text());
-
-  const pack = await flat("SLP.md");
-  expect(pack).toContain(
-    "After `maestro work add`, `maestro work return`, `maestro work accept`, " +
-      "`maestro work note --rework`, and `maestro decide --work <id>` commit",
-  );
-  expect(pack).toContain("a decision wakes the seat holding the item it names, under the subject `DECIDED`");
-  expect(pack).toContain("travels on one of those five waking operations, never on a plain note");
-  expect(pack).toContain(
-    "`maestro bundle open <id> --work <work-id>` is the store's signal that a design phase has begun",
-  );
-  expect(pack).toContain("once, on the open that creates the bundle and never on a resume");
-  expect(pack).toContain("nothing at all outside a running team");
-
-  const design = unwrap(
-    await Bun.file(join(import.meta.dir, "..", "src", "plugins", "skills", "maestro-design", "SKILL.md")).text(),
-  );
-  for (const text of [pack, await flat("slp", "lead.md"), design]) {
-    expect(text).not.toContain("question-back");
-    expect(text).not.toContain("peer-questioner");
-  }
+// d906 removed the question-back pass, which ran only as a profile, so no
+// shipped text names it any more.
+test("w740 [lint] the design skill names no question-back pass (d906)", async () => {
+  const design = await Bun.file(join(import.meta.dir, "..", "src", "plugins", "skills", "maestro-design", "SKILL.md")).text();
+  expect(design).not.toContain("question-back");
+  expect(design).not.toContain("peer-questioner");
 });
 
 // project lesson l8 (w739, d896): an evidence command with its stderr thrown
@@ -941,58 +559,12 @@ const packSection = async (name: string) => {
 const resourceText = async (...path: string[]) =>
   (await Bun.file(join(import.meta.dir, "..", "src", "plugins", ...path)).text()).replaceAll(/\s+/g, " ");
 
-test("slp-article objection [lint] an evidence-backed premise objection travels on --blocked and is ruled on either way", async () => {
-  const shared = await packSection("shared");
-  expect(shared).toContain("The same note carries an objection");
-  expect(shared).toContain("a doubt it cannot yet back is a plain note and it proceeds");
-  expect(shared).toContain("The right to object is not a duty to find one");
-  expect(shared).toContain("rules on it either way with `maestro decide \"<keep|change>\" --why \"<reason>\" --work <id>`");
-  expect(shared).toContain("changing the plan needs evidence and keeping it needs a reason");
-  expect(shared).toContain("`maestro work accept <id> --outcome cancelled`");
-  expect(shared).toContain("ruling that changes what another item rests on is recorded on that item too");
-  expect(shared).toContain("A ruling that keeps the item's goal and acceptance and only relaxes a constraint or replaces a chosen design is an instruction to the holder, which continues the item under it");
-  expect(shared).toContain("When the goal or the acceptance itself falls, the holder returns what it has");
-
-  const peerBlock = await packSection("shared:peer");
-  expect(peerBlock).toContain("or evidence that the request rests on something false");
-  expect(peerBlock).toContain("The answer arrives as a `DECIDED` line on the item");
-
-  const peer = await resourceText("resources", "slp", "peer.md");
-  expect(peer).toContain("\"<the premise, the evidence, and what the request would become>\" --blocked");
-  expect(peer).toContain("A doubt you cannot yet back is a plain `maestro work note");
-  expect(peer).toContain("Nothing obliges you to find an objection");
-  expect(peer).not.toContain("proceed or wait as your own judgment says");
-});
-
-test("slp-article brief [lint] an objective tells the goal, its sourced constraints and the chosen design apart", async () => {
-  const shared = await packSection("shared");
-  expect(shared).toContain("so its reader can tell three things apart: the goal it serves");
-  expect(shared).toContain("the constraints that bind it, each with where it comes from");
-  expect(shared).toContain("named as a choice the reader may question with evidence");
-  const lead = await resourceText("resources", "slp", "lead.md");
-  expect(lead).toContain("what to build and the goal it serves, the constraints and any chosen design told apart as the shared contract says");
-  const peer = await resourceText("resources", "slp", "peer.md");
-  expect(peer).toContain("A constraint it traces to the owner or to a decision binds you");
-  expect(peer).toContain("is a premise like any other and you may question it with evidence");
-});
-
 test("slp-article parachute [lint] ANTI_PATTERN.md names the parachute and pre-solve covers the fixed review brief", async () => {
   const text = await resourceText("resources", "ANTI_PATTERN.md");
   expect(text).toContain("## parachute A design choice made by one seat travels down later briefs as if it were a requirement");
   expect(text).toContain("https://vhlam.com/article/agent-orchestration-multi-agent-slp");
   expect(text).toContain("a review brief that fixes the hypothesis, the criterion and the answer shape in advance");
   expect(await resourceText("resources", "WORKFLOW.md")).toContain("holds the eight named");
-});
-
-test("slp-article evidence [lint] a return names the state its evidence was taken on and a reviewer accepts only that state", async () => {
-  const shared = await packSection("shared");
-  expect(shared).toContain("A return names the state its evidence was taken on");
-  expect(shared).toContain("a measurement whose conditions differed between runs");
-  expect(shared).toContain("a message that a resource is free is not evidence that it is");
-  const peerBlock = await packSection("shared:peer");
-  expect(peerBlock).toContain("the evidence that it works and the commit or diff it was taken on");
-  const peer = await resourceText("resources", "slp", "peer.md");
-  expect(peer).toContain("what proves it and on which state of the code it was proven");
 });
 
 test("slp-article hub-escalation [lint] the Hub section tells an unnamed Hub where a waiting escalation shows", async () => {

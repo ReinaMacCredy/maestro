@@ -1,8 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { enableSlp, runCli, withFixture, type Fixture } from "./helpers.ts";
+import { runCli, withFixture, type Fixture } from "./helpers.ts";
 
 function storePath(fixture: Fixture): string {
   return join(fixture.repo, ".maestro", "maestro.db");
@@ -172,13 +171,6 @@ test("d894 a store whose ledgers already share ids shows them as before, and ope
     expect(pluginOff.stdout).toContain("plain decision");
     expect(pluginOff.stdout).toContain(`${decision} [team] by lead (project store)\nwork: none\nchoice: slp ruling\nwhy: why`);
     expect(pluginOff.stdout).toContain("maestro plugin enable slp");
-    await enableSlp(fixture);
-    const observedDecision = await runCli(fixture, ["decision", "show", decision], { MAESTRO_READ_ONLY: "1" });
-    expect(observedDecision.exitCode).toBe(0);
-    expect(observedDecision.stdout).toContain("plain decision");
-    expect(observedDecision.stdout).toContain("slp ruling");
-    expect(observedDecision.stdout).not.toContain("maestro plugin enable slp");
-    await rm(join(fixture.home, ".maestro", "config"));
     withDatabase(path, (database) => {
       expect(database.query("SELECT name FROM sqlite_master WHERE name = 'id_counters'").get()).toBeNull();
     });

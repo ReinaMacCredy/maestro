@@ -2,9 +2,7 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { scaffoldRoom } from "../src/plugins/room.ts";
-import { installFakeHerdr } from "./helpers-herdr.ts";
-import { type Fixture, idFrom, initializeGitRepository, runCli, runCliAt, withFixture } from "./helpers.ts";
+import { type Fixture, idFrom, initializeGitRepository, runCli, withFixture } from "./helpers.ts";
 
 // Hub finding F4 (w734): bundle open --work checked the non-SLP work table
 // only, so an id the project store holds as an slp_work row - every id an SLP
@@ -22,15 +20,12 @@ function failure(stderr: string): { code: string; message: string } {
 test("bundle open --work accepts an SLP work id and still refuses an unknown one (Hub finding F4)", async () => {
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
-    const room = await scaffoldRoom(fixture.home);
-    expect(
-      (await runCliAt(fixture, room, ["room", "mark"], { MAESTRO_ROOM_SCAFFOLD: "1", MAESTRO_SESSION_NONE: "1" }))
-        .exitCode,
-    ).toBe(0);
-    const fake = await installFakeHerdr(fixture);
-    const started = await runCliAt(fixture, room, ["team", "start", fixture.repo, "Bundle link", "--json"], fake.env);
-    expect(started.exitCode).toBe(0);
-    const slpWorkId = envelope<{ work: { id: string } }>(started.stdout).work.id;
+    expect((await runCli(fixture, ["work", "add", "plain item"])).exitCode).toBe(0);
+    const slpWorkId = "w7";
+    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    database.exec("CREATE TABLE slp_work (id TEXT PRIMARY KEY)");
+    database.query("INSERT INTO slp_work VALUES (?)").run(slpWorkId);
+    database.close();
 
     const opened = await runCli(fixture, ["bundle", "open", "slp-linked", "--work", slpWorkId, "--json"]);
     expect(opened.stderr).toBe("");

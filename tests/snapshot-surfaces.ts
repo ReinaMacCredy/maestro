@@ -1,8 +1,7 @@
 // Interface surfaces the cleanup must not move: the help text of every verb and
-// subverb, the store schema, the shipped resource bytes, the SLP.md markers the
-// code greps for, and every error code the CLI can throw. Each surface renders
-// to one deterministic string; tests/interface-snapshot.test.ts byte-compares it
-// against tests/snapshots/.
+// subverb, the store schema, the shipped resource bytes, and every error code
+// the CLI can throw. Each surface renders to one deterministic string;
+// tests/interface-snapshot.test.ts byte-compares it against tests/snapshots/.
 //
 // Nothing here records a file path alongside what it found. A cleanup that moves
 // a declaration between files is exactly what these phases do, and a snapshot
@@ -10,9 +9,9 @@
 // name is the thing worth catching.
 
 import { Database } from "bun:sqlite";
-import { readdir, readFile, rm } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { enableSlp, runCli, withFixture, type Fixture } from "./helpers.ts";
+import { runCli, withFixture, type Fixture } from "./helpers.ts";
 
 const repoRoot = join(import.meta.dir, "..");
 export const snapshotDirectory = join(import.meta.dir, "snapshots");
@@ -63,28 +62,14 @@ export async function helpSurface(fixture: Fixture): Promise<string> {
   return `${sections.join("\n").trimEnd()}\n`;
 }
 
-// help.txt is read with the slp plugin off, its default (d879); this keeps every help page the plugin adds or changes.
-export async function slpHelpSurface(fixture: Fixture): Promise<string> {
-  const sections = (text: string) => text.trimEnd().split(/\n(?=### )/);
-  const off = new Set(sections(await helpSurface(fixture)));
-  await enableSlp(fixture);
-  try {
-    return `${sections(await helpSurface(fixture)).filter((section) => !off.has(section)).join("\n")}\n`;
-  } finally {
-    await rm(join(fixture.home, ".maestro", "config"));
-  }
-}
-
 // ----------------------------------------------------------------- schema
 
 function collapse(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-// Only the tables a plain CLI run creates can be dumped from a real store: the
-// slp_* and team_* tables are migrated on the first team operation, which needs
-// a Herdr pane. declaredSchemaObjects covers those by name; VERIFY.md carries
-// the hand-review that covers their columns.
+// Only the tables a plain CLI run creates can be dumped from a real store;
+// declaredSchemaObjects covers the rest by name.
 export async function schemaSurface(fixture: Fixture): Promise<string> {
   await runCli(fixture, ["work", "add", "snapshot probe"]);
   const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
@@ -140,12 +125,6 @@ export async function resourcesSurface(): Promise<string> {
   return `${lines.join("\n")}\n`;
 }
 
-export async function slpMarkersSurface(): Promise<string> {
-  const text = await readFile(join(repoRoot, "src", "plugins", "resources", "SLP.md"), "utf8");
-  const markers = text.split("\n").filter((line) => /^<!--\s*slp:/.test(line.trim()));
-  return `${markers.map((line) => line.trim()).join("\n")}\n`;
-}
-
 // ------------------------------------------------------------ error codes
 
 export async function errorCodesSurface(): Promise<string> {
@@ -168,9 +147,7 @@ export async function errorCodesSurface(): Promise<string> {
 //
 // Value exports come from Bun's transpiler, which is a real parse. It erases
 // type-only exports, so those are read off the two forms this repo actually
-// uses. The set holds 314 names against the shape tool's 315 because
-// `SlpRuntimeError` is declared in herdr-client.ts and re-exported by
-// slp-runtime.ts, and the tool keys by file-and-name while this keys by name.
+// uses.
 export async function exportedNamesSurface(): Promise<string> {
   const transpiler = new Bun.Transpiler({ loader: "ts" });
   const names = new Set<string>();
@@ -199,11 +176,9 @@ export interface Surface {
 
 export const surfaces: Surface[] = [
   { name: "help.txt", render: helpSurface },
-  { name: "help-slp.txt", render: slpHelpSurface },
   { name: "schema.txt", render: schemaSurface },
   { name: "schema-objects.txt", render: () => declaredSchemaObjectsSurface() },
   { name: "resources.txt", render: () => resourcesSurface() },
-  { name: "slp-markers.txt", render: () => slpMarkersSurface() },
   { name: "error-codes.txt", render: () => errorCodesSurface() },
   { name: "exports.txt", render: () => exportedNamesSurface() },
 ];

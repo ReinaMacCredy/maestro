@@ -109,3 +109,10 @@ test("33 install writes a portable version commit and ISO date stamp inside the 
     expect(stampText).not.toContain(fixture.repo);
   });
 });
+
+test("package-json: no dependencies key (red 10, A5)", async () => {
+  const packageJson = JSON.parse(
+    await readFile(join(import.meta.dir, "..", "package.json"), "utf8"),
+  ) as Record<string, unknown>;
+  expect("dependencies" in packageJson).toBe(false);
+});

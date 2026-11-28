@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { seatLaunchPath } from "../src/plugins/slp/seats.ts";
-import { enableSlp, prepareInstallFixture, runCli, withFixture } from "./helpers.ts";
+import { prepareInstallFixture, runCli, withFixture } from "./helpers.ts";
 
 const OWNER = { MAESTRO_SESSION_ID: "eperm-owner", MAESTRO_SESSION_PID: "1" };
 const PEER = {
@@ -205,38 +203,5 @@ test("63 [lint] install leaves repository instructions owner-managed", async () 
     expect(await Bun.file(join(fixture.repo, "AGENTS.md")).exists()).toBe(false);
     expect(await Bun.file(join(fixture.repo, "CLAUDE.md")).exists()).toBe(false);
     expect(await Bun.file(join(fixture.home, "maestro", "SLP.md")).exists()).toBe(true);
-  });
-});
-
-test("289 [lint] recipe and installed Hub expose the same simplified SLP roles", async () => {
-  await withFixture(async (fixture) => {
-    await enableSlp(fixture);
-    const { path } = await prepareInstallFixture(fixture);
-    const recipe = await runCli(fixture, ["recipe", "show", "slp"]);
-    expect(recipe.exitCode).toBe(0);
-    for (const heading of ["### Hub Supervisor", "### Lead", "### Peer"]) {
-      expect(recipe.stdout).toContain(heading);
-    }
-    expect(recipe.stdout).not.toContain("### Team Supervisor");
-    expect(recipe.stdout).toContain("OPEN -> ACTIVE -> RETURNED -> DONE");
-    expect(recipe.stdout).toContain("~/maestro/SLP.md");
-    expect(recipe.stdout).not.toContain("advisor-<team>");
-    expect(recipe.stdout).not.toContain("observer-<team>");
-
-    const installed = await runCli(fixture, ["install"], { PATH: path });
-    expect(installed.exitCode).toBe(0);
-    const room = await readFile(join(fixture.home, "maestro", "AGENTS.md"), "utf8");
-    const pack = await readFile(join(fixture.home, "maestro", "SLP.md"), "utf8");
-    expect(room).toContain("This workspace is the Hub Supervisor.");
-    expect(room).toContain("read `SLP.md`");
-    // Hub d91/d98: the seat mandate lives in the seat launch file, not in the
-    // pack, whose inert slp:profile marker lines stay for packs already written.
-    expect(pack).toContain("<!-- slp:version=3 -->");
-    expect(pack).toContain("<!-- slp:profile:lead=lead -->");
-    expect(pack).not.toContain("slp:profile:team-supervisor");
-    expect(pack).not.toContain("## Team Supervisor");
-    expect(
-      await readFile(seatLaunchPath(fixture.home, "claude", "lead"), "utf8"),
-    ).toContain("Role: Lead.");
   });
 });

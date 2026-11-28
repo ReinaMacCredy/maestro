@@ -381,3 +381,34 @@ test("261 watch is absent and returns the ordinary UNKNOWN_VERB error", async ()
     expect(error.message).toContain("unknown verb: watch");
   });
 });
+
+for (const [args, verb] of [
+  [["team", "start"], "team"],
+  [["slp", "status"], "slp"],
+  [["decide", "keep the room"], "decide"],
+  [["status"], "status"],
+  [["work", "take", "w1"], "work take"],
+  [["work", "return", "w1"], "work return"],
+  [["work", "accept", "w1"], "work accept"],
+] as const) {
+  test(`${verb} left with the slp plugin and returns the ordinary UNKNOWN_VERB error`, async () => {
+    await withFixture(async (fixture) => {
+      const ran = await runCli(fixture, [...args]);
+
+      expect(ran.exitCode).toBe(2);
+      const error = errorFrom(ran);
+      expect(error.code).toBe("UNKNOWN_VERB");
+      expect(error.verb).toBe(verb);
+      expect(error.message).toContain(`unknown verb: ${verb}`);
+    });
+  });
+}
+
+test("plugin list has no slp row", async () => {
+  await withFixture(async (fixture) => {
+    const listed = await runCli(fixture, ["plugin", "list"]);
+
+    expect(listed.exitCode).toBe(0);
+    expect(listed.stdout).not.toMatch(/^\s*slp\b/m);
+  });
+});

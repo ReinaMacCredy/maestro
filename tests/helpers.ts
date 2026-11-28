@@ -88,22 +88,6 @@ export async function runInstalledCliAt(
   );
 }
 
-// Runs the CLI under a parent process that keeps `env` but strips
-// HERDR_PANE_ID from the child; see tests/stripped-parent.ts (d770).
-export async function runCliBehindStrippedParentAt(
-  fixture: Fixture,
-  cwd: string,
-  args: string[],
-  env: Record<string, string | undefined> = {},
-): Promise<CliResult> {
-  return spawnCli(
-    fixture,
-    [process.execPath, join(import.meta.dir, "stripped-parent.ts"), cli, ...args],
-    cwd,
-    env,
-  );
-}
-
 async function runCliBinary(
   fixture: Fixture,
   binary: string,
@@ -291,15 +275,6 @@ export async function writeConfig(
   await writeFile(
     join(fixture.repo, ".maestro", "config"),
     `${JSON.stringify({ plugins })}\n`,
-  );
-}
-
-// The slp plugin is off by default (d879); a fixture that runs a team turns it on for the whole fixture home, the room and every project included.
-export async function enableSlp(fixture: Fixture): Promise<void> {
-  await mkdir(join(fixture.home, ".maestro"), { recursive: true });
-  await writeFile(
-    join(fixture.home, ".maestro", "config"),
-    `${JSON.stringify({ plugins: [{ name: "slp", disabled: false }] })}\n`,
   );
 }
 

@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { scaffoldRoom } from "../src/plugins/room.ts";
 import { formatSkillSync, materializeSkills, skillNames } from "../src/plugins/skills.ts";
 import {
-  enableSlp,
   idFrom,
   prepareInstallFixture,
   runCli,
@@ -520,57 +519,6 @@ test("442 install preserves review-date frontmatter in every method skill", asyn
       expect(sourceDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(frontmatter).toContain(`review-date: ${sourceDate}`);
     }
-  });
-});
-
-test("242 owner preferences are immutable Hub decisions whose replacements preserve history", async () => {
-  await withFixture(async (fixture) => {
-    await enableSlp(fixture);
-    const { path } = await prepareInstallFixture(fixture);
-    await runCli(fixture, ["install"], { PATH: path });
-    const room = join(fixture.home, "maestro");
-    const owner = await readFile(join(room, "OWNER.md"), "utf8");
-    expect(owner).toContain("maestro decide");
-    expect(owner).toContain("--replaces");
-
-    const first = await runInstalledCliAt(
-      fixture,
-      room,
-      [
-        "decide",
-        "Prefer terse project briefs",
-        "--why",
-        "the owner asked for less noise",
-      ],
-      { PATH: path },
-    );
-    const firstId = idFrom(first);
-    const reversal = await runInstalledCliAt(
-      fixture,
-      room,
-      [
-        "decide",
-        "Prefer detailed project briefs",
-        "--why",
-        "the owner reversed the earlier preference",
-        "--replaces",
-        firstId,
-      ],
-      { PATH: path },
-    );
-    const reversalId = idFrom(reversal);
-    const database = new Database(join(room, ".maestro", "maestro.db"), { readonly: true });
-    expect(
-      database
-        .query<{ id: string; replaces_id: string | null }, []>(
-          "SELECT id, replaces_id FROM slp_decisions ORDER BY id",
-        )
-        .all(),
-    ).toEqual([
-      { id: firstId, replaces_id: null },
-      { id: reversalId, replaces_id: firstId },
-    ]);
-    database.close();
   });
 });
 

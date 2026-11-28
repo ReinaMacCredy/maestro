@@ -1,11 +1,10 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { chmod, cp, mkdir, readdir, readFile, readlink, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { resolveHomeDirectory } from "../src/plugins/home.ts";
-import { seatConfigRoot, seatLaunchPath, seatTokenPath, writeSecretFile } from "../src/plugins/slp/seats.ts";
-import { enableSlp, hostEnvironment, idFrom, prepareInstallFixture, runCli, runInstalledCliAt, storedSessions, withFixture } from "./helpers.ts";
+import { hostEnvironment, idFrom, prepareInstallFixture, runCli, runInstalledCliAt, storedSessions, withFixture } from "./helpers.ts";
 
 const roomTrustPrefix = "room Codex setup:";
 const shellSourceLine =
@@ -516,102 +515,21 @@ test("313 scripts/install.sh --help prints usage and exits before touching the m
   });
 });
 
-test("seat-render: install writes each seat's Claude agent file and Codex session file, is byte-stable, and uninstall removes exactly what it wrote while user files stay untouched (A1, d906)", async () => {
-  await withFixture(async (fixture) => {
-    await enableSlp(fixture);
-    const { path } = await prepareInstallFixture(fixture);
-    const claudeAgents = join(fixture.home, ".claude", "agents");
-    const codexHome = join(fixture.home, ".codex");
-    const codexAgents = join(codexHome, "agents");
-    await mkdir(claudeAgents, { recursive: true });
-    await mkdir(codexAgents, { recursive: true });
-    const userFiles = new Map([
-      [join(codexHome, "steyg.config.toml"), 'model = "claude-opus-5"\nmodel_provider = "steyg"\n'],
-      [join(codexAgents, "reviewer.toml"), 'name = "Reviewer"\ndeveloper_instructions = "review"\n'],
-      [join(claudeAgents, "custom.md"), "---\nname: custom\n---\nhand written\n"],
-    ]);
-    for (const [file, content] of userFiles) await writeFile(file, content);
-    await mkdir(join(fixture.home, "maestro", "profiles"), { recursive: true });
-    await writeFile(
-      join(fixture.home, "maestro", "profiles", "lead.md"),
-      "---\nharness: claude\nmodel: sonnet\neffort: high\npermission: acceptEdits\ndescription: fixture lead\n---\nRole: fixture lead.\n",
-    );
-
-    const installed = await runCli(fixture, ["install"], { PATH: path });
-    expect(installed.exitCode).toBe(0);
-    expect(installed.stdout).toContain("seat dirs:");
-    expect(installed.stdout).not.toContain("retired");
-
-    const leadClaude = await readFile(seatLaunchPath(fixture.home, "claude", "lead"), "utf8");
-    expect(leadClaude.startsWith("---\nname: maestro-lead\ndescription: \"fixture lead\"\nmodel: sonnet\neffort: high\npermissionMode: acceptEdits\n---\n\n")).toBe(true);
-    expect(leadClaude).toContain("## Shared contract");
-    expect(leadClaude.trimEnd().endsWith("Role: fixture lead.")).toBe(true);
-    const leadSession = await readFile(seatLaunchPath(fixture.home, "codex", "lead"), "utf8");
-    expect(leadSession).toContain('model = "sonnet"\n');
-    expect(leadSession).toContain('model_reasoning_effort = "high"\n');
-    expect(leadSession).toContain('developer_instructions = """\n');
-    expect(leadSession).toContain("Role: fixture lead.");
-
-    // model: default omits the model line on both carriers.
-    for (const file of [seatLaunchPath(fixture.home, "claude", "peer"), seatLaunchPath(fixture.home, "codex", "peer")]) {
-      expect(await readFile(file, "utf8")).not.toMatch(/^model[ :]/m);
-    }
-    expect((await readdir(claudeAgents)).filter((entry) => entry.startsWith("maestro-"))).toEqual([]);
-    expect((await readdir(codexAgents)).filter((entry) => entry.startsWith("maestro-"))).toEqual([]);
-
-    const seatAgents = ["lead", "peer"].map((seat) => join(seatConfigRoot(fixture.home), seat, "agents"));
-    const snapshot = async () => {
-      const files = new Map<string, string>();
-      for (const directory of [claudeAgents, ...seatAgents, codexHome, codexAgents]) {
-        if (!existsSync(directory)) continue;
-        for (const entry of (await readdir(directory)).sort()) {
-          const file = join(directory, entry);
-          if ((await stat(file)).isFile()) files.set(file, await readFile(file, "utf8"));
-        }
-      }
-      return files;
-    };
-    const afterFirst = await snapshot();
-    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
-    expect(await snapshot()).toEqual(afterFirst);
-
-    const uninstalled = await runCli(fixture, ["uninstall"], { PATH: path });
-    expect(uninstalled.exitCode).toBe(0);
-    const afterUninstall = await snapshot();
-    const written = [...afterFirst.keys()].filter((file) => /\/maestro-[^/]+$/.test(file));
-    expect(written.length).toBe(4);
-    for (const file of written) expect(afterUninstall.has(file)).toBe(false);
-    for (const [file, content] of afterFirst) {
-      if (!written.includes(file)) expect(afterUninstall.get(file)).toBe(content);
-    }
-    for (const [file, content] of userFiles) {
-      expect(afterFirst.get(file)).toBe(content);
-      expect(afterUninstall.get(file)).toBe(content);
-    }
-  });
-}, 30_000);
-
 // d906: maestro ships no sub-agent definitions, so install removes the ones an
 // earlier install rendered - recognised by the lines the renderer wrote, never
 // by the file name alone.
 test("retire-agent-files: install removes the maestro-* agent files an earlier install rendered, keeps a hand-written maestro- file without the renderer's lines, reports the count once, and a second install says nothing (d906)", async () => {
   await withFixture(async (fixture) => {
-    await enableSlp(fixture);
     const { path } = await prepareInstallFixture(fixture);
     const claudeAgents = join(fixture.home, ".claude", "agents");
     const codexHome = join(fixture.home, ".codex");
     const codexAgents = join(codexHome, "agents");
-    const peerAgents = join(seatConfigRoot(fixture.home), "peer", "agents");
-    const retiredSeatAgents = join(seatConfigRoot(fixture.home), "team-supervisor", "agents");
-    for (const directory of [claudeAgents, codexAgents, peerAgents, retiredSeatAgents]) await mkdir(directory, { recursive: true });
+    for (const directory of [claudeAgents, codexAgents]) await mkdir(directory, { recursive: true });
     const rendered = new Map([
       [join(claudeAgents, "maestro-delegate.md"), '---\nname: maestro-delegate\ndescription: "Delegate"\nmodel: opus\n---\n\nRole: Delegate.\n'],
       [join(claudeAgents, "maestro-lead.md"), '---\nname: maestro-lead\ndescription: "old seat file"\n---\n\nRole: Lead.\n'],
       [join(codexAgents, "maestro-delegate.toml"), 'name = "maestro-delegate"\ndescription = "Delegate"\nmodel = "opus"\ndeveloper_instructions = """\nRole: Delegate.\n"""\n'],
       [join(codexAgents, "maestro-peer.toml"), 'name = "maestro-peer"\ndescription = "bounded execution"\ndeveloper_instructions = """\nRole: Peer.\n"""\n'],
-      [join(codexHome, "maestro-peer-delegate.config.toml"), 'model = "opus"\ndeveloper_instructions = """\nRole: Delegate.\n"""\n'],
-      [join(peerAgents, "maestro-peer-delegate.md"), '---\nname: maestro-peer-delegate\ndescription: "Delegate"\n---\n\nRole: Delegate.\n'],
-      [join(retiredSeatAgents, "maestro-team-supervisor.md"), '---\nname: maestro-team-supervisor\ndescription: "a seat an earlier version had"\n---\n\nRole: Team Supervisor.\n'],
     ]);
     const handWritten = new Map([
       [join(claudeAgents, "maestro-mine.md"), "---\nname: my-own-agent\n---\nhand written\n"],
@@ -625,14 +543,9 @@ test("retire-agent-files: install removes the maestro-* agent files an earlier i
 
     const first = await runCli(fixture, ["install"], { PATH: path });
     expect({ exitCode: first.exitCode, stderr: first.stderr }).toMatchObject({ exitCode: 0 });
-    expect(first.stdout.match(/retired \d+ maestro agent files/g)).toEqual(["retired 7 maestro agent files"]);
+    expect(first.stdout.match(/retired \d+ maestro agent files/g)).toEqual(["retired 4 maestro agent files"]);
     for (const file of rendered.keys()) expect({ file, exists: existsSync(file) }).toEqual({ file, exists: false });
     for (const [file, content] of handWritten) expect(await readFile(file, "utf8")).toBe(content);
-    for (const seat of ["lead", "peer"] as const) {
-      for (const harness of ["claude", "codex"] as const) {
-        expect(existsSync(seatLaunchPath(fixture.home, harness, seat))).toBe(true);
-      }
-    }
 
     const second = await runCli(fixture, ["install"], { PATH: path });
     expect(second.exitCode).toBe(0);
@@ -640,204 +553,3 @@ test("retire-agent-files: install removes the maestro-* agent files an earlier i
     for (const [file, content] of handWritten) expect(await readFile(file, "utf8")).toBe(content);
   });
 }, 30_000);
-
-// seat-config-dirs R4 (d848, d849): a seat dir's skills/ is the seat's skills:
-// list, resolved in ~/maestro/skills then ~/.claude/skills; a stale link goes;
-// projects and plugins reach ~/.claude; .claude.json marks onboarding done with
-// no MCP servers.
-test("pstack-port: an owner seat file that still lists a retired skill installs, and the seat links skip that skill (d863)", async () => {
-  await withFixture(async (fixture) => {
-    await enableSlp(fixture);
-    const { path } = await prepareInstallFixture(fixture);
-    await mkdir(join(fixture.home, "maestro", "profiles"), { recursive: true });
-    await writeFile(
-      join(fixture.home, "maestro", "profiles", "lead.md"),
-      "---\nharness: claude\nmodel: opus\nskills: [maestro-work, maestro-explore, maestro-diagnose]\n---\nRole: owner lead.\n",
-    );
-
-    const installed = await runCli(fixture, ["install"], { PATH: path });
-    expect(installed.exitCode).toBe(0);
-    const leadLinks = (await readdir(join(seatConfigRoot(fixture.home), "lead", "skills"))).sort();
-    expect(leadLinks).toContain("maestro-work");
-    expect(leadLinks).not.toContain("maestro-explore");
-    expect(leadLinks).not.toContain("maestro-diagnose");
-  });
-});
-
-test("seat-dirs-links: install renders skills/ from the seat's skills: list, removes a stale link, links projects and plugins to ~/.claude and writes .claude.json with mcpServers {} (R4)", async () => {
-  await withFixture(async (fixture) => {
-    await enableSlp(fixture);
-    const { path } = await prepareInstallFixture(fixture);
-    const ownerSkill = join(fixture.home, ".claude", "skills", "owner-skill");
-    await mkdir(ownerSkill, { recursive: true });
-    await writeFile(join(ownerSkill, "SKILL.md"), "---\nname: owner-skill\n---\nowner\n");
-    await mkdir(join(fixture.home, "maestro", "profiles"), { recursive: true });
-    await writeFile(
-      join(fixture.home, "maestro", "profiles", "peer.md"),
-      "---\nharness: codex\nmodel: default\nskills: [maestro-work, maestro-verify, maestro-bundle, owner-skill]\n---\n",
-    );
-    const peerDir = join(seatConfigRoot(fixture.home), "peer");
-    await mkdir(join(peerDir, "skills"), { recursive: true });
-    await symlink(join(fixture.home, "nowhere"), join(peerDir, "skills", "stale-skill"));
-
-    const installed = await runCli(fixture, ["install"], { PATH: path });
-    expect(installed.exitCode).toBe(0);
-
-    const links = (await readdir(join(peerDir, "skills"))).sort();
-    expect(links).toEqual(["maestro-bundle", "maestro-verify", "maestro-work", "owner-skill"]);
-    expect(await readlink(join(peerDir, "skills", "maestro-work"))).toBe(join(fixture.home, "maestro", "skills", "maestro-work"));
-    expect(await readlink(join(peerDir, "skills", "owner-skill"))).toBe(ownerSkill);
-    expect(existsSync(join(peerDir, "skills", "maestro-work", "SKILL.md"))).toBe(true);
-    const leadLinks = (await readdir(join(seatConfigRoot(fixture.home), "lead", "skills"))).sort();
-    expect(leadLinks).toEqual(["maestro-council", "maestro-design", "maestro-work"]);
-
-    for (const seat of ["lead", "peer"]) {
-      const directory = join(seatConfigRoot(fixture.home), seat);
-      expect(await readlink(join(directory, "projects"))).toBe(join(fixture.home, ".claude", "projects"));
-      expect(await readlink(join(directory, "plugins"))).toBe(join(fixture.home, ".claude", "plugins"));
-      expect(JSON.parse(await readFile(join(directory, ".claude.json"), "utf8"))).toEqual({
-        hasCompletedOnboarding: true,
-        mcpServers: {},
-      });
-    }
-    // Claude Code owns .claude.json once it exists: a second install leaves it alone.
-    await writeFile(join(peerDir, ".claude.json"), JSON.stringify({ hasCompletedOnboarding: true, mcpServers: {}, projects: { x: 1 } }));
-    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
-    expect(JSON.parse(await readFile(join(peerDir, ".claude.json"), "utf8"))).toEqual({ hasCompletedOnboarding: true, mcpServers: {}, projects: { x: 1 } });
-  });
-}, 30_000);
-
-// seat-config-dirs R5 (d846, A1, A2): the token arrives on stdin and lands only
-// in the 0600 token file and each seat settings env; install output never
-// carries it; doctor reports it; the owner's user settings stay byte for byte.
-test("seat-dirs-token: install --seat-token from stdin writes the 0600 token file, never prints the token, doctor reports missing then present, and ~/.claude/settings.json plus ~/.claude.json are byte-identical across install (R5)", async () => {
-  await withFixture(async (fixture) => {
-    await enableSlp(fixture);
-    const { path } = await prepareInstallFixture(fixture);
-    const userSettings = join(fixture.home, ".claude", "settings.json");
-    const userClaudeJson = join(fixture.home, ".claude.json");
-    await mkdir(join(fixture.home, ".claude"), { recursive: true });
-    const userSettingsText = JSON.stringify({
-      model: "opus",
-      hooks: {
-        SessionStart: [
-          { matcher: "*", hooks: [{ type: "command", command: `bash '${join(fixture.home, ".claude", "hooks", "herdr-agent-state.sh")}' session`, timeout: 10 }] },
-          { hooks: [{ type: "command", command: "echo other" }] },
-        ],
-      },
-    }, null, 2);
-    const userClaudeJsonText = '{"hasCompletedOnboarding":true,"numStartups":42,"projects":{"/x":{"allowedTools":[]}}}';
-    await writeFile(userSettings, userSettingsText);
-    await writeFile(userClaudeJson, userClaudeJsonText);
-    const token = "sk-ant-oat01-R5-secret-token-value";
-
-    const withoutToken = await runCli(fixture, ["install"], { PATH: path });
-    expect(withoutToken.exitCode).toBe(0);
-    expect(withoutToken.stdout).toContain("--seat-token");
-    expect(withoutToken.stdout).toContain(seatTokenPath(fixture.home));
-    const missing = await runCli(fixture, ["doctor"], { PATH: path });
-    expect(missing.exitCode).toBe(0);
-    expect(missing.stdout).toContain("seat token: missing");
-    const peerSettingsBefore = JSON.parse(await readFile(join(seatConfigRoot(fixture.home), "peer", "settings.json"), "utf8")) as { env: Record<string, string> };
-    expect("CLAUDE_CODE_OAUTH_TOKEN" in peerSettingsBefore.env).toBe(false);
-
-    const empty = await runCli(fixture, ["install", "--seat-token"], { PATH: path }, "  \n");
-    expect(empty.exitCode).toBe(1);
-    expect(JSON.parse(empty.stderr).error.code).toBe("SEAT_TOKEN_EMPTY");
-    expect(existsSync(seatTokenPath(fixture.home))).toBe(false);
-
-    const installed = await runCli(fixture, ["install", "--seat-token"], { PATH: path }, `${token}\n`);
-    expect(installed.exitCode).toBe(0);
-    expect(installed.stdout).not.toContain(token);
-    expect(installed.stderr).not.toContain(token);
-    expect(installed.stdout).not.toContain("--seat-token");
-    expect(await readFile(seatTokenPath(fixture.home), "utf8")).toBe(token);
-    expect((await stat(seatTokenPath(fixture.home))).mode & 0o777).toBe(0o600);
-    for (const seat of ["lead", "peer"]) {
-      const settings = JSON.parse(await readFile(join(seatConfigRoot(fixture.home), seat, "settings.json"), "utf8")) as { env: Record<string, string>; hooks: unknown };
-      expect({ seat, token: settings.env.CLAUDE_CODE_OAUTH_TOKEN }).toEqual({ seat, token });
-      // A6: the owner's own herdr hook group is the one carried, the other group is not.
-      expect(settings.hooks).toEqual({
-        SessionStart: [{ matcher: "*", hooks: [{ type: "command", command: `bash '${join(fixture.home, ".claude", "hooks", "herdr-agent-state.sh")}' session`, timeout: 10 }] }],
-      });
-    }
-    const present = await runCli(fixture, ["doctor"], { PATH: path });
-    expect(present.exitCode).toBe(0);
-    expect(present.stdout).toContain("seat token: present");
-    expect(present.stdout).not.toContain(token);
-
-    // A plain install keeps the token and re-renders it.
-    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
-    expect(await readFile(seatTokenPath(fixture.home), "utf8")).toBe(token);
-    expect(await readFile(join(seatConfigRoot(fixture.home), "lead", "settings.json"), "utf8")).toContain(token);
-
-    // A1: nothing outside maestro-managed paths changed.
-    expect(await readFile(userSettings, "utf8")).toBe(userSettingsText);
-    expect(await readFile(userClaudeJson, "utf8")).toBe(userClaudeJsonText);
-  });
-}, 60_000);
-
-// seat-config-dirs R15 (d855 rule 4): under umask 022 a default write lands
-// 0644 and a default mkdir 0755 before any chmod (SEC-3), and the seat
-// .claude.json had no chmod at all (SEC-5); every seat secret file is created
-// 0600 and every seat dir 0700, and a pre-existing file is brought to 0600.
-test("seat-dirs-modes: under umask 022 install --seat-token leaves the token file, every seat settings.json and every seat .claude.json at 0600 and the seat root and dirs at 0700, a pre-existing 0644 .claude.json and settings.json included (R15, d855)", async () => {
-  const previous = process.umask(0o022);
-  try {
-    await withFixture(async (fixture) => {
-      await enableSlp(fixture);
-      const { path } = await prepareInstallFixture(fixture);
-      const leadDir = join(seatConfigRoot(fixture.home), "lead");
-      await mkdir(leadDir, { recursive: true });
-      await writeFile(join(leadDir, ".claude.json"), '{"hasCompletedOnboarding":true,"mcpServers":{},"numStartups":1}\n');
-      await writeFile(join(leadDir, "settings.json"), "{}\n");
-      for (const file of [".claude.json", "settings.json"]) await chmod(join(leadDir, file), 0o644);
-      const mode = async (target: string) => (await stat(target)).mode & 0o777;
-
-      const installed = await runCli(fixture, ["install", "--seat-token"], { PATH: path }, "sk-ant-oat01-R15-fixture\n");
-      expect(installed.exitCode).toBe(0);
-      expect(await mode(seatTokenPath(fixture.home))).toBe(0o600);
-      expect(await mode(seatConfigRoot(fixture.home))).toBe(0o700);
-      for (const seat of ["lead", "peer"]) {
-        const directory = join(seatConfigRoot(fixture.home), seat);
-        expect({ seat, mode: await mode(directory) }).toEqual({ seat, mode: 0o700 });
-        expect({ seat, file: "settings.json", mode: await mode(join(directory, "settings.json")) }).toEqual({ seat, file: "settings.json", mode: 0o600 });
-        expect({ seat, file: ".claude.json", mode: await mode(join(directory, ".claude.json")) }).toEqual({ seat, file: ".claude.json", mode: 0o600 });
-      }
-      expect(JSON.parse(await readFile(join(leadDir, ".claude.json"), "utf8"))).toEqual({ hasCompletedOnboarding: true, mcpServers: {}, numStartups: 1 });
-    });
-  } finally {
-    process.umask(previous);
-  }
-}, 60_000);
-
-// seat-config-dirs R17 (d855 rule 4, mutant M4): R15 observes only the end
-// state, so a write without { mode: 0o600 } followed by a chmod still passed.
-// The one helper behind the token file, seat settings.json and seat
-// .claude.json creates a fresh file at 0600 and never chmods afterwards, so
-// dropping the mode option goes red here.
-test("seat-dirs-secret-file: under umask 022 writeSecretFile creates a fresh file at 0600 with no chmod after, and brings an existing 0644 file to 0600 before rewriting it (R17, d855)", async () => {
-  const previous = process.umask(0o022);
-  try {
-    await withFixture(async (fixture) => {
-      const mode = async (target: string) => (await stat(target)).mode & 0o777;
-      const fresh = join(fixture.home, "fresh-secret");
-      await writeSecretFile(fresh, "one\n");
-      expect(await mode(fresh)).toBe(0o600);
-      expect(await readFile(fresh, "utf8")).toBe("one\n");
-
-      const existing = join(fixture.home, "existing-secret");
-      await writeFile(existing, "old\n");
-      await chmod(existing, 0o644);
-      await writeSecretFile(existing, "new\n");
-      expect(await mode(existing)).toBe(0o600);
-      expect(await readFile(existing, "utf8")).toBe("new\n");
-
-      await chmod(existing, 0o644);
-      await writeSecretFile(existing, "new\n");
-      expect(await mode(existing)).toBe(0o600);
-    });
-  } finally {
-    process.umask(previous);
-  }
-});
