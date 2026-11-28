@@ -1,8 +1,9 @@
 import { Database } from "bun:sqlite";
 import { expect, setDefaultTimeout, test } from "bun:test";
+import { realpathSync } from "node:fs";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { prepareInstallFixture, runCli, runCliAt, seedTerms, withFixture, type Fixture } from "./helpers.ts";
+import { addLinkedWorktree, initializeGitRepository, prepareInstallFixture, runCli, runCliAt, seedTerms, withFixture, type Fixture } from "./helpers.ts";
 
 setDefaultTimeout(15_000);
 
@@ -17,8 +18,8 @@ async function writeClaudeFact(
   file: string,
   fields: { name: string; description: string; modified: string; supersedes?: string; type?: string },
   body: string,
+  directory = join(fixture.home, ".claude", "projects", "-Users-x", "memory"),
 ): Promise<string> {
-  const directory = join(fixture.home, ".claude", "projects", "-Users-x", "memory");
   await mkdir(directory, { recursive: true });
   const path = join(directory, file);
   await writeFile(
@@ -431,5 +432,50 @@ test("675 memory kind changes a fact's kind, records memory.kind, and re-renders
     expect(forwarded.stdout).toContain("m2 other-rule kind: project -> feedback");
     expect(await readFile(index, "utf8")).toContain("## Feedback");
     expect(kindEvents()).toHaveLength(2);
+  });
+});
+
+test("676 the session brief names the repository's 8 newest project facts and counts the rest, from the checkout and from a linked worktree, and names none in a repository without them", async () => {
+  await withFixture(async (fixture) => {
+    const room = await hub(fixture);
+    await initializeGitRepository(fixture.repo);
+    const encoded = realpathSync(fixture.repo).replace(/[^A-Za-z0-9]/g, "-");
+    const projects = join(fixture.home, ".claude", "projects");
+    const own = join(projects, encoded, "memory");
+    const sibling = join(projects, `${encoded}-cli`, "memory");
+    const scratch = join(fixture.root, "scratchpad", encoded, "memory");
+    for (let day = 1; day <= 10; day += 1) {
+      const name = `fact-${String(day).padStart(2, "0")}`;
+      await writeClaudeFact(
+        fixture,
+        `project_${name}.md`,
+        { name, description: `Project fact ${day}`, modified: `2026-09-${String(day).padStart(2, "0")}T00:00:00.000Z`, type: "project" },
+        "Body.",
+        own,
+      );
+    }
+    await writeClaudeFact(fixture, "feedback_rule.md", { name: "own-feedback", description: "A rule", modified: "2026-09-20T00:00:00.000Z" }, "Body.", own);
+    await writeClaudeFact(fixture, "project_sibling.md", { name: "sibling-fact", description: "Sibling", modified: "2026-09-20T00:00:00.000Z", type: "project" }, "Body.", sibling);
+    await writeClaudeFact(fixture, "project_scratch.md", { name: "scratch-fact", description: "Scratch", modified: "2026-09-20T00:00:00.000Z", type: "project" }, "Body.", scratch);
+    const ingested = await runCliAt(fixture, room, ["memory", "ingest", "--from", own, "--from", sibling, "--from", scratch, "--json"]);
+    expect(JSON.parse(ingested.stdout).data.counts.promoted).toBe(13);
+
+    const expected = "project memory (10): fact-10, fact-09, fact-08, fact-07, fact-06, fact-05, fact-04, fact-03 +2; maestro memory show <slug>";
+    const checkout = await runCli(fixture, ["brief", "--session"]);
+    expect(checkout.exitCode).toBe(0);
+    expect(checkout.stdout.split("\n")).toContain(expected);
+    for (const slug of ["own-feedback", "sibling-fact", "scratch-fact", "fact-02"]) expect(checkout.stdout).not.toContain(slug);
+
+    const worktree = join(fixture.root, "worktree");
+    await addLinkedWorktree(fixture.repo, worktree);
+    const linked = await runCliAt(fixture, worktree, ["brief", "--session"]);
+    expect(linked.exitCode).toBe(0);
+    expect(linked.stdout.split("\n")).toContain(expected);
+
+    const other = join(fixture.root, "other");
+    await initializeGitRepository(other);
+    const none = await runCliAt(fixture, other, ["brief", "--session"]);
+    expect(none.exitCode).toBe(0);
+    expect(none.stdout).not.toContain("project memory");
   });
 });

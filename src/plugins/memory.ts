@@ -69,6 +69,7 @@ export interface IngestAction {
 
 const kindOrder = ["user", "feedback", "project", "reference"];
 const indexLineLimit = 140;
+const briefProjectFacts = 8;
 // Reads take an id or a slug, so a slug shaped like a minted fact id
 // (nextPrefixedId: "m" + integer) would shadow that row on show and retract.
 const generatedFactId = /^m\d+$/;
@@ -744,6 +745,19 @@ export function formatFact(fact: MemoryFact): string {
     .join("\n");
 }
 
+function projectFactsLine(facts: MemoryFact[], root: string): string {
+  const directory = `${sep}.claude${sep}projects${sep}${root.replace(/[^A-Za-z0-9]/g, "-")}${sep}`;
+  const matching = facts
+    .filter((fact) => fact.state === "active" && fact.kind === "project" && fact.sourcePath.includes(directory))
+    .sort((left, right) =>
+      (right.recordedAt ?? "").localeCompare(left.recordedAt ?? "") || left.slug.localeCompare(right.slug)
+    );
+  if (matching.length === 0) return "";
+  const named = matching.slice(0, briefProjectFacts).map((fact) => fact.slug).join(", ");
+  const rest = matching.length - briefProjectFacts;
+  return `project memory (${matching.length}): ${named}${rest > 0 ? ` +${rest}` : ""}; maestro memory show <slug>`;
+}
+
 export const memoryPlugin: BuiltInPlugin = {
   name: "memory",
   inject: ["brief"],
@@ -782,6 +796,18 @@ export const memoryPlugin: BuiltInPlugin = {
           return pending > 0
             ? `memory: ${pending} buffer facts not yet in the Hub; run: maestro memory ingest --dry-run`
             : "";
+        } catch {
+          return "";
+        }
+      }, { events: ["SessionStart"] }),
+    );
+
+    context.effect(() =>
+      (context.brief as BriefService).register(() => {
+        if (context.store.path === ":memory:" || !existsSync(resolveHubRoom().storePath)) return "";
+        try {
+          const repository = dirname(dirname(context.store.path));
+          return projectFactsLine(readHub(context, (database) => listFacts(database, false)), repository);
         } catch {
           return "";
         }
