@@ -335,6 +335,9 @@ subverbs:
     --dry-run                    Report the gates' verdicts without writing.
     --from <value> (repeatable)  Read this directory of markdown facts instead of the default buffers.
     --json                       Emit one compact JSON success envelope.
+  kind     Change one fact's kind and re-render the index.
+    usage: maestro memory kind <fact> <kind>
+    --json  Emit one compact JSON success envelope.
   list     List Hub memory facts from any cwd. *
     --all   Include superseded and retracted facts.
     --json  Emit one compact JSON success envelope.
@@ -358,6 +361,11 @@ usage: maestro memory ingest
     --dry-run                    Report the gates' verdicts without writing.
     --from <value> (repeatable)  Read this directory of markdown facts instead of the default buffers.
     --json                       Emit one compact JSON success envelope.
+
+### maestro memory kind --help
+memory kind  Change one fact's kind and re-render the index.
+usage: maestro memory kind <fact> <kind>
+    --json  Emit one compact JSON success envelope.
 
 ### maestro memory list --help
 memory list  List Hub memory facts from any cwd. *

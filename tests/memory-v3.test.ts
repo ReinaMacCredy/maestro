@@ -357,3 +357,65 @@ test("611 a buffer fact whose slug takes the generated fact id shape is refused 
     expect(JSON.parse(shown.stdout).data.fact).toMatchObject({ id: "m1", slug: "prose-over-question-cards" });
   });
 });
+
+test("675 memory kind changes a fact's kind, records memory.kind, and re-renders the index from the room and through a project", async () => {
+  await withFixture(async (fixture) => {
+    const room = await hub(fixture);
+    await writeClaudeFact(
+      fixture,
+      "project_dcg.md",
+      { name: "dcg-hook-blocked-commands", description: "Shell patterns the dcg hook blocks", modified: "2026-09-04T00:00:00.000Z", type: "project" },
+      "Body.",
+    );
+    expect((await runCliAt(fixture, room, ["memory", "ingest"])).exitCode).toBe(0);
+    expect((await runCliAt(fixture, room, ["memory", "render"])).exitCode).toBe(0);
+    const index = join(room, "MEMORY.md");
+    expect(await readFile(index, "utf8")).toContain("## Project");
+    const kindEvents = () => {
+      const database = new Database(join(room, ".maestro", "maestro.db"), { readonly: true });
+      try {
+        return database
+          .query<{ payload: string }, []>("SELECT payload FROM event_log WHERE type = 'memory.kind' ORDER BY id")
+          .all()
+          .map((row) => JSON.parse(row.payload));
+      } finally {
+        database.close();
+      }
+    };
+
+    const changed = await runCliAt(fixture, room, ["memory", "kind", "dcg-hook-blocked-commands", "reference"]);
+    expect(changed.exitCode).toBe(0);
+    expect(changed.stdout).toContain("m1 dcg-hook-blocked-commands kind: project -> reference");
+    expect(changed.stdout).toContain("index re-rendered");
+    const shown = await runCliAt(fixture, room, ["memory", "show", "m1", "--json"]);
+    expect(JSON.parse(shown.stdout).data.fact).toMatchObject({ kind: "reference", state: "active" });
+    const rendered = await readFile(index, "utf8");
+    expect(rendered).not.toContain("## Project");
+    expect(rendered.indexOf("## Reference")).toBeLessThan(rendered.indexOf("- dcg-hook-blocked-commands:"));
+    expect((await runCliAt(fixture, room, ["memory", "render", "--check"])).exitCode).toBe(0);
+    expect(kindEvents()).toEqual([{ from: "project", slug: "dcg-hook-blocked-commands", to: "reference" }]);
+
+    for (const args of [["m1", "reference"], ["m1", "lore"], ["missing", "user"]]) {
+      const refused = await runCliAt(fixture, room, ["memory", "kind", ...args]);
+      expect(refused.exitCode).not.toBe(0);
+    }
+    expect((await runCliAt(fixture, room, ["memory", "kind", "m1", "lore"])).stderr).toContain("INVALID_VALUE");
+    expect((await runCliAt(fixture, room, ["memory", "kind", "missing", "user"])).stderr).toContain("NOT_FOUND");
+    expect((await runCliAt(fixture, room, ["memory", "retract", "m1", "--reason", "settled"])).exitCode).toBe(0);
+    expect((await runCliAt(fixture, room, ["memory", "kind", "m1", "user"])).stderr).toContain("INVALID_STATE");
+    expect(kindEvents()).toHaveLength(1);
+
+    await writeClaudeFact(
+      fixture,
+      "project_other.md",
+      { name: "other-rule", description: "Another rule", modified: "2026-09-05T00:00:00.000Z", type: "project" },
+      "Body.",
+    );
+    expect((await runCliAt(fixture, room, ["memory", "ingest"])).exitCode).toBe(0);
+    const forwarded = await runCli(fixture, ["memory", "kind", "other-rule", "feedback"]);
+    expect(forwarded.exitCode).toBe(0);
+    expect(forwarded.stdout).toContain("m2 other-rule kind: project -> feedback");
+    expect(await readFile(index, "utf8")).toContain("## Feedback");
+    expect(kindEvents()).toHaveLength(2);
+  });
+});

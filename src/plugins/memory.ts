@@ -597,6 +597,18 @@ function ingestText(data: IngestData): string {
     .join("\n");
 }
 
+interface KindData {
+  fact: MemoryFact;
+  from: string;
+  render?: RenderRefresh;
+}
+
+function kindText(data: KindData): string {
+  return [`${data.fact.id} ${data.fact.slug} kind: ${data.from} -> ${data.fact.kind}`, refreshText(data.render)]
+    .filter((line): line is string => line !== null)
+    .join("\n");
+}
+
 function retractText(data: RetractData): string {
   return [`${data.fact.id} ${data.fact.slug} retracted: ${data.fact.retiredReason}`, refreshText(data.render)]
     .filter((line): line is string => line !== null)
@@ -839,6 +851,52 @@ export const memoryPlugin: BuiltInPlugin = {
           description: "Retire one fact so the buffers can never promote it again.",
           flags: { "--reason": { description: "Why the fact no longer holds.", value: true } },
           positionals: [{ name: "fact", required: true }],
+        },
+      ),
+    );
+
+    context.effect(() =>
+      registerSessionCommand(
+        context,
+        "memory kind",
+        async (invocation): Promise<CliResult> => {
+          if (!writesHubDirectly(context)) {
+            const data = await forwardToHub<KindData>(invocation, "kind");
+            return { data, text: kindText(data) };
+          }
+          const key = required(invocation, 0, "fact id or slug");
+          const kind = required(invocation, 1, "kind");
+          if (!kindOrder.includes(kind)) {
+            throw new CliError("INVALID_VALUE", `kind must be one of ${kindOrder.join(", ")}`, { kind });
+          }
+          const fact = getFact(context.store.database, key);
+          if (!fact) throw new CliError("NOT_FOUND", `memory fact not found: ${key}`, { key });
+          if (fact.state === "superseded") {
+            throw new CliError("INVALID_STATE", `${fact.id} is superseded`, { id: fact.id });
+          }
+          if (fact.kind === kind) {
+            throw new CliError("INVALID_STATE", `${fact.id} is already kind ${kind}`, { id: fact.id, kind });
+          }
+          context.store.database
+            .query("UPDATE memory_facts SET kind = ?, updated_at = ? WHERE id = ?")
+            .run(kind, new Date().toISOString(), fact.id);
+          context.log.append({
+            type: "memory.kind",
+            entityType: "memory",
+            entityId: fact.id,
+            sessionId: context.sessions.current().id,
+            payload: { from: fact.kind, slug: fact.slug, to: kind },
+          });
+          const data: KindData = {
+            fact: getFact(context.store.database, fact.id) as MemoryFact,
+            from: fact.kind,
+            render: refreshRender(context),
+          };
+          return { data, text: kindText(data) };
+        },
+        {
+          description: "Change one fact's kind and re-render the index.",
+          positionals: [{ name: "fact", required: true }, { name: "kind", required: true }],
         },
       ),
     );
