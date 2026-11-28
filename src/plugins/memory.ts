@@ -217,7 +217,8 @@ function getFact(database: Database, key: string): MemoryFact | null {
 function unregisteredVerbs(text: string, commands: readonly string[]): string[] {
   const covers = (verb: string) => commands.some((command) => command === verb || command.startsWith(`${verb} `));
   const names: string[] = [];
-  for (const [, root, sub] of text.matchAll(/(?<![\w/.~-])maestro[ \t]+([a-z][\w-]*)(?:[ \t]+([a-z][\w-]*))?/g)) {
+  const code = [...text.matchAll(/```[\s\S]*?```|`[^`]+`/g)].map(([span]) => span).join("\n");
+  for (const [, root, sub] of code.matchAll(/(?<![\w/.~-])maestro[ \t]+([a-z][\w-]*)(?:[ \t]+([a-z][\w-]*))?/g)) {
     const name = !covers(root as string)
       ? `maestro ${root}`
       : sub !== undefined && !commands.includes(root as string) && !covers(`${root} ${sub}`)
@@ -226,6 +227,27 @@ function unregisteredVerbs(text: string, commands: readonly string[]): string[] 
     if (name !== null && !names.includes(name)) names.push(name);
   }
   return names;
+}
+
+async function refuseWithoutDefaultPlugins(context: PluginContext): Promise<void> {
+  const { builtInPlugins } = await import("./index.ts");
+  const loaded = new Set(context.loader.records.filter((record) => record.status === "active").map((record) => record.name));
+  const missing = builtInPlugins
+    .filter((plugin) => !plugin.defaultDisabled && !loaded.has(plugin.name))
+    .map((plugin) => plugin.name)
+    .sort();
+  if (missing.length === 0) return;
+  const reason = context.store.readOnly
+    ? "MAESTRO_READ_ONLY=1 loads observer plugins only"
+    : "the plugin config disables them or they failed to load";
+  const instead = context.store.readOnly
+    ? "run it without MAESTRO_READ_ONLY: maestro memory list --stale"
+    : `run it where every default plugin loads: cd ${resolveHubRoom().room} && maestro memory list --stale`;
+  throw new CliError(
+    "PLUGINS_NOT_LOADED",
+    `memory list --stale compares facts with the verbs of every default plugin, and ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} not loaded (${reason}); ${instead}`,
+    { missing },
+  );
 }
 
 function listFacts(database: Database, all: boolean): MemoryFact[] {
@@ -991,11 +1013,11 @@ export const memoryPlugin: BuiltInPlugin = {
     context.effect(() =>
       context.cli.register(
         "memory list",
-        (invocation): CliResult => {
-          const facts = readHub(context, (database) => listFacts(database, invocation.options.all === true));
+        async (invocation): Promise<CliResult> => {
           if (invocation.options.stale === true) {
+            await refuseWithoutDefaultPlugins(context);
             const commands = context.cli.describeCommands().map((command) => command.name);
-            const stale = facts
+            const stale = readHub(context, (database) => listFacts(database, false))
               .map((fact) => ({ ...fact, names: unregisteredVerbs(`${fact.description}\n${fact.body}`, commands) }))
               .filter((fact) => fact.names.length > 0);
             return {
@@ -1005,6 +1027,7 @@ export const memoryPlugin: BuiltInPlugin = {
                 : "no fact names a maestro verb this binary lacks",
             };
           }
+          const facts = readHub(context, (database) => listFacts(database, invocation.options.all === true));
           return {
             data: { facts },
             text: facts.length > 0

@@ -94,8 +94,44 @@ test("681 doctor prints LESSONS_PENDING and the session brief does not; REPEATED
       expect(brief.stdout).not.toContain("LESSONS_PENDING");
       expect(brief.stdout).toContain(`attention REPEATED_FAILURE work ${failing}`);
     }
+    const raised = () => {
+      const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+      try {
+        return {
+          events: database.query("SELECT COUNT(*) AS n FROM event_log WHERE type = 'attention.raise' AND payload LIKE '%LESSONS_PENDING%'").get(),
+          rows: database.query("SELECT COUNT(*) AS n FROM attention WHERE kind = 'LESSONS_PENDING'").get(),
+        };
+      } finally {
+        database.close();
+      }
+    };
+    expect(raised()).toEqual({ events: { n: 0 }, rows: { n: 0 } });
     const attention = await runCli(fixture, ["attention"]);
     expect(attention.stdout).toContain("attention LESSONS_PENDING 1 lesson pending");
+    expect(raised()).toEqual({ events: { n: 1 }, rows: { n: 1 } });
+  });
+});
+
+test("doctor that exits with an issue still names LESSONS_PENDING and the buffer count in its message, outside the issues", async () => {
+  await withFixture(async (fixture) => {
+    const room = await hub(fixture);
+    await writeClaudeFact(fixture, "feedback_one.md", "one", "First fact");
+    expect((await runCliAt(fixture, room, ["memory", "ingest"])).exitCode).toBe(0);
+    await writeClaudeFact(fixture, "feedback_two.md", "two", "Second fact");
+    await initializeGitRepository(fixture.repo);
+    const filed = await runCli(fixture, [
+      "lesson", "file", "a correction", "--target", "recipe work", "--expected", "one command",
+      "--why", "a relay card is a handoff", "--evidence", "w1",
+    ]);
+    expect(filed.exitCode).toBe(0);
+
+    const doctor = await runCli(fixture, ["doctor"]);
+    expect(doctor.exitCode).toBe(1);
+    const error = JSON.parse(doctor.stderr.trim().split("\n").at(-1) as string).error;
+    expect(error.code).toBe("DOCTOR_ISSUES");
+    expect(error.message).toContain("attention LESSONS_PENDING 1 lesson pending, oldest l1 (0 days); read them: maestro lesson list");
+    expect(error.message).toContain("memory: 1 buffer facts not yet in the Hub; run: maestro memory ingest --dry-run");
+    expect(error.issues.map((issue: { message: string }) => issue.message).join("\n")).not.toMatch(/LESSONS_PENDING|buffer facts/);
   });
 });
 

@@ -384,15 +384,15 @@ test("30 proof blocks name concrete unblocking commands", async () => {
   });
 });
 
-test("work start returns the card's acceptance, newest locked decisions, open children, checkpoint next and close command under 1,200 bytes (d923)", async () => {
+test("work start returns the card's acceptance, newest locked decisions, open children, checkpoint next and close command under 1,200 bytes, in UTF-8 bytes for non-ASCII text (d923)", async () => {
   await withFixture(async (fixture) => {
     const long = (label: string) => `${label} ${"word ".repeat(200)}\nsecond line`;
-    const card = idFrom(await runCli(fixture, ["work", "add", "context card", "--kind", "idea", "--acceptance", long("accept")]));
+    const card = idFrom(await runCli(fixture, ["work", "add", "context card", "--kind", "idea", "--acceptance", `accept ${"Tiếng Việt chấp nhận ".repeat(40)}`]));
     for (let index = 1; index <= 10; index += 1) {
       expect((await runCli(fixture, ["decision", "add", long(`ruling ${index}`), "--work", card])).exitCode).toBe(0);
     }
     expect((await runCli(fixture, ["decision", "draft", "a draft ruling", "--work", card])).exitCode).toBe(0);
-    expect((await runCli(fixture, ["decision", "add", long("replacement"), "--work", card, "--supersedes", "d10"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["decision", "add", `replacement ${"決定する".repeat(100)}`, "--work", card, "--supersedes", "d10"])).exitCode).toBe(0);
     const withdrawn = idFrom(await runCli(fixture, ["decision", "draft", "a withdrawn ruling", "--work", card]));
     expect((await runCli(fixture, ["decision", "withdraw", withdrawn, "--reason", "dropped"])).exitCode).toBe(0);
     const children: string[] = [];
@@ -403,7 +403,7 @@ test("work start returns the card's acceptance, newest locked decisions, open ch
     expect((await runCli(fixture, ["work", "cancel", children[1] as string, "--reason", "dropped"])).exitCode).toBe(0);
     expect((await runCli(fixture, ["work", "start", children[2] as string])).exitCode).toBe(0);
     expect((await runCli(fixture, ["work", "note", card, "checkpoint:\nstate: old\nnext: an older step"])).exitCode).toBe(0);
-    expect((await runCli(fixture, ["work", "note", card, `checkpoint:\nstate: mid\nnext: ${"step ".repeat(200)}\navoid: none`])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "note", card, `checkpoint:\nstate: mid\nnext: ${"🙂".repeat(200)}\navoid: none`])).exitCode).toBe(0);
 
     const started = await runCli(fixture, ["work", "start", card]);
     expect(started.exitCode).toBe(0);
@@ -412,18 +412,24 @@ test("work start returns the card's acceptance, newest locked decisions, open ch
     for (const line of lines.slice(1)) {
       expect(line).toMatch(/^(accept:|decision |decisions:|open children:|next:|close:)/);
     }
-    expect(lines[1]).toStartWith("accept: accept word word");
+    expect(lines[1]).toStartWith("accept: accept Tiếng Việt");
     expect(lines.filter((line) => line.startsWith("decision ")).map((line) => line.split(":")[0])).toEqual([
       "decision d12",
       "decision d9",
       "decision d8",
     ]);
-    expect(lines[2]).toStartWith("decision d12: replacement word");
+    expect(lines[2]).toStartWith("decision d12: replacement 決定する");
     expect(lines).toContain(`decisions: +7 more; maestro decision list --work ${card}`);
     const childLine = lines.find((line) => line.startsWith("open children:")) ?? "";
     expect(childLine).toStartWith(`open children: ${children.slice(2, 12).join(", ")}, +2 more`);
-    expect(lines.find((line) => line.startsWith("next:"))).toStartWith("next: step step");
+    expect(lines.find((line) => line.startsWith("next:"))).toStartWith("next: 🙂🙂");
     expect(lines.at(-1)).toBe(`close: maestro work done ${card} --check "<command>"`);
+    for (const [prefix, cap] of [["accept: ", 160], ["decision d12: ", 140], ["decision d9: ", 140], ["next: ", 160]] as const) {
+      const line = lines.find((candidate) => candidate.startsWith(prefix)) ?? "";
+      expect(line).toEndWith("…");
+      expect(Buffer.byteLength(line.slice(prefix.length))).toBeLessThanOrEqual(cap);
+    }
+    expect(started.stdout).not.toContain("\uFFFD");
     expect(Buffer.byteLength(started.stdout)).toBeLessThan(1200);
   });
 });
@@ -644,7 +650,7 @@ test("work done --check runs outside the store write lock, so the check may writ
   });
 });
 
-test("a check-only close writes its command and exit code into the evidence, so search and handoff find the card", async () => {
+test("a check-only close writes its command, on one line capped at 160 bytes, and exit code into the evidence, so search and handoff find the card", async () => {
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
     const command = "printf u19-probe";
@@ -665,6 +671,16 @@ test("a check-only close writes its command and exit code into the evidence, so 
     const failing = idFrom(await runCli(fixture, ["work", "add", "failing check"]));
     expect((await runCli(fixture, ["work", "done", failing, "--check", "exit 3"])).exitCode).toBe(0);
     expect(JSON.parse((await runCli(fixture, ["work", "show", failing, "--json"])).stdout).data.work.evidence).toBe("check: exit 3 exited 3");
+
+    const long = `true\n\ttrue # ${"é".repeat(200)}`;
+    const capped = idFrom(await runCli(fixture, ["work", "add", "long check"]));
+    expect((await runCli(fixture, ["work", "done", capped, "--check", long])).exitCode).toBe(0);
+    const evidence = JSON.parse((await runCli(fixture, ["work", "show", capped, "--json"])).stdout).data.work.evidence as string;
+    expect(evidence).toStartWith("check: true true # éé");
+    expect(evidence).toEndWith("… exited 0");
+    expect(evidence).not.toContain("\n");
+    expect(Buffer.byteLength(evidence.slice("check: ".length, -" exited 0".length))).toBeLessThanOrEqual(160);
+    expect((await runCli(fixture, ["work", "show", capped])).stdout).toContain(`check: ${long} (exit 0, `);
 
     const both = idFrom(await runCli(fixture, ["work", "add", "check and text"]));
     expect((await runCli(fixture, ["work", "done", both, "--check", "true", "--evidence", "read the diff"])).exitCode).toBe(0);

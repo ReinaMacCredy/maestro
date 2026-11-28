@@ -148,8 +148,8 @@ Global memory lives in the Hub store at `~/maestro`. Every memory verb works
 from any cwd: `list` and `show` read the Hub store directly, and `ingest`,
 `retract` and `render` run through the Hub's own CLI when the current store is
 not the Hub (`--from` and `--out` paths resolve against your cwd). A missing Hub
-store fails with `HUB_UNAVAILABLE`. The SessionStart brief counts buffer facts
-the next ingest would promote.
+store fails with `HUB_UNAVAILABLE`. `maestro doctor` counts buffer facts the
+next ingest would promote.
 
 - `ingest [--dry-run] [--from <dir>]` promotes buffer facts (Claude
   auto-memory, Codex memories) through supersession, dedup and evidence gates.

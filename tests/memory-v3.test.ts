@@ -588,7 +588,7 @@ test("679 search from a project prints a remainder line when the Hub's matches w
   });
 });
 
-test("680 memory list --stale lists active facts whose text names a maestro verb the binary does not register, and writes nothing", async () => {
+test("680 memory list --stale lists active facts whose code spans name a maestro verb the binary does not register, refuses when a default plugin is not loaded, and writes nothing", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     const modified = "2026-09-04T00:00:00.000Z";
@@ -602,7 +602,7 @@ test("680 memory list --stale lists active facts whose text names a maestro verb
       fixture,
       "project_lease.md",
       { name: "lease-exits", description: "A lease has three exits", modified, type: "project" },
-      "maestro work start takes it; maestro work release hands it back.",
+      "maestro work start takes it; `maestro work release` hands it back.",
     );
     await writeClaudeFact(
       fixture,
@@ -613,8 +613,14 @@ test("680 memory list --stale lists active facts whose text names a maestro verb
     await writeClaudeFact(
       fixture,
       "project_old.md",
-      { name: "old-feature-verb", description: "maestro feature ship closes a feature", modified, type: "project" },
+      { name: "old-feature-verb", description: "`maestro feature ship` closes a feature", modified, type: "project" },
       "Body.",
+    );
+    await writeClaudeFact(
+      fixture,
+      "project_prose.md",
+      { name: "maestro-in-prose", description: "What maestro is", modified, type: "project" },
+      "maestro is a conductor, and the maestro repo holds its tests.",
     );
     expect((await runCliAt(fixture, room, ["memory", "ingest"])).exitCode).toBe(0);
     const ids = new Map<string, string>(
@@ -651,6 +657,22 @@ test("680 memory list --stale lists active facts whose text names a maestro verb
       ["maestro-dispatch-accept-replaced-claim", ["maestro dispatch"]],
     ]);
     expect(facts[1]).toMatchObject({ id: ids.get("maestro-dispatch-accept-replaced-claim"), kind: "project", state: "active" });
+    expect((await runCli(fixture, ["memory", "list", "--stale", "--all"])).stdout).toBe(stale.stdout);
+
+    const observer = await runCli(fixture, ["memory", "list", "--stale"], { MAESTRO_READ_ONLY: "1" });
+    expect(observer.exitCode).toBe(1);
+    expect(observer.stdout).toBe("");
+    expect(observer.stderr).toContain("install, topic");
+    expect(observer.stderr).toContain("MAESTRO_READ_ONLY=1");
+    expect(observer.stderr).toContain("maestro memory list --stale");
+    expect((await runCli(fixture, ["memory", "list"], { MAESTRO_READ_ONLY: "1" })).exitCode).toBe(0);
+
+    await writeFile(join(fixture.repo, ".maestro", "config"), `${JSON.stringify({ plugins: [{ name: "topic", disabled: true }] })}\n`);
+    const configured = await runCli(fixture, ["memory", "list", "--stale"]);
+    expect(configured.exitCode).toBe(1);
+    expect(configured.stdout).toBe("");
+    expect(configured.stderr).toContain("topic");
+    expect(configured.stderr).toContain("maestro memory list --stale");
 
     expect(events()).toBe(before);
     expect(await readFile(join(room, "MEMORY.md"), "utf8")).toBe(index);

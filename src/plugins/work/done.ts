@@ -10,6 +10,7 @@ import { constants } from "node:os";
 import type { PluginContext } from "../../kernel/loader.ts";
 import { resolveStoreLocation } from "../../kernel/store.ts";
 import { modifiedTrackedFiles, namesCommit } from "../git-status.ts";
+import { oneLine } from "../observability.ts";
 import {
   blockerDetails,
   blockIfNeeded,
@@ -143,7 +144,7 @@ async function completeWork(
     proof,
     proofs,
     recordedEvidence: recordedEvidence === "" && proof.kind === "check"
-      ? `check: ${proof.command} exited ${proof.exitCode}`
+      ? `check: ${oneLine(proof.command, 160)} exited ${proof.exitCode}`
       : recordedEvidence,
   });
   const modified = candidate || namesCommit([recordedEvidence, ...claims, ...proofs].join(" "))

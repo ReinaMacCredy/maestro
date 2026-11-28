@@ -53,9 +53,17 @@ interface EventOwner {
 const searchResultLimit = 5;
 const SEARCH_INDEX_VERSION = 1;
 
-function oneLine(value: string, limit: number): string {
+export function oneLine(value: string, maxBytes: number): string {
   const compact = value.replaceAll(/\s+/g, " ").trim();
-  return compact.length <= limit ? compact : `${compact.slice(0, limit - 1).trimEnd()}…`;
+  if (Buffer.byteLength(compact) <= maxBytes) return compact;
+  let kept = "";
+  let bytes = Buffer.byteLength("…");
+  for (const char of compact) {
+    bytes += Buffer.byteLength(char);
+    if (bytes > maxBytes) break;
+    kept += char;
+  }
+  return `${kept.trimEnd()}…`;
 }
 
 function resultLimit(invocation: CliInvocation): number {

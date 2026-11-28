@@ -5,6 +5,7 @@ import {
 } from "../../kernel/cli.ts";
 import type { PluginContext } from "../../kernel/loader.ts";
 import type { DecisionService } from "../decision.ts";
+import { oneLine } from "../observability.ts";
 import {
   blockerDetails,
   blockIfNeeded,
@@ -16,11 +17,6 @@ import {
   type WorkRecord,
   type WorkService,
 } from "./records.ts";
-
-function oneLine(value: string, limit: number): string {
-  const compact = value.replaceAll(/\s+/g, " ").trim();
-  return compact.length <= limit ? compact : `${compact.slice(0, limit - 1).trimEnd()}…`;
-}
 
 function startContext(context: PluginContext, service: WorkService, work: WorkRecord): string[] {
   const id = work.id;

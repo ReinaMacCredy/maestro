@@ -24,7 +24,8 @@ Attention reports three kinds of finding:
 
 Each finding names the smallest next command, such as
 `maestro decision show <id>`. When there is nothing to report, attention says
-`no attention findings`. The SessionStart brief carries the same findings.
+`no attention findings`. The SessionStart brief carries every kind except
+`LESSONS_PENDING`, which `maestro doctor` prints.
 
 ## Brief
 

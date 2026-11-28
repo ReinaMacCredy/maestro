@@ -352,8 +352,10 @@ accepted scope is complete; it does not assert commit, push, install, or deploy.
 Close with the check that proves it. When a command would fail if the work
 were wrong, close with `maestro work done <id> --check "<command>"`: maestro
 runs it and records its exit code, duration, commit, and whether the tree was
-clean, and a check-only close writes the command and exit code into the
-evidence, where `maestro search` and `maestro handoff` see them. Name the
+clean, and a check-only close writes the command, on one line capped at 160
+bytes, and its exit code into the evidence, where `maestro search` finds them
+and `maestro handoff` copies them into NOTES.md, so no secret belongs in a
+check command. Name the
 narrowest such command, never the whole suite by default. When no command can
 show it (a review, a read, a result produced elsewhere), close with one
 `--claim "<what is true>" --proof "<what would have shown it false>"` pair per
@@ -388,9 +390,10 @@ Files an agent produces while discussing or researching a topic (HTML
 demos, mockups, captures, sub-agent reports, inventories, plan briefs, owner
 notes) go in the folder `maestro topic path <slug>` prints
 (`.maestro/topic/<slug>/`, git-ignored), never in `docs/` or the source
-tree, whatever precedent the repository shows; `maestro topic list` shows
-them. A bundle opened for the topic links that folder from NOTES.md. Only
-what the user asks to keep as documentation moves into `docs/`.
+tree, whatever precedent the repository shows; `maestro topic list` lists
+the topics with their file counts. A bundle opened for the topic links that
+folder from NOTES.md. Only what the user asks to keep as documentation moves
+into `docs/`.
 
 ## Writing the reply
 

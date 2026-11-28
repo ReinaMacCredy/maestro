@@ -318,10 +318,9 @@ export const attentionPlugin: BuiltInPlugin = {
     context.effect(() => context.provide("attention", service));
     context.effect(() =>
       (context.brief as BriefService).register(() =>
-        service
-          .scan()
-          .filter((finding) => finding.kind !== "LESSONS_PENDING")
-          .map((finding) => finding.packet.split("\n")[0] ?? finding.kind)
+        detect(context)
+          .filter((detection) => detection.kind !== "LESSONS_PENDING")
+          .map((detection) => raise(context, detection).packet.split("\n")[0] ?? detection.kind)
           .join("\n")
       )
     );

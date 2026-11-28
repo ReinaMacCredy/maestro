@@ -658,6 +658,7 @@ async function doctor(): Promise<CliResult> {
 
   const storeLocation = resolveStoreLocation(repo);
   const storePath = storeLocation.path;
+  let lessons = "";
   if (storeLocation.orphanPath) {
     checks.push(`orphan store: ${storeLocation.orphanPath} left untouched`);
   }
@@ -671,7 +672,7 @@ async function doctor(): Promise<CliResult> {
           "SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
         )
         .get();
-      const lessons = lessonsPendingLine(database);
+      lessons = lessonsPendingLine(database);
       database.close();
       checks.push(`store: ok (${tables?.count ?? 0} tables)`);
       const legacy = legacyStoreCheck(storePath);
@@ -690,9 +691,11 @@ async function doctor(): Promise<CliResult> {
   if (buffer) checks.push(buffer);
 
   if (issues.length > 0) {
+    const notes = [lessons, buffer].filter((line) => line !== "");
     throw new CliError(
       "DOCTOR_ISSUES",
-      issues.map((issue) => `${issue.component}: ${issue.message}; fix: ${issue.fix}`).join(" | "),
+      issues.map((issue) => `${issue.component}: ${issue.message}; fix: ${issue.fix}`).join(" | ") +
+        (notes.length > 0 ? ` (also, not issues: ${notes.join("; ")})` : ""),
       { checks, issues },
     );
   }
