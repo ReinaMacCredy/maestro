@@ -1,7 +1,7 @@
 ---
 name: maestro-council
 description: Main-chat council for a hard-to-reverse fork, run by hand with ordinary sub-agents - a neutral brief, sealed independent seats, one premise check on unanimity, one cross-examination round, a draft verdict one more reader audits, and one binding verdict recorded as a decision with its dissent. Never inside a seat.
-review-date: 2026-11-28
+review-date: 2027-02-28
 ---
 <!-- maestro-skill-version: dev -->
 

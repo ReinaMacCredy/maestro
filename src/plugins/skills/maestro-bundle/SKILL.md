@@ -1,7 +1,7 @@
 ---
 name: maestro-bundle
 description: Route work into the right maestro tier and drive the SPEC/NOTES/VERIFY bundle lifecycle - open, resume, close, recall.
-review-date: 2026-11-28
+review-date: 2027-02-28
 ---
 <!-- maestro-skill-version: dev -->
 
@@ -80,7 +80,7 @@ Compact only when ownership, scope, and role stay stable and the history still
 helps the same writer continue. Compaction gives no warning turn in either
 harness, so the checkpoint must already exist: keep a `checkpoint:` work note
 (state / next / avoid, latest wins) on each active item, rewritten at every
-meaningful change of state or next action; the SessionStart brief prints it back after
+meaningful change of state or next action; the SessionStart brief prints its `next:` line back after
 the compaction. Nothing summarized is trusted over it.
 
 Use break-before-make when the writer on a moving scope changes: refresh the

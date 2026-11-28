@@ -1,7 +1,7 @@
 ---
 name: maestro-design
 description: Resolve material unknowns blocking the next authorized slice, using research, grilling, prototypes, models, or wayfinding. Record durable decisions and apply the shared workflow tier rule.
-review-date: 2026-11-28
+review-date: 2027-02-28
 ---
 <!-- maestro-skill-version: dev -->
 

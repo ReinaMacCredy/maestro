@@ -1,7 +1,7 @@
 ---
 name: maestro-work
 description: The contract every playbook shares - the brief a writer receives, the rules it writes by, the handback it returns, and the store record the holder keeps. Reuse existing checks and add tests only for concrete uncovered behavior or risk.
-review-date: 2026-11-28
+review-date: 2027-02-28
 ---
 <!-- maestro-skill-version: dev -->
 
@@ -99,14 +99,14 @@ Smallest new information needed: <next fact that would change the approach>
   `maestro work note <id> "checkpoint:\nplaybook: <name> step <n>\nstate: <where it stands>\nnext: <concrete action>\navoid: <what not to repeat>"`.
   Include the base, task-owned dirty paths, original authorization and
   retained gates for a successor. Only the latest one counts; the brief
-  prints it back after a compaction, and `maestro handoff` renders it into
+  prints its `next:` line back after a compaction, and `maestro handoff` renders it into
   NOTES.md.
 - Otherwise note only a reusable correction, decision, or failed approach;
   keep ordinary command output out of notes.
 - `maestro work done <id>` with `--check`, or `--claim` with `--proof`,
   as [Completion and delivery](~/maestro/WORKFLOW.md#completion-and-delivery)
   says. Report pending delivery approval separately from completion. In a
-  bundle, run `maestro handoff <bundle-id>` before releasing the work item:
+  bundle, run `maestro handoff <bundle-id>` before closing the work item:
   it renders NOTES.md from the store (work, decisions, `failed:`
   and `checkpoint:` notes, base commit); hand-edit only Authority and
   whatever the store cannot derive, never the rendered sections.
