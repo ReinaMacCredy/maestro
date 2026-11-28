@@ -4,7 +4,6 @@ import { Events } from "./events.ts";
 import { Loader } from "./loader.ts";
 import type { BuiltInPlugin } from "./loader.ts";
 import { EventLog } from "./log.ts";
-import { Sessions } from "./sessions.ts";
 import { resolveStoreLocation, Store } from "./store.ts";
 
 export interface RunOptions {
@@ -25,21 +24,17 @@ export async function run(args: string[], options: RunOptions = {}): Promise<num
   const cli = new Cli(options.cli);
   const events = new Events();
   const log = new EventLog(store);
-  const sessions = new Sessions(store, storeLocation.root);
   const plugins = options.allowBuiltIn ? builtInPlugins.filter(options.allowBuiltIn) : builtInPlugins;
   const loader = new Loader(repo, home, plugins, {
     cli,
     events,
     log,
-    sessions,
     store,
   }, options.tolerateConfig ? (message) => process.stderr.write(`warning: ${message}; plugins run with their defaults\n`) : undefined);
 
   try {
     await loader.loadAll();
-    const exitCode = await cli.dispatch(args);
-    sessions.refresh();
-    return exitCode;
+    return await cli.dispatch(args);
   } finally {
     await loader.unloadAll();
     store.close();

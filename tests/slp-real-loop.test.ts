@@ -14,7 +14,7 @@ async function recreatePreAnchorSessionStore(
   const databasePath = join(fixture.repo, ".maestro", "maestro.db");
   const database = new Database(databasePath);
   database.exec(`
-    DROP TABLE sessions;
+    DROP TABLE IF EXISTS sessions;
     CREATE TABLE sessions (
       id TEXT PRIMARY KEY,
       pid INTEGER NOT NULL,
@@ -64,7 +64,7 @@ test("200 the read-only brief over a store with pre-anchor session rows names no
   });
 });
 
-test("352 [closeout-only] doctor and read-only status do not migrate the pre-anchor schema", async () => {
+test("352 [closeout-only] doctor, read-only status and writable work verbs leave the pre-anchor sessions table and its rows as they were", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
@@ -74,6 +74,10 @@ test("352 [closeout-only] doctor and read-only status do not migrate the pre-anc
     expect(
       (await runCli(fixture, ["brief", "--session"], { MAESTRO_READ_ONLY: "1" })).exitCode,
     ).toBe(0);
+    expect((await runCli(fixture, ["work", "add", "after a v0.127 store"])).exitCode).toBe(0);
+    const listed = await runCli(fixture, ["work", "list"]);
+    expect(listed.exitCode).toBe(0);
+    expect(listed.stdout).toContain("after a v0.127 store");
 
     const verified = new Database(databasePath, { readonly: true });
     const schemaAfter = verified
@@ -83,7 +87,12 @@ test("352 [closeout-only] doctor and read-only status do not migrate the pre-anc
       .query<{ name: string }, []>("PRAGMA table_info(sessions)")
       .all()
       .map((column) => column.name);
+    const rows = verified
+      .query<{ id: string }, []>("SELECT id FROM sessions ORDER BY id")
+      .all()
+      .map((row) => row.id);
     verified.close();
+    expect(rows).toEqual(["legacy-dead", "legacy-live"]);
     expect(schemaAfter).toEqual(schemaBefore);
     expect(columns).not.toContain("anchor");
     expect(columns).not.toContain("scope");

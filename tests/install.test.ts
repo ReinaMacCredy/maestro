@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { chmod, cp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { resolveHomeDirectory } from "../src/plugins/home.ts";
-import { expectRetiredSlpFiles, hostEnvironment, idFrom, prepareInstallFixture, runCli, runInstalledCliAt, seedRetiredSlpFiles, storedSessions, withFixture } from "./helpers.ts";
+import { expectRetiredSlpFiles, hostEnvironment, idFrom, prepareInstallFixture, runCli, runInstalledCliAt, seedRetiredSlpFiles, storeTables, withFixture } from "./helpers.ts";
 
 const roomTrustPrefix = "room Codex setup:";
 
@@ -151,7 +151,7 @@ test("A5 / B3.9 install preserves rollback and writes an adapter for each harnes
       expect(exitCode).toBe(0);
       expect(stdout).toContain("maestro: tracked work");
       expect(stdout).not.toContain("held work");
-      expect(storedSessions(fixture).filter((session) => session.last_event === "SessionStart")).toEqual([]);
+      expect(storeTables(fixture)).not.toContain("sessions");
     }
 
     const compactAdapter = join(fixture.repo, ".claude", "hooks", "maestro-record.ts");

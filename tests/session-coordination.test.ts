@@ -1,15 +1,17 @@
 import { expect, test } from "bun:test";
-import { idFrom, recordedPrompts, runCli, storedSessions, withFixture } from "./helpers.ts";
+import { idFrom, recordedPrompts, runCli, storeTables, withFixture } from "./helpers.ts";
 
-test("13 hook record writes no session row", async () => {
+test("13 work add, work list and hook record leave a fresh store with no sessions table", async () => {
   await withFixture(async (fixture) => {
+    expect((await runCli(fixture, ["work", "add", "fresh store"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "list"])).exitCode).toBe(0);
     const recorded = await runCli(fixture, ["hook", "record", "--event", "SessionStart"], {
       MAESTRO_SESSION_ID: "codex-13",
       MAESTRO_SESSION_PID: String(process.pid),
     });
 
     expect(recorded.exitCode).toBe(0);
-    expect(storedSessions(fixture)).toEqual([]);
+    expect(storeTables(fixture)).not.toContain("sessions");
   });
 });
 

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { hostEnvironment, idFrom, prepareInstallFixture, runCli, storedSessions, withFixture, workEvents } from "./helpers.ts";
+import { hostEnvironment, idFrom, prepareInstallFixture, runCli, withFixture, workEvents } from "./helpers.ts";
 
 test("91 an empty work list points at work add", async () => {
   await withFixture(async (fixture) => {

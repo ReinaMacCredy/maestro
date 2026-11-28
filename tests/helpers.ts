@@ -437,21 +437,13 @@ export function recordedPrompts(fixture: Fixture, sessionId?: string): string[] 
   }
 }
 
-export interface StoredSession {
-  anchor: string;
-  harness: string | null;
-  id: string;
-  last_event: string;
-  last_seen: string;
-  pid: number;
-}
-
-export function storedSessions(fixture: Fixture): StoredSession[] {
+export function storeTables(fixture: Fixture): string[] {
   const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
   try {
     return database
-      .query<StoredSession, []>("SELECT id, pid, anchor, harness, last_event, last_seen FROM sessions ORDER BY id")
-      .all();
+      .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+      .all()
+      .map((row) => row.name);
   } finally {
     database.close();
   }

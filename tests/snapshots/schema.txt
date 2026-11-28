@@ -22,8 +22,6 @@ index sqlite_autoindex_memory_facts_2
   (implicit)
 index sqlite_autoindex_meta_1
   (implicit)
-index sqlite_autoindex_sessions_1
-  (implicit)
 index sqlite_autoindex_terms_1
   (implicit)
 index sqlite_autoindex_terms_2
@@ -72,8 +70,6 @@ table search_index_idx
   CREATE TABLE 'search_index_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID
 table search_index_state
   CREATE TABLE search_index_state ( version INTEGER NOT NULL )
-table sessions
-  CREATE TABLE sessions ( id TEXT PRIMARY KEY, pid INTEGER NOT NULL, last_event TEXT NOT NULL, last_seen TEXT NOT NULL, harness TEXT CHECK(harness IN ('claude', 'codex')), anchor TEXT NOT NULL DEFAULT 'pid' CHECK(anchor IN ('pid', 'ttl')), scope TEXT NOT NULL DEFAULT '' )
 table sqlite_sequence
   CREATE TABLE sqlite_sequence(name,seq)
 table terms

@@ -6,7 +6,7 @@ import {
   prepareInstallFixture,
   runCli,
   runTool,
-  storedSessions,
+  storeTables,
   type Fixture,
   withFixture,
 } from "./helpers.ts";
@@ -31,15 +31,6 @@ async function startWork(
 ): Promise<void> {
   const started = await runCli(fixture, ["work", "start", id], session(holder, pid));
   expect(started.exitCode).toBe(0);
-}
-
-async function recordSession(fixture: Fixture, id: string): Promise<void> {
-  const recorded = await runCli(
-    fixture,
-    ["hook", "record", "--event", "SessionStart"],
-    session(id),
-  );
-  expect(recorded.exitCode).toBe(0);
 }
 
 function openDatabase(fixture: Fixture): Database {
@@ -520,9 +511,6 @@ test("pstack-port: a stale PreToolUse hook from an older install records nothing
   await withFixture(async (fixture) => {
     const work = await addWork(fixture, "held while a sub-agent spawns");
     await startWork(fixture, work, "stale-hook-holder");
-    const lastEvent = async (): Promise<string | undefined> =>
-      storedSessions(fixture).find((candidate) => candidate.id === "stale-hook-holder")?.last_event;
-    const before = await lastEvent();
     const fired = await runCli(
       fixture,
       ["hook", "record", "--event", "PreToolUse", "--harness", "claude"],
@@ -531,7 +519,7 @@ test("pstack-port: a stale PreToolUse hook from an older install records nothing
     );
     expect(fired.exitCode).toBe(0);
     expect(fired.stdout).toBe("");
-    expect(await lastEvent()).toBe(before);
+    expect(storeTables(fixture)).not.toContain("sessions");
   });
 });
 
@@ -566,21 +554,3 @@ test("150 install stays inert and read-time attention preserves work and decisio
   });
 });
 
-test("151 MAESTRO_SESSION_NONE records no session while status remains observable", async () => {
-  await withFixture(async (fixture) => {
-    await recordSession(fixture, "existing-session");
-    const none = { ...session("ignored-session"), MAESTRO_SESSION_NONE: "1" };
-    const listed = await runCli(fixture, ["work", "list"], none);
-    expect(listed.exitCode).toBe(0);
-    const database = openDatabase(fixture);
-    try {
-      expect(
-        database.query<{ count: number }, []>(
-          "SELECT count(*) AS count FROM sessions WHERE id = 'ignored-session'",
-        ).get()?.count,
-      ).toBe(0);
-    } finally {
-      database.close();
-    }
-  });
-});

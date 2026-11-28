@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { idFrom, runCli, storedSessions, withFixture, workEvents, type Fixture } from "./helpers.ts";
+import { idFrom, runCli, withFixture, workEvents, type Fixture } from "./helpers.ts";
 
 async function noPsEnvironment(fixture: Fixture): Promise<Record<string, string>> {
   const path = join(fixture.root, "no-ps-bin");
@@ -37,7 +37,7 @@ function sessionEnvironment(id: string, pid = ""): Record<string, string> {
   };
 }
 
-test("54 sandboxed processes without an identity get fresh sessions, and any of them closes the card another started (d704)", async () => {
+test("54 sandboxed processes without an identity close the card another started (d704)", async () => {
   await withFixture(async (fixture) => {
     const id = idFrom(await runCli(fixture, ["work", "add", "sandbox bridge", "--kind", "idea"]));
     const environment = await noPsEnvironment(fixture);
@@ -46,9 +46,6 @@ test("54 sandboxed processes without an identity get fresh sessions, and any of 
       expect((await runCli(fixture, ["hook", "record", "--event", "SessionStart", "--harness", "codex"], environment)).exitCode)
         .toBe(0);
     }
-    const sessions = storedSessions(fixture).filter((session) => session.anchor === "ttl");
-    expect(sessions.length).toBe(2);
-    expect(new Set(sessions.map((session) => session.id)).size).toBe(2);
 
     const started = await runCli(fixture, ["work", "start", id], environment);
     expect(started.stdout).toBe(`${id} started\n`);

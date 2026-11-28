@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { version } from "../package.json";
-import { runCli, storedSessions, withFixture, type Fixture } from "./helpers.ts";
+import { runCli, storeTables, withFixture, type Fixture } from "./helpers.ts";
 
 interface JsonRpcResponse {
   error?: { code: number; message: string };
@@ -117,7 +117,7 @@ test("the hook and MCP each deliver the method block, whichever speaks first, an
     const hook = await runCli(fixture, ["hook", "record", "--event", "SessionStart"], session);
     expect(hook.exitCode).toBe(0);
     expect(hook.stdout).toContain("maestro: tracked work");
-    expect(storedSessions(fixture)).toEqual([]);
+    expect(storeTables(fixture)).not.toContain("sessions");
   });
   await withFixture(async (fixture) => {
     const hook = await runCli(fixture, ["hook", "record", "--event", "SessionStart"], session);
@@ -127,7 +127,7 @@ test("the hook and MCP each deliver the method block, whichever speaks first, an
     const initialized = await initialize(mcp);
     await mcp.close();
     expect(initialized.result?.instructions).toBe(hook.stdout.trimEnd());
-    expect(storedSessions(fixture)).toEqual([]);
+    expect(storeTables(fixture)).not.toContain("sessions");
   });
 });
 

@@ -38,12 +38,6 @@ function classify(result: CliResult): string {
   }
 }
 
-// Session liveness bookkeeping is exempt by d28 and d29: refresh() heartbeats
-// a TTL row on every command and a writable caller persists the shared-pid
-// downgrade, both deliberately. Everything else is domain content that a
-// declared-pure verb must leave alone.
-const livenessTables = new Set(["sessions"]);
-
 // The logical content of the store, independent of SQLite's on-disk layout.
 // Byte equality cannot be the property: a WAL database is unreadable without
 // its -shm, so a reader is sometimes obliged to create one.
@@ -55,8 +49,7 @@ function content(path: string): string {
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
       )
       .all()
-      .map((row) => row.name)
-      .filter((name) => !livenessTables.has(name));
+      .map((row) => row.name);
     return tables
       .map((table) => `${table}:${JSON.stringify(database.query(`SELECT * FROM "${table}"`).all())}`)
       .join("\n");
@@ -69,12 +62,6 @@ async function populate(fixture: Fixture): Promise<void> {
   await runCli(fixture, ["work", "add", "swept"]);
   await runCli(fixture, ["hook", "record", "--event", "SessionStart"]);
   await runCli(fixture, ["decision", "draft", "a settled choice", "--rationale", "because"]);
-  // Two sessions on one pid: the shared-pid downgrade is a write that a
-  // declared-pure read would otherwise perform.
-  await runCli(fixture, ["hook", "record", "--event", "SessionStart"], {
-    MAESTRO_SESSION_ID: "co-tenant",
-    MAESTRO_SESSION_PID: String(process.pid),
-  });
 }
 
 // A cleanly closed WAL database has no sidecars: SQLite removes them on the
@@ -135,23 +122,10 @@ test("473 a declared-pure verb leaves store content unchanged on a writable conn
       }
     }
 
-    const sessionIds = (): string[] => {
-      const database = new Database(storePath(fixture), { readonly: true });
-      try {
-        return database.query<{ id: string }, []>("SELECT id FROM sessions ORDER BY id").all()
-          .map((row) => row.id);
-      } finally {
-        database.close();
-      }
-    };
-
     const before = content(storePath(fixture));
-    const beforeSessions = sessionIds();
     for (const argv of pure) await runCli(fixture, argv);
     const after = content(storePath(fixture));
 
     expect(after).toBe(before);
-    // The liveness exemption covers heartbeats on existing rows, not new ones.
-    expect(sessionIds()).toEqual(beforeSessions);
   });
 }, 120_000);

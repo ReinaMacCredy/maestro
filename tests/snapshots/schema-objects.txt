@@ -12,7 +12,6 @@ table memory_facts
 table meta
 table prompts
 table search_index_state
-table sessions
 table terms
 table work
 table work_blockers

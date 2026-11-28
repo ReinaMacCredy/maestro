@@ -26,7 +26,6 @@ EventLog
 Events
 FlagDefinition
 GateResult
-Harness
 IngestAction
 InstallStamp
 InstallStampRead
@@ -44,10 +43,6 @@ ProofRecord
 RecipeEntry
 RecipeService
 RunOptions
-SessionAnchor
-SessionLiveness
-SessionRecord
-Sessions
 SkillSync
 SourceRecord
 SourceRecordRead
@@ -135,7 +130,6 @@ run
 samePath
 scaffoldRoom
 schemaGeneration
-sessionTtlMs
 skillNames
 sourceFor
 sourceRecordFile

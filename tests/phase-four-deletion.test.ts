@@ -8,7 +8,7 @@ import {
   prepareInstallFixture,
   runCli,
   runInstalledCliAt,
-  storedSessions,
+  storeTables,
   type CliResult,
   type Fixture,
   withFixture,
@@ -134,12 +134,6 @@ async function runConfiguredHook(
   return { exitCode, stderr, stdout };
 }
 
-function hookSessionRows(fixture: Fixture): string[] {
-  return storedSessions(fixture)
-    .filter((session) => ["SessionStart", "UserPromptSubmit"].includes(session.last_event))
-    .map((session) => session.id);
-}
-
 test("256 msg send is absent and returns the ordinary UNKNOWN_VERB error", async () => {
   await withFixture(async (fixture) => {
     const legacy = openDatabase(fixture);
@@ -193,7 +187,7 @@ test("257 hook record still accepts --harness and a session id, records the prom
     expect(started.exitCode).toBe(0);
     expect(started.stdout).not.toContain("pending message");
     expect(prompted.exitCode).toBe(0);
-    expect(storedSessions(fixture)).toEqual([]);
+    expect(storeTables(fixture)).not.toContain("sessions");
     expect(recordedPrompts(fixture, "")).toEqual(["record this prompt outside a pane"]);
   });
 });
@@ -249,7 +243,7 @@ test("350 installed hook configuration executes both current adapters, which pas
       expect(hook.stdout).toContain("maestro: tracked work");
       expect(hook.stdout).not.toContain("held work");
     }
-    expect(hookSessionRows(fixture)).toEqual([]);
+    expect(storeTables(fixture)).not.toContain("sessions");
   });
 });
 
@@ -281,7 +275,7 @@ test("a hook file written by v0.127 still runs against this binary: it exits 0, 
       expect(prompt).toEqual({ exitCode: 0, stderr: "", stdout: "" });
     }
 
-    expect(hookSessionRows(fixture)).toEqual([]);
+    expect(storeTables(fixture)).not.toContain("sessions");
     expect(recordedPrompts(fixture, "")).toEqual(["v127 prompt from claude", "v127 prompt from codex"]);
   });
 });
@@ -369,9 +363,6 @@ test("260 attention raises only its three kinds, even from a store that would ha
 
     const database = openDatabase(fixture);
     try {
-      database
-        .query("UPDATE sessions SET last_seen = ? WHERE id = ?")
-        .run(new Date(Date.now() - 31 * 60_000).toISOString(), "stalled-holder");
       database
         .query("UPDATE decisions SET created_at = ? WHERE id = ?")
         .run(new Date(Date.now() - 25 * 60 * 60_000).toISOString(), decision);

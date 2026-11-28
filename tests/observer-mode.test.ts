@@ -57,47 +57,11 @@ test("210 root help documents the read-only observer flag", async () => {
   });
 });
 
-test("211 read-only observation does not refresh session last_seen", async () => {
-  await withFixture(async (fixture) => {
-    await runCli(fixture, ["version"]);
-    const path = join(fixture.repo, ".maestro", "maestro.db");
-    const stale = "2020-01-01T00:00:00.000Z";
-    const database = new Database(path);
-    database
-      .query(
-        `INSERT INTO sessions (id, pid, last_event, last_seen, harness, anchor, scope)
-         VALUES ('test-session', 1, 'fixture', ?, 'codex', 'ttl', ?)`,
-      )
-      .run(stale, fixture.repo);
-    database.close();
-
-    const result = await runCli(fixture, ["version"], readOnly);
-    expect(result.exitCode).toBe(0);
-
-    const stored = new Database(path, { readonly: true });
-    try {
-      expect(
-        stored.query<{ last_seen: string }, []>(
-          "SELECT last_seen FROM sessions WHERE id = 'test-session'",
-        ).get()?.last_seen,
-      ).toBe(stale);
-    } finally {
-      stored.close();
-    }
-  });
-});
-
 test("212 read-only work show reads a card an older store holds as active, names no holder, and writes nothing", async () => {
   await withFixture(async (fixture) => {
     const work = idFrom(await runCli(fixture, ["work", "add", "observer lease"]));
     const path = join(fixture.repo, ".maestro", "maestro.db");
     const database = new Database(path);
-    database
-      .query(
-        `INSERT INTO sessions (id, pid, last_event, last_seen, anchor, scope)
-         VALUES ('dead-holder', 2147483647, 'fixture', ?, 'pid', ?)`,
-      )
-      .run(new Date().toISOString(), fixture.repo);
     database
       .query("UPDATE work SET state = 'active', held_by = 'dead-holder' WHERE id = ?")
       .run(work);
@@ -120,41 +84,6 @@ test("212 read-only work show reads a card an older store holds as active, names
           "SELECT count(*) AS count FROM event_log WHERE type = 'work.lease.expire'",
         ).get()?.count,
       ).toBe(0);
-    } finally {
-      stored.close();
-    }
-  });
-});
-
-test("213 read-only status downgrades shared PID anchors only in memory", async () => {
-  await withFixture(async (fixture) => {
-    await runCli(fixture, ["version"]);
-    const path = join(fixture.repo, ".maestro", "maestro.db");
-    const stale = "2020-01-01T00:00:00.000Z";
-    const database = new Database(path);
-    const insert = database.query(
-      `INSERT INTO sessions (id, pid, last_event, last_seen, harness, anchor, scope)
-       VALUES (?, ?, 'fixture', ?, 'codex', 'pid', ?)`,
-    );
-    insert.run("shared-a", process.pid, stale, fixture.repo);
-    insert.run("shared-b", process.pid, stale, fixture.repo);
-    database.close();
-
-    const result = await runCli(fixture, ["brief", "--session"], readOnly);
-    expect(result.exitCode).toBe(0);
-
-    const stored = new Database(path, { readonly: true });
-    try {
-      expect(
-        stored.query<{ anchor: string; last_seen: string }, []>(
-          "SELECT anchor, last_seen FROM sessions WHERE id = 'shared-a'",
-        ).get(),
-      ).toEqual({ anchor: "pid", last_seen: stale });
-      expect(
-        stored.query<{ anchor: string; last_seen: string }, []>(
-          "SELECT anchor, last_seen FROM sessions WHERE id = 'shared-b'",
-        ).get(),
-      ).toEqual({ anchor: "pid", last_seen: stale });
     } finally {
       stored.close();
     }

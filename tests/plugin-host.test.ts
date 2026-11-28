@@ -6,7 +6,6 @@ import { Cli, CliError } from "../src/kernel/cli.ts";
 import { Events } from "../src/kernel/events.ts";
 import { Loader, type BuiltInPlugin } from "../src/kernel/loader.ts";
 import { EventLog } from "../src/kernel/log.ts";
-import { Sessions } from "../src/kernel/sessions.ts";
 import { resolveStoreLocation, Store } from "../src/kernel/store.ts";
 import { pluginManagerPlugin } from "../src/plugins/plugin-manager.ts";
 import { runCli, setPlugin, withFixture, writeConfig, type Fixture } from "./helpers.ts";
@@ -31,7 +30,6 @@ async function withLoader<T>(
     cli,
     events,
     log: new EventLog(store),
-    sessions: new Sessions(store, location.root),
     store,
   });
   try {
