@@ -30,8 +30,10 @@ THIRD_PARTY.md).
    new types and signatures first. Hand the implementation to a writing subagent
    on the strongest model, with a brief in maestro-work's dispatch
    envelope that names the files, the mechanism the trace names and the target
-   number. Review its diff yourself. Capture a post-fix trace the same way as
-   the baseline. Verify each attempt before you try the next, per
+   number, and points the writer at
+   `~/maestro/skills/maestro-work/references/writer.md`. Review its diff
+   yourself. Capture a post-fix trace the same way as the baseline. Verify
+   each attempt before you try the next, per
    **Sequence Work into Verifiable Units** (PRINCIPLES.md).
 4. Parse and compare the baseline and post-fix artifacts. Load each into
    sqlite and diff them. A number taken on a different path than the one the

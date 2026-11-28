@@ -11,9 +11,11 @@ The matched playbook (`maestro recipe show <name>`, chosen by
 [Routing](~/maestro/WORKFLOW.md#routing)) owns the steps of a task. This
 skill owns what every playbook shares: the brief a writer receives, the rules
 it writes by, the handback it returns, and the record the holder keeps. A
-writer is a writing subagent or the main chat on a quickfix. Apply
-[WORKFLOW.md](~/maestro/WORKFLOW.md) for method rules;
-pause only the slice blocked by scope or authority.
+writer is a writing subagent or the main chat on a quickfix; it reads
+[references/writer.md](references/writer.md), which holds the lanes, the
+handback packet and the rules it writes by. This file is for the one who
+dispatches and keeps the record. Apply [WORKFLOW.md](~/maestro/WORKFLOW.md)
+for method rules; pause only the slice blocked by scope or authority.
 
 ## Dispatch
 
@@ -31,17 +33,13 @@ Evidence required: <proof and layer>
 
 A tiny task may collapse the envelope to three lines, but it never drops
 `Excluded scope` or `Mutation`. Name the playbook and step the work serves,
-and point at files rather than pasting their content. Standing orders that
-apply to every writer of one run go in one file every brief points at.
+and point at files rather than pasting their content: every brief points the
+writer at `~/maestro/skills/maestro-work/references/writer.md`.
+Standing orders that apply to every writer of one run go in one file every
+brief points at.
 
-- `scout` reads and reports state, never writes.
-- `delivery` may write and is the only lane that keeps the work item; a
-  subagent's brief borrows the lane word but never keeps the item.
-- `decision` investigates, compares, and recommends without writing.
-- `challenge` breaks the premise or candidate and returns findings only, with
-  no fixes or redesign.
-- `shadow` runs beside the owner without writing and returns comparison
-  evidence that is never a candidate or a grant to write.
+The lane meanings are in [references/writer.md](references/writer.md#lanes),
+which the writer reads too.
 
 No-write names the file boundary only. The one that briefed a subagent
 reviews its diff and keeps the item.
@@ -51,22 +49,10 @@ or a council of decision lanes run by `maestro-council`.
 
 ## Handback
 
-Return this packet when the writer stops.
-
-```text
-Status: <DONE | BLOCKED | UNTESTABLE | UNKNOWN | FAILED | CHALLENGE | REOPEN_REQUEST | DEPENDENCY_REQUEST | COUNCIL_REQUEST>
-Claim: <what is now believed true>
-Proof: <evidence with its layer named>
-Assumptions not verified: <items or None>
-Residual risks: <items or None>
-Incidental findings: <items or None>
-```
-
-Unknown is a valid result; it is never rounded up to PASS.
-
-A writer that discovers a dependency stops the mutation that depends on the
-new assumption and hands back `DEPENDENCY_REQUEST` with evidence and impact.
-The holder re-scopes the work. A never silently becomes A+B+C.
+The writer returns the packet in [references/writer.md](references/writer.md).
+Unknown is a valid result; it is never rounded up to PASS. On
+`DEPENDENCY_REQUEST` the holder re-scopes the work; A never silently becomes
+A+B+C.
 
 ## Record
 
@@ -114,65 +100,23 @@ Smallest new information needed: <next fact that would change the approach>
 When the scope is done and the checks are green: Light closes with
 `maestro work done`; a Full bundle routes to `maestro-verify`.
 
-## Writing rules
+## Holder rules
 
-Before writing code, read the language conventions
-(`maestro recipe show style-<lang>`); repository conventions override them.
-Make the minimum change (**Laziness Protocol**, `~/maestro/PRINCIPLES.md`).
-Run the focused test, then type, lint, and build checks. A suite that takes
-minutes runs in the background; its completion notification wakes you, so
-never hold the turn on `sleep`, `osascript -e 'delay'`, or a poll loop
-against its log. Review the diff against acceptance; confirm the test could
-expose the defect.
-
-### Test technique
-
-Use the shared Testing discipline for whether a test is needed. When writing
-one, prefer a stable consumer seam so internals stay free to change. Demonstrate
-that a plausible wrong implementation fails it, and derive expectations from
-the accepted behavior rather than current output.
-
-### Hard rules
-
-- Never delete, skip, or weaken a failing test to make the suite pass. A
-  failing test is information: fix the code or surface the conflict.
-- A new test's failure must reflect the behavior gap, not an unrelated setup
-  failure. Do not invent public behavior merely to get a test to compile.
-- For a material choice outside the acceptance, pause that slice and apply
+- A material choice outside the acceptance, the holder's own or one a writer
+  handed back, goes through
   [Decisions and readiness](~/maestro/WORKFLOW.md#decisions-and-readiness).
-  Reversible internal details do not require a user question or a recorded decision.
 - Scope the user cuts mid-work leaves in the same turn: drop it from the red
   list and VERIFY.md, remove the tests and dead code written for it, and
   record the cut as a decision.
 - When the failure's cause is unknown, the holder runs the bug-fix
   playbook's diagnosis steps (`maestro recipe show bug-fix`) first, as part
-  of the authorized fix. A writer handed a fix whose cause turns out unknown
-  hands back `BLOCKED` with what it found.
-- A missing external fact (API behavior, library semantics, version
-  differences) is not scope expansion: look it up against primary sources,
-  record the finding and its link with `maestro work note <id>`, and
-  continue. If the answer contradicts a locked decision, stop and supersede
-  the decision first.
-- For a behavior-preserving change, compare existing checks or a captured
-  baseline before and after. Apply Testing discipline if a coverage gap is
-  discovered. Changing baselined behavior needs the appropriate scope approval;
-  do not silently edit expectations to match a regression.
-- Generated or vendored files are never the target: fix the generator or pin
-  and regenerate.
-- A hard-to-reverse fork found mid-work goes back to the holder as
-  `COUNCIL_REQUEST`; the main chat runs `maestro-council`.
-
-### Red flags
-
-| The thought | The reality |
-|---|---|
-| "The test is basically right - I'll adjust the assertion to match the output" | That documents the current bug as expected behavior. Assert from the decision's promise and fix the code. |
-| "Another test would make this feel safer" | Name the wrong implementation existing checks miss first; duplicate confirmation is not additional evidence. |
-| "The test doesn't compile - I'll create the missing symbol so it can run" | Check the accepted contract first; a test does not authorize new public behavior. |
-| "While I'm here, this nearby code could use a cleanup" | Not in the acceptance means not in scope. Mention it; do not touch it. |
-| "Skipping this failing test unblocks the suite" | A failing test is information. Fix the code or surface the conflict. |
-| "All later design questions must be settled before I start" | Only unresolved choices blocking the next authorized slice stop that slice. |
-| "The tier requires another test" | Tier determines record depth, not test count; use the shared Testing discipline. |
+  of the authorized fix.
+- An external fact a writer looked up comes back in its handback; the holder
+  records the finding and its link with `maestro work note <id>`. If it
+  contradicts a locked decision, supersede the decision before the work
+  continues.
+- A `COUNCIL_REQUEST` from a writer, or a hard-to-reverse fork the holder
+  finds itself, goes to the main chat, which runs `maestro-council`.
 
 ## Coordination
 

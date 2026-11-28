@@ -52,7 +52,9 @@ This recipe is for the focused-to-medium change.
    - Delegate the mechanical edits to a writing subagent on the strongest model
      with a brief in maestro-work's dispatch envelope (Objective, Owned scope,
      Excluded scope, Mutation, Stop condition, Evidence required) and a
-     specific scope (file paths, the names being moved, the guards to hold).
+     specific scope (file paths, the names being moved, the guards to hold)
+     that points the writer at
+     `~/maestro/skills/maestro-work/references/writer.md`.
      Review, fan-out and retries follow `~/maestro/WORKFLOW.md#subagents`.
 6. Prove behavior is unchanged on the real artifact, not "it compiles", per
    **Prove It Works** (PRINCIPLES.md). Rerun every guard command and compare

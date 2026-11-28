@@ -72,14 +72,14 @@ test("133 install materializes the dispatch, handback, dependency, and episode c
     const installed = await runCli(fixture, ["install"], { PATH: path });
     expect(installed.exitCode).toBe(0);
 
-    const skill = await Bun.file(
-      join(fixture.home, "maestro", "skills", "maestro-work", "SKILL.md"),
-    ).text();
+    const skillRoot = join(fixture.home, "maestro", "skills", "maestro-work");
+    const skill = await Bun.file(join(skillRoot, "SKILL.md")).text();
+    const writer = await Bun.file(join(skillRoot, "references", "writer.md")).text();
+    for (const required of ["## Dispatch", "Lane", "Excluded scope", "references/writer.md", "A+B+C", "COUNCIL_REQUEST"]) {
+      expect(skill).toContain(required);
+    }
     for (const required of [
-      "## Dispatch",
       "## Handback",
-      "Lane",
-      "Excluded scope",
       "DONE",
       "BLOCKED",
       "UNTESTABLE",
@@ -90,6 +90,10 @@ test("133 install materializes the dispatch, handback, dependency, and episode c
       "DEPENDENCY_REQUEST",
       "COUNCIL_REQUEST",
       "A+B+C",
+    ]) {
+      expect(writer).toContain(required);
+    }
+    for (const required of [
       "Attempted",
       "Invariant assumed",
       "Exact failure",

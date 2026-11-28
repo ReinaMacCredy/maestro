@@ -27,12 +27,14 @@ the lead.
    - Smallest safe decomposition. If one worker is best, name why.
 4. Delegate the code to a writing subagent on the strongest model with a brief in
    maestro-work's dispatch envelope (Objective, Owned scope, Excluded scope,
-   Mutation, Stop condition, Evidence required). The scope names file paths,
-   the success criteria, and the data shape with its organizing structure per
-   **Model the Domain** (PRINCIPLES.md), chosen before the subagent writes
-   logic. Prefer a state machine over scattered booleans, a table or registry
-   over branching, and a typed model over repeated shape assumptions. Review,
-   fan-out and retries follow `~/maestro/WORKFLOW.md#subagents`.
+   Mutation, Stop condition, Evidence required) that points the writer at
+   `~/maestro/skills/maestro-work/references/writer.md`. The scope names file
+   paths, the success criteria, and the data shape with its organizing
+   structure per **Model the Domain** (PRINCIPLES.md), chosen before the
+   subagent writes logic. Prefer a state machine over scattered booleans, a
+   table or registry over branching, and a typed model over repeated shape
+   assumptions. Review, fan-out and retries follow
+   `~/maestro/WORKFLOW.md#subagents`.
    - When the implementation admits several valid shapes (error handling,
      abstraction layer, test structure), have two or more delegates build it
      from the same brief in separate worktrees, score each against criteria

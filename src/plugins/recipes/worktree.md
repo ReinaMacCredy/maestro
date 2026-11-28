@@ -35,10 +35,12 @@ git branch -d <branch>
 
 ## Return and clean up
 
-Return maestro-work's handback packet with the branch, commit, target,
-verification commands, dirty state, and exact next git command. The receiving
-owner performs merge-back. Remove the worktree and branch only after the landed
-commit is verified and no live owner or conflict remains.
+Return the handback packet in
+`~/maestro/skills/maestro-work/references/writer.md` with the branch,
+commit, target, verification commands, dirty state, and exact next git
+command. The receiving owner performs merge-back. Remove the worktree and
+branch only after the landed commit is verified and no live owner or conflict
+remains.
 
 ## Prune worktrees and branches
 

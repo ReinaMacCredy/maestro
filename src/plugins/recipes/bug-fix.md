@@ -66,8 +66,9 @@ The smallest change the evidence justifies ships, nothing more.
    signatures before any body is written. Delegate the edit to a writing subagent
    on the strongest model with a brief in maestro-work's dispatch envelope
    (Objective, Owned scope, Excluded scope, Mutation, Stop condition, Evidence
-   required) and a specific scope. Review, fan-out and retries follow
-   `~/maestro/WORKFLOW.md#subagents`.
+   required) and a specific scope that points the writer at
+   `~/maestro/skills/maestro-work/references/writer.md`. Review, fan-out and
+   retries follow `~/maestro/WORKFLOW.md#subagents`.
 6. Verify on the same product through the verify-<repo> skill. The original
    repro now passes. "Inconclusive" or a run against a different product than
    the repro is not a pass. Flag it. Unit tests show branch behavior, not bug

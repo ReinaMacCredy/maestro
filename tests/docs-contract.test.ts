@@ -75,6 +75,7 @@ test("312 [lint] shipped text names slp or herdr only in the old ruling reader a
     "resources/WORKFLOW.md",
     "resources/ANTI_PATTERN.md",
     "skills/maestro-work/SKILL.md",
+    "skills/maestro-work/references/writer.md",
     "skills/maestro-council/SKILL.md",
     "skills/maestro-council/references/report-format.md",
     "skills/maestro-design/SKILL.md",
@@ -528,4 +529,35 @@ test("U24 [lint] the brief, WORKFLOW.md, the skills, the recipes, README and the
   const verify = flat(await read("src/plugins/skills/maestro-verify/SKILL.md"));
   expect(verify).not.toMatch(/close-out line|add a dated/i);
   expect(verify).toContain("as a `checkpoint:` note on the work item, then run `maestro handoff <bundle-id>` one last time");
+});
+
+test("U26 [lint] a writer is pointed at references/writer.md and the skill keeps dispatch and record", async () => {
+  const plugins = join(import.meta.dir, "..", "src", "plugins");
+  const writerPath = join(skillsRoot, "maestro-work", "references", "writer.md");
+  expect(await Bun.file(writerPath).exists()).toBe(true);
+  const writer = await Bun.file(writerPath).text();
+  const skill = await Bun.file(join(skillsRoot, "maestro-work", "SKILL.md")).text();
+  expect(Buffer.byteLength(writer)).toBeLessThanOrEqual(5000);
+  for (const heading of ["## Lanes", "## Writing rules", "## Hard rules", "## Red flags"]) {
+    expect(writer).toContain(heading);
+    expect(skill).not.toContain(`\n${heading}\n`);
+  }
+  expect(writer).toContain("Status: <DONE");
+  expect(skill).not.toContain("Status: <DONE");
+  for (const heading of ["## Dispatch", "## Handback", "## Record", "## Holder rules", "## Coordination"]) {
+    expect(skill).toContain(heading);
+  }
+  expect(skill).toContain("references/writer.md");
+  expect(writer).not.toContain("maestro work note");
+  expect(sectionOf(skill, "## Holder rules")).toContain("maestro work note <id>");
+  const pointer = "~/maestro/skills/maestro-work/references/writer.md";
+  for (const name of ["bug-fix", "feature", "refactoring", "perf-issue", "no-comments", "worktree"]) {
+    const text = await Bun.file(join(plugins, "recipes", `${name}.md`)).text();
+    expect({ name, pointer: text.replaceAll(/\s+/g, " ").includes(pointer) }).toEqual({ name, pointer: true });
+  }
+  await withFixture(async (fixture) => {
+    const shown = await runCli(fixture, ["recipe", "show", "feature"]);
+    expect(shown.exitCode).toBe(0);
+    expect(shown.stdout).toContain(pointer);
+  });
 });
