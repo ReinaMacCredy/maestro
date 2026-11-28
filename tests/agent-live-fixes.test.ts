@@ -105,10 +105,12 @@ test("96 [lint] public docs name the stderr JSON failure envelope", async () => 
   }
 });
 
-test("97 [lint] maestro-work names the opaque evidence form", async () => {
+test("97 [lint] maestro-work points at the close rule, which names the text evidence form", async () => {
   const skill = await Bun.file(join(import.meta.dir, "..", "src", "plugins", "skills", "maestro-work", "SKILL.md")).text();
-  const unwrapped = skill.replaceAll(/\s+/g, " ");
-  expect(unwrapped).toContain("opaque");
+  const workflow = await Bun.file(join(import.meta.dir, "..", "src", "plugins", "resources", "WORKFLOW.md")).text();
+  expect(skill).toContain("(~/maestro/WORKFLOW.md#completion-and-delivery)");
+  expect(workflow).toContain("## Completion and delivery");
+  expect(workflow.replaceAll(/\s+/g, " ")).toContain("A close with `--evidence` text alone is recorded as text.");
 });
 
 

@@ -103,11 +103,10 @@ Smallest new information needed: <next fact that would change the approach>
   NOTES.md.
 - Otherwise note only a reusable correction, decision, or failed approach;
   keep ordinary command output out of notes.
-- `maestro work done <id>` with `--claim`/`--proof` naming the real
-  falsifier (the check that would have failed if the claim were wrong).
-  `--evidence` records one opaque blob. Report pending delivery approval
-  separately from completion. In a bundle, run
-  `maestro handoff <bundle-id>` before releasing the work item:
+- `maestro work done <id>` with `--check`, or `--claim` with `--proof`,
+  as [Completion and delivery](~/maestro/WORKFLOW.md#completion-and-delivery)
+  says. Report pending delivery approval separately from completion. In a
+  bundle, run `maestro handoff <bundle-id>` before releasing the work item:
   it renders NOTES.md from the store (work, decisions, `failed:`
   and `checkpoint:` notes, base commit); hand-edit only Authority and
   whatever the store cannot derive, never the rendered sections.

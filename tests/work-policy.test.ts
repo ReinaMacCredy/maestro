@@ -599,6 +599,34 @@ test("work done --check runs outside the store write lock, so the check may writ
   });
 });
 
+test("a check-only close writes its command and exit code into the evidence, so search and handoff find the card", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    const command = "printf u19-probe";
+    const checked = idFrom(await runCli(fixture, ["work", "add", "checked only"]));
+    const open = idFrom(await runCli(fixture, ["work", "add", "still open"]));
+    expect((await runCli(fixture, ["work", "done", checked, "--check", command])).exitCode).toBe(0);
+    const shown = JSON.parse((await runCli(fixture, ["work", "show", checked, "--json"])).stdout).data;
+    expect(shown.work.evidence).toBe(`check: ${command} exited 0`);
+
+    const found = (await runCli(fixture, ["search", command, "--local"])).stdout;
+    expect(found).toContain(`${checked} (task, done): checked only — checked only check: ${command} exited 0`);
+
+    expect((await runCli(fixture, ["bundle", "open", "check-evidence", "--work", checked, "--work", open])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["handoff", "check-evidence"])).exitCode).toBe(0);
+    const notes = await Bun.file(join(fixture.repo, ".maestro", "bundle", "check-evidence", "NOTES.md")).text();
+    expect(notes).toContain(`  evidence: check: ${command} exited 0`);
+
+    const failing = idFrom(await runCli(fixture, ["work", "add", "failing check"]));
+    expect((await runCli(fixture, ["work", "done", failing, "--check", "exit 3"])).exitCode).toBe(0);
+    expect(JSON.parse((await runCli(fixture, ["work", "show", failing, "--json"])).stdout).data.work.evidence).toBe("check: exit 3 exited 3");
+
+    const both = idFrom(await runCli(fixture, ["work", "add", "check and text"]));
+    expect((await runCli(fixture, ["work", "done", both, "--check", "true", "--evidence", "read the diff"])).exitCode).toBe(0);
+    expect(JSON.parse((await runCli(fixture, ["work", "show", both, "--json"])).stdout).data.work.evidence).toBe("read the diff");
+  });
+});
+
 test("work done --check outside a git repository records no commit and no tree state (d883)", async () => {
   await withFixture(async (fixture) => {
     const id = idFrom(await runCli(fixture, ["work", "add", "loose"]));

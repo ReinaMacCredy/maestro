@@ -345,11 +345,15 @@ look further.
 Distinguish implementation verified, awaiting delivery approval, and delivered.
 These are reported outcomes, not new work states. `work done` means the item's
 accepted scope is complete; it does not assert commit, push, install, or deploy.
-Close with the check that proves it: `maestro work done <id> --check
-"<command>"` has maestro run the command and record it with its exit code,
-duration, commit, and whether the tree was clean. A close with `--evidence`
-text alone is recorded as text. Name the narrowest command that would fail
-if the work were wrong, never the whole suite by default.
+Close with the check that proves it. When a command would fail if the work
+were wrong, close with `maestro work done <id> --check "<command>"`: maestro
+runs it and records its exit code, duration, commit, and whether the tree was
+clean, and a check-only close writes the command and exit code into the
+evidence, where `maestro search` and `maestro handoff` see them. Name the
+narrowest such command, never the whole suite by default. When no command can
+show it (a review, a read, a result produced elsewhere), close with one
+`--claim "<what is true>" --proof "<what would have shown it false>"` pair per
+claim. A close with `--evidence` text alone is recorded as text.
 
 Every code playbook ends in its deliver step
 (`maestro recipe show opening-a-pr`). If delivery is part of the acceptance,

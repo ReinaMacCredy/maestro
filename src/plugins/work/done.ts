@@ -142,7 +142,9 @@ async function completeWork(
     id,
     proof,
     proofs,
-    recordedEvidence,
+    recordedEvidence: recordedEvidence === "" && proof.kind === "check"
+      ? `check: ${proof.command} exited ${proof.exitCode}`
+      : recordedEvidence,
   });
   const modified = candidate || namesCommit([recordedEvidence, ...claims, ...proofs].join(" "))
     ? 0
