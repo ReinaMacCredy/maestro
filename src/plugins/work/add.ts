@@ -31,7 +31,7 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
         if (invocation.options.mode !== undefined) {
           throw new CliError(
             "INVALID_OPTION",
-            "--mode is not an option (room d126): items carry no collaboration tag, and a fork is always raised with work note --blocked",
+            "--mode is not an option (room d126): items carry no collaboration tag",
           );
         }
         return addWork(invocation);

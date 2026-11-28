@@ -1,5 +1,6 @@
+import { expect } from "bun:test";
 import { Database } from "bun:sqlite";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -23,6 +24,9 @@ export interface InstallFixture {
 }
 
 const cli = join(import.meta.dir, "..", "bin", "maestro.ts");
+
+export const shellSourceLine =
+  '[[ -f "$HOME/maestro/shellrc" ]] && source "$HOME/maestro/shellrc" # maestro';
 
 // The suite may run inside a Herdr pane; a test that spawns the CLI itself
 // must not hand it the live socket or pane identity.
@@ -182,6 +186,92 @@ export async function prepareInstallFixture(
     path: [localBin, dirname(process.execPath), "/usr/bin", "/bin"].join(":"),
     shim,
   };
+}
+
+export interface RetiredSlpSeed {
+  decoys: Map<string, string>;
+  gone: string[];
+  left: string;
+  rc: string;
+  retired: string;
+}
+
+export async function seedRetiredSlpFiles(home: string, repo: string): Promise<RetiredSlpSeed> {
+  const seatRoot = join(home, ".maestro", "claude");
+  const linkedProjects = join(home, ".claude", "projects");
+  await mkdir(linkedProjects, { recursive: true });
+  for (const seat of ["lead", "peer"]) {
+    await mkdir(join(seatRoot, seat, "agents"), { recursive: true });
+    await writeFile(join(seatRoot, seat, "settings.json"), "{}\n");
+    await writeFile(join(seatRoot, seat, "agents", `maestro-${seat}.md`), `---\nname: maestro-${seat}\n---\n`);
+  }
+  await symlink(linkedProjects, join(seatRoot, "lead", "projects"));
+  const linkedSeat = join(home, "elsewhere", "team-supervisor");
+  await mkdir(linkedSeat, { recursive: true });
+  await symlink(linkedSeat, join(seatRoot, "team-supervisor"));
+  await writeFile(join(seatRoot, "oauth-token"), "sk-seat-token\n", { mode: 0o600 });
+  const codex = join(home, ".codex");
+  await mkdir(codex, { recursive: true });
+  await writeFile(join(codex, "maestro-lead.config.toml"), 'model = "opus"\ndeveloper_instructions = """\nRole: Lead.\n"""\n');
+  const room = join(home, "maestro");
+  await mkdir(join(room, ".maestro", "packs"), { recursive: true });
+  await writeFile(join(room, ".maestro", "packs", "0a1b.md"), "pinned pack\n");
+  await writeFile(join(room, "herdr-plugin.toml"), 'id = "maestro"\n');
+  await writeFile(join(room, "shellrc"), "alias hm=_maestro_home\n");
+  await mkdir(join(repo, ".maestro"), { recursive: true });
+  await writeFile(join(repo, ".maestro", "SLP.md"), "project pin\n");
+  const rc = `export OWNER_SETTING=kept\n${shellSourceLine}\n`;
+  await writeFile(join(home, ".zshrc"), rc);
+
+  const decoys = new Map([
+    [join(seatRoot, "notes.txt"), "a sibling of the seats\n"],
+    [join(home, ".maestro", "maestro.db"), "home store bytes\n"],
+    [join(home, ".maestro", "trust.json"), '{"trusted":true}\n'],
+    [join(codex, "maestro-mine.config.toml"), 'model = "gpt-5"\nmodel_provider = "mine"\n'],
+    [join(codex, "config.toml"), 'model = "gpt-5"\n'],
+    [join(room, "OWNER.md"), "# OWNER\n\n## Seats\n\nRecord a ruling with `maestro decide`.\n"],
+    [join(room, "SLP.md"), "# SLP v2 Workspace Pack\nowner edit\n"],
+    [join(room, "profiles", "lead.md"), "---\nharness: claude\n---\n"],
+    [join(room, ".maestro", "topic", "kept.md"), "a room topic\n"],
+    [join(linkedProjects, "session.jsonl"), "owner transcript\n"],
+    [join(linkedSeat, "settings.json"), "a directory a seat link pointed at\n"],
+  ]);
+  for (const [file, content] of decoys) {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, content);
+  }
+  const pin = join(await realpath(repo), ".maestro", "SLP.md");
+  return {
+    decoys,
+    gone: [
+      join(seatRoot, "lead"),
+      join(seatRoot, "peer"),
+      join(seatRoot, "team-supervisor"),
+      join(seatRoot, "oauth-token"),
+      join(codex, "maestro-lead.config.toml"),
+      join(room, "herdr-plugin.toml"),
+      join(room, "shellrc"),
+      join(room, ".maestro", "packs"),
+      pin,
+    ],
+    left:
+      "\nleft for the owner: ~/maestro/SLP.md, ~/maestro/OWNER.md, ~/maestro/profiles, the shellrc line in ~/.zshrc, " +
+      'the herdr plugin link "maestro" (run: herdr plugin unlink maestro)\n',
+    rc,
+    retired:
+      "\nretired: ~/.maestro/claude/lead, ~/.maestro/claude/peer, ~/.maestro/claude/team-supervisor, " +
+      "~/.maestro/claude/oauth-token, ~/.codex/maestro-lead.config.toml, ~/maestro/herdr-plugin.toml, " +
+      `~/maestro/shellrc, ~/maestro/.maestro/packs, ${pin}\n`,
+  };
+}
+
+export async function expectRetiredSlpFiles(seed: RetiredSlpSeed): Promise<void> {
+  for (const gone of seed.gone) {
+    expect({ gone, exists: existsSync(gone) }).toEqual({ gone, exists: false });
+  }
+  for (const [file, content] of seed.decoys) {
+    expect({ file, content: await readFile(file, "utf8") }).toEqual({ file, content });
+  }
 }
 
 export async function initializeGitRepository(repo: string): Promise<void> {

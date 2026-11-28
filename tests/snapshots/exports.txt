@@ -28,7 +28,6 @@ FlagDefinition
 GateResult
 Harness
 IngestAction
-InstallEvent
 InstallStamp
 InstallStampRead
 LessonRecord
@@ -132,6 +131,7 @@ resolveHubRoom
 resolveSourceRoot
 resolveStoreLocation
 retireAgentFiles
+retireSlpFiles
 retiredSkillNames
 run
 samePath

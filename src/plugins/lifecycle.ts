@@ -4,7 +4,7 @@ import { cp, mkdir, readFile, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CliError, type CliResult } from "../kernel/cli.ts";
-import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
+import type { BuiltInPlugin } from "../kernel/loader.ts";
 import { resolveStoreLocation } from "../kernel/store.ts";
 import { warnBeforeRuntimeActivation } from "./activation-scan.ts";
 import {
@@ -13,6 +13,7 @@ import {
   forgetRepository,
   readGitHeadCommit,
   retireAgentFiles,
+  retireSlpFiles,
   gitMainWorktree,
   stampRuntime,
   uninstallRepo,
@@ -472,23 +473,18 @@ function legacyStoreCheck(storePath: string): string | null {
   }
 }
 
-
-function eventLines(results: unknown[]): string[] {
-  return results.flat().filter((line): line is string => typeof line === "string" && line !== "");
-}
-
-async function afterSwap(context: PluginContext): Promise<CliResult> {
+async function afterSwap(): Promise<CliResult> {
   const home = homeDirectory();
   const stamp = await readInstallStamp(resolve(import.meta.dir, "..", ".."));
   const lines: string[] = [];
   if (stamp.status === "valid") lines.push(formatSkillSync(await materializeSkills(home, stamp.stamp.commit)));
+  lines.push(...(await retireSlpFiles(home, resolve(process.cwd()))).lines);
   await scaffoldRoom(home);
-  const retired = await retireAgentFiles(agentDirectories(home));
-  lines.push(...eventLines(await context.events.serial("update", { home, repo: resolve(process.cwd()), retired })));
+  await retireAgentFiles(agentDirectories(home));
   return { data: { refreshed: true }, text: lines.join("\n") };
 }
 
-async function doctor(context: PluginContext): Promise<CliResult> {
+async function doctor(): Promise<CliResult> {
   const home = homeDirectory();
   const repo = resolve(process.cwd());
   const runtime = runtimeRoot(home);
@@ -657,7 +653,6 @@ async function doctor(context: PluginContext): Promise<CliResult> {
   if (room && !roomDenyHealthy) {
     issues.push({ component: "room", fix: roomFix, message: "room deny list is missing" });
   }
-  checks.push(...eventLines(await context.events.serial("doctor", { home })));
 
   const storeLocation = resolveStoreLocation(repo);
   const storePath = storeLocation.path;
@@ -697,18 +692,20 @@ async function doctor(context: PluginContext): Promise<CliResult> {
   return { data: { checks, healthy: true }, text: `doctor: healthy\n${checks.join("\n")}` };
 }
 
-async function uninstall(context: PluginContext): Promise<CliResult> {
+async function uninstall(): Promise<CliResult> {
   const repo = resolve(process.cwd());
   refuseRepositoryWiringInRoom(repo);
   const removed = await uninstallRepo(repo);
   removed.push(...await retireAgentFiles(agentDirectories(homeDirectory())));
-  removed.push(...eventLines(await context.events.serial("uninstall", { home: homeDirectory() })));
+  const leftovers = await retireSlpFiles(homeDirectory(), repo);
+  removed.push(...leftovers.retired);
   if (await forgetRepository(homeDirectory(), repo)) removed.push(`${repo} registry line`);
   return {
     data: { removed },
-    text: removed.length > 0
+    text: (removed.length > 0
       ? `maestro uninstall removed ${removed.length} managed item${removed.length === 1 ? "" : "s"}`
-      : "maestro uninstall: no changes",
+      : "maestro uninstall: no changes") +
+      leftovers.lines.map((line) => `\n${line}`).join(""),
   };
 }
 
@@ -716,20 +713,20 @@ export const lifecyclePlugin: BuiltInPlugin = {
   name: "lifecycle",
   apply(context) {
     context.effect(() =>
-      context.cli.register("doctor", () => doctor(context), {
+      context.cli.register("doctor", () => doctor(), {
         description: "Diagnose the machine runtime and current repository wiring read-only.",
         mutates: false,
       })
     );
     context.effect(() =>
-      context.cli.register("uninstall", () => uninstall(context), {
+      context.cli.register("uninstall", () => uninstall(), {
         description: "Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.",
       })
     );
     context.effect(() =>
       context.cli.register(
         "update",
-        (invocation) => invocation.options["after-swap"] === true ? afterSwap(context) : update(),
+        (invocation) => invocation.options["after-swap"] === true ? afterSwap() : update(),
         {
           description: "Fast-forward the recorded source checkout and resync the runtime.",
           flags: { "--after-swap": { hidden: true } },

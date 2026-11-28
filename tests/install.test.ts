@@ -1,13 +1,11 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { chmod, cp, mkdir, readFile, realpath, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { resolveHomeDirectory } from "../src/plugins/home.ts";
-import { hostEnvironment, idFrom, prepareInstallFixture, runCli, runInstalledCliAt, storedSessions, withFixture } from "./helpers.ts";
+import { expectRetiredSlpFiles, hostEnvironment, idFrom, prepareInstallFixture, runCli, runInstalledCliAt, seedRetiredSlpFiles, storedSessions, withFixture } from "./helpers.ts";
 
 const roomTrustPrefix = "room Codex setup:";
-const shellSourceLine =
-  '[[ -f "$HOME/maestro/shellrc" ]] && source "$HOME/maestro/shellrc" # maestro';
 
 test("282 first install needs no rollback binary and leaves every shell startup file alone", async () => {
   const cleanPath = [dirname(process.execPath), "/usr/bin", "/bin"].join(":");
@@ -524,89 +522,60 @@ test("retire-slp-files: install retires the seat dirs, the seat token and the sl
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     const home = fixture.home;
-    const seatRoot = join(home, ".maestro", "claude");
-    const linkedProjects = join(home, ".claude", "projects");
-    await mkdir(linkedProjects, { recursive: true });
-    await writeFile(join(linkedProjects, "session.jsonl"), "owner transcript\n");
-    for (const seat of ["lead", "peer"]) {
-      await mkdir(join(seatRoot, seat, "agents"), { recursive: true });
-      await writeFile(join(seatRoot, seat, "settings.json"), "{}\n");
-      await writeFile(join(seatRoot, seat, "agents", `maestro-${seat}.md`), `---\nname: maestro-${seat}\n---\n`);
-    }
-    await symlink(linkedProjects, join(seatRoot, "lead", "projects"));
-    const linkedSeat = join(home, "elsewhere", "team-supervisor");
-    await mkdir(linkedSeat, { recursive: true });
-    await symlink(linkedSeat, join(seatRoot, "team-supervisor"));
+    const seed = await seedRetiredSlpFiles(home, fixture.repo);
     await writeFile(join(home, ".maestro", "source.json"), '{"path":"/nowhere"}\n');
     await mkdir(join(home, ".maestro", "runtime"), { recursive: true });
-    await writeFile(join(seatRoot, "oauth-token"), "sk-seat-token\n", { mode: 0o600 });
-    const codex = join(home, ".codex");
-    await mkdir(codex, { recursive: true });
-    await writeFile(join(codex, "maestro-lead.config.toml"), 'model = "opus"\ndeveloper_instructions = """\nRole: Lead.\n"""\n');
-    const room = join(home, "maestro");
-    await mkdir(join(room, ".maestro", "packs"), { recursive: true });
-    await writeFile(join(room, ".maestro", "packs", "0a1b.md"), "pinned pack\n");
-    await writeFile(join(room, "herdr-plugin.toml"), 'id = "maestro"\n');
-    await writeFile(join(room, "shellrc"), "alias hm=_maestro_home\n");
-    await writeFile(join(fixture.repo, ".maestro", "SLP.md"), "project pin\n");
-    const rc = `export OWNER_SETTING=kept\n${shellSourceLine}\n`;
-    await writeFile(join(home, ".zshrc"), rc);
-
-    const decoys = new Map([
-      [join(seatRoot, "notes.txt"), "a sibling of the seats\n"],
-      [join(home, ".maestro", "maestro.db"), "home store bytes\n"],
-      [join(home, ".maestro", "trust.json"), '{"trusted":true}\n'],
-      [join(codex, "maestro-mine.config.toml"), 'model = "gpt-5"\nmodel_provider = "mine"\n'],
-      [join(codex, "config.toml"), 'model = "gpt-5"\n'],
-      [join(room, "OWNER.md"), "# OWNER\n\n## Seats\n\nRecord a ruling with `maestro decide`.\n"],
-      [join(room, "SLP.md"), "# SLP v2 Workspace Pack\nowner edit\n"],
-      [join(room, "profiles", "lead.md"), "---\nharness: claude\n---\n"],
-      [join(room, ".maestro", "topic", "kept.md"), "a room topic\n"],
-      [join(linkedProjects, "session.jsonl"), "owner transcript\n"],
-      [join(linkedSeat, "settings.json"), "a directory a seat link pointed at\n"],
-    ]);
-    for (const [file, content] of decoys) {
-      await mkdir(dirname(file), { recursive: true });
-      await writeFile(file, content);
-    }
 
     const environment = { PATH: path, SHELL: "/bin/zsh" };
     const first = await runCli(fixture, ["install"], environment);
     expect({ exitCode: first.exitCode, stderr: first.stderr }).toMatchObject({ exitCode: 0 });
-    const pin = join(await realpath(fixture.repo), ".maestro", "SLP.md");
-    expect(first.stdout).toContain(
-      "\nretired: ~/.maestro/claude/lead, ~/.maestro/claude/peer, ~/.maestro/claude/team-supervisor, " +
-        "~/.maestro/claude/oauth-token, ~/.codex/maestro-lead.config.toml, ~/maestro/herdr-plugin.toml, " +
-        `~/maestro/shellrc, ~/maestro/.maestro/packs, ${pin}\n`,
-    );
-    expect(first.stdout).toContain(
-      "\nleft for the owner: ~/maestro/SLP.md, ~/maestro/OWNER.md, ~/maestro/profiles, the shellrc line in ~/.zshrc\n",
-    );
-    for (const gone of [
-      join(seatRoot, "lead"),
-      join(seatRoot, "peer"),
-      join(seatRoot, "team-supervisor"),
-      join(seatRoot, "oauth-token"),
-      join(codex, "maestro-lead.config.toml"),
-      join(room, "herdr-plugin.toml"),
-      join(room, "shellrc"),
-      join(room, ".maestro", "packs"),
-      pin,
-    ]) {
-      expect({ gone, exists: existsSync(gone) }).toEqual({ gone, exists: false });
-    }
-    for (const [file, content] of decoys) {
-      expect({ file, content: await readFile(file, "utf8") }).toEqual({ file, content });
-    }
+    expect(first.stdout).toContain(seed.retired);
+    expect(first.stdout).toContain(seed.left);
+    await expectRetiredSlpFiles(seed);
     for (const kept of [join(home, ".maestro", "source.json"), join(home, ".maestro", "runtime", "bin", "maestro.ts")]) {
       expect({ kept, exists: existsSync(kept) }).toEqual({ kept, exists: true });
     }
-    expect(await readFile(join(home, ".zshrc"), "utf8")).toBe(rc);
+    expect(await readFile(join(home, ".zshrc"), "utf8")).toBe(seed.rc);
 
     const second = await runInstalledCliAt(fixture, fixture.repo, ["install"], environment);
     expect(second.exitCode).toBe(0);
     expect(second.stdout).not.toContain("retired:");
     expect(second.stdout).toContain("\nleft for the owner: ~/maestro/SLP.md, ~/maestro/OWNER.md, ~/maestro/profiles, the shellrc line in ~/.zshrc\n");
-    expect(await readFile(join(home, ".zshrc"), "utf8")).toBe(rc);
+    expect(await readFile(join(home, ".zshrc"), "utf8")).toBe(seed.rc);
+  });
+}, 30_000);
+
+test("retire-slp-files: a symlinked ~/.maestro/claude or ~/maestro is not followed; install names what it did not retire and the link targets keep every file", async () => {
+  await withFixture(async (fixture) => {
+    const { path } = await prepareInstallFixture(fixture);
+    const home = fixture.home;
+    const seatTarget = join(fixture.root, "linked-seats");
+    const roomTarget = join(fixture.root, "linked-room");
+    const kept = new Map([
+      [join(seatTarget, "lead", "settings.json"), "{}\n"],
+      [join(seatTarget, "oauth-token"), "sk-seat-token\n"],
+      [join(roomTarget, "herdr-plugin.toml"), 'id = "maestro"\n'],
+      [join(roomTarget, "shellrc"), "alias hm=_maestro_home\n"],
+    ]);
+    for (const [file, content] of kept) {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, content);
+    }
+    await mkdir(join(home, ".maestro"), { recursive: true });
+    await symlink(seatTarget, join(home, ".maestro", "claude"));
+    await symlink(roomTarget, join(home, "maestro"));
+
+    const installed = await runCli(fixture, ["install"], { PATH: path });
+    expect({ exitCode: installed.exitCode, stderr: installed.stderr }).toMatchObject({ exitCode: 0 });
+    expect(installed.stdout).not.toContain("\nretired:");
+    expect(installed.stdout).toContain(
+      "\nnot retired: ~/.maestro/claude is a symlink, so ~/.maestro/claude/lead, ~/.maestro/claude/oauth-token stay; remove them by hand\n",
+    );
+    expect(installed.stdout).toContain(
+      "\nnot retired: ~/maestro is a symlink, so ~/maestro/herdr-plugin.toml, ~/maestro/shellrc stay; remove them by hand\n",
+    );
+    for (const [file, content] of kept) {
+      expect({ file, content: await readFile(file, "utf8") }).toEqual({ file, content });
+    }
   });
 }, 30_000);

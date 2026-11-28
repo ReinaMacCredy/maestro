@@ -76,6 +76,7 @@ test("312 [lint] shipped text names slp or herdr only in the old ruling reader a
     "resources/ANTI_PATTERN.md",
     "skills/maestro-work/SKILL.md",
     "skills/maestro-council/SKILL.md",
+    "skills/maestro-council/references/report-format.md",
     "skills/maestro-design/SKILL.md",
     "skills/maestro-verify/SKILL.md",
     "recipes/shipping.md",

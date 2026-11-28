@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { chmod, cp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { type CliResult, type Fixture, addLinkedWorktree, hostEnvironment, idFrom, initializeGitRepository, prepareInstallFixture, runCli, runCliAt, runInstalledCliAt, runTool, withFixture } from "./helpers.ts";
+import { type CliResult, type Fixture, addLinkedWorktree, expectRetiredSlpFiles, hostEnvironment, idFrom, initializeGitRepository, prepareInstallFixture, runCli, runCliAt, runInstalledCliAt, runTool, seedRetiredSlpFiles, withFixture } from "./helpers.ts";
 
 setDefaultTimeout(15_000);
 
@@ -354,6 +354,31 @@ test("47 update fast-forwards and resyncs while divergence and fetch failure cha
   });
   // A full install plus three update round trips: 6.4s on an idle developer
   // machine, so the 5s default is a flake waiting for a loaded CI runner.
+}, 120_000);
+
+test("retire-slp-files: update and uninstall retire the seat dirs, the seat token and the slp files install retires, print the same retired line, and keep every sibling (F14)", async () => {
+  await withFixture(async (fixture) => {
+    const { source } = await createSourceCheckout(fixture);
+    const runtime = await installSource(fixture, source);
+
+    const beforeUpdate = await seedRetiredSlpFiles(fixture.home, source);
+    const updated = await runInstalled(fixture, runtime, source, ["update"]);
+    expect({ exitCode: updated.exitCode, stderr: updated.stderr }).toMatchObject({ exitCode: 0 });
+    expect(`${updated.stdout}\n`).toContain(beforeUpdate.retired);
+    expect(`${updated.stdout}\n`).toContain(beforeUpdate.left);
+    await expectRetiredSlpFiles(beforeUpdate);
+    expect(await readFile(join(fixture.home, ".zshrc"), "utf8")).toBe(beforeUpdate.rc);
+
+    const beforeUninstall = await seedRetiredSlpFiles(fixture.home, fixture.repo);
+    const uninstalled = await runInstalled(fixture, runtime, fixture.repo, ["uninstall"]);
+    expect({ exitCode: uninstalled.exitCode, stderr: uninstalled.stderr }).toMatchObject({ exitCode: 0 });
+    expect(`${uninstalled.stdout}\n`).toContain(beforeUninstall.retired);
+    await expectRetiredSlpFiles(beforeUninstall);
+
+    const again = await runInstalled(fixture, runtime, fixture.repo, ["uninstall"]);
+    expect(again.exitCode).toBe(0);
+    expect(again.stdout).not.toContain("retired:");
+  });
 }, 120_000);
 
 test("438 update completes with active work in a registered repository and names no holder", async () => {

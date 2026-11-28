@@ -64,14 +64,6 @@ interface PackageJson {
   version: string;
 }
 
-export interface InstallEvent {
-  binary: string;
-  home: string;
-  repo: string;
-  retired: string[];
-  version: string;
-}
-
 const policyDefaults: PluginEntry[] = [
   { name: "policy-proof", disabled: false },
   { name: "policy-breakdown", disabled: false },
@@ -282,7 +274,16 @@ async function present(path: string): Promise<boolean> {
   }
 }
 
-async function retireSlpFiles(home: string, repo: string): Promise<string[]> {
+async function isSymlink(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isSymbolicLink();
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+export async function retireSlpFiles(home: string, repo: string): Promise<{ retired: string[]; lines: string[] }> {
   const seatRoot = join(home, ".maestro", "claude");
   const room = join(home, "maestro");
   const codexSeats: string[] = [];
@@ -293,7 +294,12 @@ async function retireSlpFiles(home: string, repo: string): Promise<string[]> {
       codexSeats.push(file);
     }
   }
+  const linkedRoots: string[] = [];
+  for (const root of [seatRoot, room]) {
+    if (await isSymlink(root)) linkedRoots.push(root);
+  }
   const retired: string[] = [];
+  const kept = new Map<string, string[]>();
   for (const path of [
     ...retiredSeatNames.map((seat) => join(seatRoot, seat)),
     join(seatRoot, "oauth-token"),
@@ -304,17 +310,34 @@ async function retireSlpFiles(home: string, repo: string): Promise<string[]> {
     join(repo, ".maestro", "SLP.md"),
   ]) {
     if (!(await present(path))) continue;
+    const linked = linkedRoots.find((root) => path.startsWith(`${root}${sep}`));
+    if (linked) {
+      kept.set(linked, [...(kept.get(linked) ?? []), path]);
+      continue;
+    }
     await rm(path, { recursive: true, force: true });
     retired.push(path);
   }
-  return retired;
+  const left = await slpFilesLeft(home);
+  if (retired.includes(join(room, "herdr-plugin.toml"))) {
+    left.push('the herdr plugin link "maestro" (run: herdr plugin unlink maestro)');
+  }
+  const shown = (paths: readonly string[]) => paths.map((path) => homeRelative(home, path)).join(", ");
+  const lines: string[] = [];
+  if (retired.length > 0) lines.push(`retired: ${shown(retired)}`);
+  for (const [root, paths] of kept) {
+    lines.push(`not retired: ${homeRelative(home, root)} is a symlink, so ${shown(paths)} stay; remove them by hand`);
+  }
+  if (left.length > 0) lines.push(`left for the owner: ${shown(left)}`);
+  return { retired, lines };
 }
 
-async function slpFilesLeft(home: string, ownerBefore: string | null): Promise<string[]> {
+async function slpFilesLeft(home: string): Promise<string[]> {
   const room = join(home, "maestro");
+  const owner = join(room, "OWNER.md");
   const left: string[] = [];
   if (existsSync(join(room, "SLP.md"))) left.push(join(room, "SLP.md"));
-  if (ownerBefore !== null && /^## Seat|maestro decide|\bSLP\b/m.test(ownerBefore)) left.push(join(room, "OWNER.md"));
+  if (existsSync(owner) && /^## Seat|maestro decide|\bSLP\b/m.test(await readFile(owner, "utf8"))) left.push(owner);
   if (existsSync(join(room, "profiles"))) left.push(join(room, "profiles"));
   for (const rcName of [".zshrc", ".bashrc"]) {
     const rc = join(home, rcName);
@@ -637,13 +660,6 @@ export async function readGitHeadCommit(sourceRoot: string): Promise<string | nu
   return exitCode === 0 && /^[0-9a-f]{40}$/.test(commit) ? commit : null;
 }
 
-async function readSourceVersion(sourceRoot: string): Promise<string> {
-  const packageJson = JSON.parse(
-    await readFile(join(sourceRoot, "package.json"), "utf8"),
-  ) as PackageJson;
-  return packageJson.version;
-}
-
 async function readStampedCommit(sourceRoot: string): Promise<string | null> {
   const result = await readInstallStamp(sourceRoot);
   return result.status === "valid" ? result.stamp.commit : null;
@@ -807,8 +823,10 @@ export const installPlugin: BuiltInPlugin = {
             "bun .codex/hooks/maestro-record.ts",
           );
         }
-        await removeLegacySlpMirror(join(repo, "AGENTS.md"));
-        await removeLegacySlpMirror(join(repo, "CLAUDE.md"));
+        const legacyBlocks: string[] = [];
+        for (const name of ["AGENTS.md", "CLAUDE.md"]) {
+          if (await removeLegacySlpMirror(join(repo, name))) legacyBlocks.push(name);
+        }
 
         const skillCommit = (await readGitHeadCommit(sourceRoot)) ??
           (await readStampedCommit(runtimeRoot));
@@ -827,21 +845,9 @@ export const installPlugin: BuiltInPlugin = {
         await rm(watchShim, { force: true });
         await rm(observeShim, { force: true });
         await rm(sensorShim, { force: true });
-        const slpRetired = await retireSlpFiles(home, repo);
-        const ownerPath = join(home, "maestro", "OWNER.md");
-        const ownerBefore = existsSync(ownerPath) ? await readFile(ownerPath, "utf8") : null;
+        const slp = await retireSlpFiles(home, repo);
         const room = await scaffoldRoom(home);
-        const slpLeft = await slpFilesLeft(home, ownerBefore);
-        const installed: InstallEvent = {
-          binary: shim,
-          home,
-          repo,
-          retired: await retireAgentFiles(agentDirectories(home)),
-          version: await readSourceVersion(sourceRoot),
-        };
-        const pluginLines = (await context.events.serial("install", installed))
-          .filter((line): line is string => typeof line === "string" && line !== "");
-        const retired = formatRetired(installed.retired);
+        const retired = formatRetired(await retireAgentFiles(agentDirectories(home)));
         await writeHarnessWiring(room);
         await writeRoomDenySettings(room);
         const roomCodexHookTrustRecorded = await codexHookTrustRecorded(room, home);
@@ -859,19 +865,15 @@ export const installPlugin: BuiltInPlugin = {
           text:
             `maestro installed for ${repo}` +
             "\nwrote: .maestro/, .claude/hooks/, .codex/hooks/" +
-            "\nSLP v2 removed only the legacy managed block from AGENTS.md and CLAUDE.md" +
+            (legacyBlocks.length > 0
+              ? `\nremoved the legacy maestro managed block from ${legacyBlocks.join(", ")}`
+              : "") +
             (mainWorktree
               ? `\nalso wrote ${join(mainWorktree, ".codex")} (Codex reads project hooks from the git main worktree)`
               : "") +
             (skillSync ? `\n${formatSkillSync(skillSync)}` : "") +
             (retired ? `\n${retired}` : "") +
-            (slpRetired.length > 0
-              ? `\nretired: ${slpRetired.map((path) => homeRelative(home, path)).join(", ")}`
-              : "") +
-            (slpLeft.length > 0
-              ? `\nleft for the owner: ${slpLeft.map((path) => homeRelative(home, path)).join(", ")}`
-              : "") +
-            pluginLines.map((line) => `\n${line}`).join("") +
+            slp.lines.map((line) => `\n${line}`).join("") +
             `\nroom: ${room}` +
             `\nregistered: ${resolve(repo)} in ${join(home, "maestro", "registry")}` +
             (roomCodexHookTrustRecorded

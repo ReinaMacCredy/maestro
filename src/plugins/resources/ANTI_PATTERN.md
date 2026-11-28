@@ -25,9 +25,9 @@ and said
 "a different scope is a different request, so work you notice beyond this one
 is `maestro work note <work-id> \"<what you found>\"` and never part of the
 change, and a request you cannot meet at the scope it set comes back with the
-blocker named, never quietly narrowed". The shared contract's companion rule is
-that an objective and its acceptance never change: changed scope requires new
-work.
+blocker named, never quietly narrowed". The retired team pack's companion rule
+was that an objective and its acceptance never change: changed scope required
+new work.
 
 ## brake
 
@@ -41,8 +41,8 @@ the property it could not prove.
 evidence: room lesson l20 - five contracts named "the suite green under
 DEVELOPER_DIR" as their acceptance clause, a later ruling made that mechanism
 unavailable to every seat, and because acceptance never changes all five became
-unacceptable however good the work was. The shared contract now requires an
-acceptance clause the receiving seat can discharge, and the exact words for
+unacceptable however good the work was. The retired team pack then required an
+acceptance clause the receiving seat could discharge, and the exact words for
 reporting a property unproven.
 
 ## pre-solve
@@ -73,7 +73,7 @@ writing sub-agent below the strongest model (code is written on Opus);
 passing a sub-agent's report through without reviewing its diff.
 
 evidence: room d130 and d132 - every seat of the cleanup and improver
-generations runs on Opus, never Fable, because a refactor's holder and the doctrine
+generations of the retired team pack ran on Opus, never Fable, because a refactor's holder and the doctrine
 edits every seat reads warrant the strongest model; the Codex-quota pressure
 that prompted the question did not move the ruling. Room d135 drew the line by
 capability instead (sub-agents only scout); the pstack port (d860, d868) moved
@@ -92,8 +92,8 @@ handed back; reading another agent's terminal for a work state.
 evidence: the g6 phantom record - four times since g6 a Hub read a seat's
 terminal and saw a line such as "return w730" in the input box before the store
 held any such record, the harness's own prompt suggestion mistaken for a push.
-Since g11 finding F7 the shared contract says terminal text is not a push and a
-work state exists only when `maestro work show <work-id>` shows it.
+After g11 finding F7 the retired team pack said terminal text is not a push and
+a work state exists only when `maestro work show <work-id>` shows it.
 
 ## dual ownership
 
@@ -120,9 +120,8 @@ In maestro: a queue sorted by tag rather than by dependency; an item argued for
 by its letter rather than by what waits on it.
 
 evidence: not yet seen here, and maestro has no priority field by design. Work
-carries an objective, an assignee and a state; ordering lives in the objective
-text ("write the acceptance condition and any ordering into the objective") and
-in what a seat is actually blocked on.
+carries a title, a kind and a state; ordering lives in the acceptance text and
+in what a writer is actually blocked on.
 
 ## parachute
 
@@ -135,9 +134,9 @@ In maestro: an objective that states a mechanism an earlier item chose as a
 constraint with no source behind it; an item that answers "still too slow" by
 making the chosen mechanism faster; a fix that raises a limit (a history size,
 a timeout, a retry count) instead of asking why the limit is reached. The
-guard is the shared contract's brief rule - an objective tells the goal, its
-sourced constraints and any chosen design apart - and the `CHALLENGE`
-handback a seat returns when it can show the premise is false.
+retired team pack guarded it with a brief rule - an objective tells the goal,
+its sourced constraints and any chosen design apart - and a `CHALLENGE`
+handback a seat returned when it could show the premise is false.
 
 evidence: not yet seen here as a recorded failure. The article's own cases are
 a bicycle given a braking parachute that each later agent made lighter or

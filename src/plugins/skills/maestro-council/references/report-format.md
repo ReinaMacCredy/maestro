@@ -1,6 +1,6 @@
 # Council output-contract patterns
 
-Composable patterns, not a universal schema. The Lead picks and adapts only
+Composable patterns, not a universal schema. The main chat picks and adapts only
 what the case needs. Every contract must let a reader tell direct observation,
 authority, inference, and uncertainty apart, and name the action each material
 conclusion changes.

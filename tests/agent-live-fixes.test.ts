@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmod, mkdir, readFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { hostEnvironment, idFrom, prepareInstallFixture, runCli, storedSessions, withFixture, workEvents } from "./helpers.ts";
 
@@ -215,18 +215,23 @@ test("103 plugin list states what each policy requires", async () => {
   });
 });
 
-test("107 install reports harness wiring and the SLP v2 mirror removal", async () => {
+test("107 install reports harness wiring and names the legacy managed block only when it removed one", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     const installed = await runCli(fixture, ["install"], { PATH: path });
     expect(installed.exitCode).toBe(0);
     expect(installed.stdout).toContain(".claude/hooks/");
     expect(installed.stdout).toContain(".codex/hooks/");
-    expect(installed.stdout).toContain("AGENTS.md");
-    expect(installed.stdout).toContain("CLAUDE.md");
-    expect(installed.stdout).toContain("removed only the legacy managed block");
+    expect(installed.stdout).not.toContain("managed block");
     expect(await Bun.file(join(fixture.repo, "AGENTS.md")).exists()).toBe(false);
     expect(await Bun.file(join(fixture.repo, "CLAUDE.md")).exists()).toBe(false);
+
+    await writeFile(join(fixture.repo, "AGENTS.md"), "owner text\n\n<!-- maestro:begin -->\nold mirror\n<!-- maestro:end -->\n");
+    const again = await runCli(fixture, ["install"], { PATH: path });
+    expect(again.exitCode).toBe(0);
+    expect(again.stdout).toContain("\nremoved the legacy maestro managed block from AGENTS.md\n");
+    expect(again.stdout).not.toContain("CLAUDE.md");
+    expect(await readFile(join(fixture.repo, "AGENTS.md"), "utf8")).toBe("owner text\n");
   });
 });
 
