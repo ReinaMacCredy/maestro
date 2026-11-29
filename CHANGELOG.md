@@ -11,6 +11,104 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 ## [Unreleased]
 
+## [0.129.0] - 2026-11-30
+
+A domain-model release. Maestro keeps four records, work, decision, topic and
+memory, each with its state in one column, and one word per thing: work item,
+recipe, the Hub. Records that served removed layers are retired and their
+verbs answer RETIRED with what replaces them. The store is rebuilt into a new
+file by `maestro update` alone; the older file is left as the archive and is
+never written again (d925, d926, d927, d928, d929, d930).
+
+### Removed
+
+- Lessons, the glossary, imported legacy records, the attention scan, prompt
+  recording and work blockers. `maestro lesson`, `term list|show`,
+  `legacy show`, `attention`, `work block|unblock` and
+  `work add --blocked-by` answer RETIRED; their rows stay in the older store
+  file.
+- The start step and the active state. `maestro work start` and
+  `work add --start` answer RETIRED: an open item is worked on directly.
+- Work kinds (`work add --kind`), `work done --evidence`, `--claim` and
+  `--candidate`, and `decision draft --needs-owner`.
+- The bundle record and `maestro handoff`. `maestro bundle` answers RETIRED
+  and names the `topic` verb that replaces each subverb. NOTES.md is a free
+  file in the topic folder that nothing renders.
+- `maestro room`; `maestro hub forget <path>` replaces `room forget`.
+- The event-log surface of `search`.
+
+### Added
+
+- `maestro topic open|check|close|show`. SPEC.md and VERIFY.md live in the
+  topic folder `.maestro/topic/<slug>`. Closing a topic, or closing its last
+  linked work item, stores SPEC.md, VERIFY.md, NOTES.md and DECISIONS.md in
+  the store, and `topic show` of a closed topic prints the stored text.
+- `maestro work note <id> --state "<text>" --next "<text>" [--avoid "<text>"]`
+  writes a checkpoint as separate inputs, `--failed` records an attempt that
+  did not work, and `--authority` (also on `work add`) records what the
+  owner allows. `work show` prints acceptance, authority, checkpoint and the
+  two close forms.
+- `maestro work done <id> --proof "<text>"` closes with text when no command
+  can show the result.
+- `maestro decision list --state <state>`, and `decision show hub:<id>` and
+  `work show hub:<id>` to read a Hub record from a repository.
+- `maestro doctor` reports an archive that changed after the rebuild,
+  registered repositories whose store is not rebuilt, and instruction files
+  that still name a retired verb.
+
+### Changed
+
+- The store file is `.maestro/store.db`. A command that opens a store
+  written by an older release refuses with STORE_NEEDS_UPDATE and names
+  `maestro update`. `version`, help, `uninstall`, the hooks and
+  `mcp serve` still answer there, and the SessionStart hook prints the fix.
+  `maestro install` installs the runtime, then refuses. `maestro update`
+  rebuilds the store of the current repository and of the Hub.
+- A check that exits non-zero leaves the work open and records a failed
+  note; the third failed note on one item adds "stop and report to the owner
+  before another attempt". A text close after a failed check is stamped in
+  `work show` and `work list`. This reverses the observe mode of d883 (d926).
+- Work has the states open, done and cancelled. A decision is waiting,
+  locked, superseded or withdrawn; `decision draft` creates a waiting one.
+- The session brief names the whole lifecycle (add, show, done with
+  `--check` or `--proof`), prints the next step of up to three open work
+  items whose checkpoint has one, newest first, and up to three decisions
+  that wait on the owner. `maestro brief` lists the waiting decisions of
+  every registered repository.
+- `search` covers work, work notes, decisions and active memory. A memory
+  fact carries its project, and a retracted fact stays in the store.
+- The plugin `policy-card-budget` is `policy-work-budget`; a configuration
+  that names the old plugin keeps working.
+- The skill `maestro-bundle` is `maestro-topic`. Install and update remove
+  the old installed skill.
+- WORKFLOW.md, the recipes, the skills, README and the site teach this
+  model. No rule, section or recipe was removed; record depth replaces the
+  tier names, and the review order keys on a topic's VERIFY.md.
+- The desktop pill and panel read the new work and decision JSON.
+
+### Upgrade notes
+
+- Run `maestro update` in each repository. It rebuilds that repository's
+  store and the Hub's; a registered repository that is not rebuilt yet is
+  named by `maestro doctor`. A rebuilt Hub store keeps the permission bits
+  of the older file.
+- The older file `.maestro/maestro.db` keeps every table and row. To go
+  back, move `store.db` away and reinstall the older release. An older
+  binary can still write the older file; those writes are not in the rebuilt
+  store, and `maestro doctor` reports them.
+- Not carried into the rebuilt store: lessons, terms, legacy records,
+  attention rows, prompts, blockers, work kinds, the needs-owner flag,
+  review dates, rulings the removed slp plugin stored, and event-log rows
+  outside the work, decision, bundle and memory families.
+- A decision left as a plain draft becomes waiting and appears in the brief
+  until it is locked or withdrawn.
+- A checkpoint written as one line before the rebuild has no next step, so
+  the brief does not print it; `work show` still does.
+- A consumer of `work show --json`, `work list --json`,
+  `decision show --json` or `brief --json` reads the new envelopes: no
+  `kind`, `blockers`, `evidence`, `reviewAt` or `needsOwner`; `proof`,
+  `proofKind`, `authority` and `checkpoint` on work.
+
 ## [0.128.0] - 2026-11-29
 
 A context-density release. The memory index every session loads carries user,
