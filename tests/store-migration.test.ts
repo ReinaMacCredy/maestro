@@ -637,7 +637,7 @@ test("538 the rebuilt search index equals the index the new verbs build for the 
 const carriedTypes = [
   "work.add", "work.start", "work.note", "work.done", "work.cancel",
   "decision.draft", "decision.lock", "decision.supersede", "decision.withdraw",
-  "bundle.open", "bundle.close", "bundle.handoff",
+  "bundle.open", "bundle.close", "bundle.handoff", "bundle.save",
   "memory.ingest", "memory.kind", "memory.render", "memory.retract",
 ];
 
@@ -682,6 +682,7 @@ test("539 the rebuild carries the event log by type, seeds every id counter abov
     const hand = new Database(hubOlder);
     try {
       hand.exec("INSERT INTO event_log (type, entity_type, entity_id, payload, created_at) VALUES ('slp.dispatch', 'work', 'w1', '{}', '2026-08-30T00:00:00.000Z')");
+      hand.exec("INSERT INTO event_log (type, entity_type, entity_id, payload, created_at) VALUES ('bundle.save', 'bundle', 'export', '{}', '2026-08-30T00:00:01.000Z')");
       hand.exec("CREATE TABLE slp_decisions (id TEXT PRIMARY KEY, text TEXT NOT NULL)");
       hand.exec("INSERT INTO slp_decisions VALUES ('d108', 'an early ruling'), ('d165', 'the last ruling')");
       hand.exec("CREATE TABLE slp_links (id INTEGER PRIMARY KEY, work_id TEXT NOT NULL)");

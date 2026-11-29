@@ -31,26 +31,10 @@ export interface RecordRule {
   fill(database: Database, skip: (entries: Skipped[]) => void, older: string): Record<string, number>;
 }
 
-const carriedEventTypes = [
-  "work.add",
-  "work.start",
-  "work.note",
-  "work.done",
-  "work.cancel",
-  "decision.draft",
-  "decision.lock",
-  "decision.supersede",
-  "decision.withdraw",
-  "bundle.open",
-  "bundle.close",
-  "bundle.handoff",
-  "memory.ingest",
-  "memory.kind",
-  "memory.render",
-  "memory.retract",
-];
+const carriedWorkEvents = ["work.add", "work.start", "work.note", "work.done", "work.cancel"];
+const carriedEventFamilies = ["decision", "bundle", "memory"];
 const eventColumns = "id, type, entity_type, entity_id, session_id, payload, created_at";
-const carriedEvents = `SELECT ${eventColumns} FROM older.event_log WHERE type IN (${carriedEventTypes.map((type) => `'${type}'`).join(", ")})`;
+const carriedEvents = `SELECT ${eventColumns} FROM older.event_log WHERE type IN (${carriedWorkEvents.map((type) => `'${type}'`).join(", ")}) OR ${carriedEventFamilies.map((family) => `type GLOB '${family}.*'`).join(" OR ")}`;
 
 const eventCarry: RecordRule = {
   name: "event-log",
