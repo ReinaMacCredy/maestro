@@ -1,8 +1,8 @@
-import { join, resolve } from "node:path";
+import type { Database } from "bun:sqlite";
 import { CliError, requiredPosition, type CliInvocation, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
 import { resolveHubRoom, samePath } from "./home.ts";
-import { hubNeedsUpdate, hubStore } from "./hub.ts";
+import { forwardToHub, hubNeedsUpdate, hubStore } from "./hub.ts";
 
 interface SearchRow {
   surface: string;
@@ -34,12 +34,6 @@ interface DecisionSummary {
   id: string;
   state: string;
   text: string;
-}
-
-interface EventOwner {
-  entity_id: string | null;
-  entity_type: string | null;
-  type: string;
 }
 
 const searchResultLimit = 5;
@@ -140,29 +134,7 @@ function nativeHit(context: PluginContext, match: SearchRow): SearchHit | null {
       .get(Number(match.entity_id));
     return owner ? workHit(context, owner.work_id, match.text) : null;
   }
-  if (match.surface !== "log") return null;
-  const event = context.store.database
-    .query<EventOwner, [number]>(
-      "SELECT type, entity_type, entity_id FROM event_log WHERE id = ?",
-    )
-    .get(Number(match.entity_id));
-  if (!event) return null;
-  if (event.entity_type === "work" && event.entity_id) {
-    return workHit(context, event.entity_id, "");
-  }
-  if (event.entity_type === "decision" && event.entity_id) {
-    return decisionHit(context, event.entity_id, "");
-  }
-  if (event.entity_type === "memory" && event.entity_id) {
-    return memoryHit(context, event.entity_id, "");
-  }
-  const id = event.entity_id ?? `event-${match.entity_id}`;
-  const kind = event.entity_type ?? "event";
-  return {
-    key: `native:${kind}:${id}`,
-    snippets: [event.type],
-    summary: { id, kind, source: "native", state: "event", title: event.type },
-  };
+  return null;
 }
 
 function mergeHit(hits: Map<string, SearchHit>, incoming: SearchHit): void {
@@ -210,39 +182,34 @@ async function searchHub(context: PluginContext, term: string, limit: number): P
     return { detail: null, matches: [], room, status: "absent" };
   }
   if (samePath(context.store.path, hub.storePath)) return { detail: null, matches: [], room, status: "self" };
-  const cli = resolve(process.argv[1] ?? join(import.meta.dir, "..", "..", "bin", "maestro.ts"));
-  const child = Bun.spawn(
-    [process.execPath, cli, "search", term, "--json", "--local", "--limit", String(limit)],
-    {
-      cwd: hub.room,
-      env: { ...process.env, MAESTRO_READ_ONLY: "1" },
-      stdout: "pipe",
-      stderr: "pipe",
-    },
-  );
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (exitCode !== 0) {
-    let detail = `exit ${exitCode}`;
-    try {
-      const envelope = JSON.parse(stderr) as { error?: { code?: string; message?: string } };
-      if (envelope.error?.message?.includes("stale search index")) {
-        detail = "its search index is behind the runtime; run maestro update, or any writing command inside the Hub room";
-      } else if (envelope.error?.code) detail = envelope.error.code;
-    } catch {
-      // stderr was not an envelope; keep the exit code
-    }
+  try {
+    const data = await forwardToHub<{ matches?: Array<Record<string, unknown>> }>(
+      "search",
+      [term, "--local", "--limit", String(limit)],
+      { MAESTRO_READ_ONLY: "1" },
+    );
+    return { detail: null, matches: data.matches ?? [], room, status: "ok" };
+  } catch (error) {
+    if (!(error instanceof CliError)) return { detail: "unparseable output", matches: [], room, status: "error" };
+    const detail = error.message.includes("stale search index")
+      ? "its search index is behind the runtime; run maestro update, or any writing command inside the Hub room"
+      : typeof error.details.exitCode === "number" ? `exit ${error.details.exitCode}` : error.code;
     return { detail, matches: [], room, status: "error" };
   }
-  try {
-    const envelope = JSON.parse(stdout) as { data?: { matches?: Array<Record<string, unknown>> } };
-    return { detail: null, matches: envelope.data?.matches ?? [], room, status: "ok" };
-  } catch {
-    return { detail: "unparseable output", matches: [], room, status: "error" };
-  }
+}
+
+export function fillSearchIndex(database: Database): void {
+  database.run("DELETE FROM search_index WHERE surface IN ('work', 'note', 'decision')");
+  database.run(`
+    INSERT INTO search_index(surface, entity_id, text)
+    SELECT 'work', id, title || ' ' || COALESCE(acceptance, '') || ' ' || COALESCE(proof, '') FROM work
+  `);
+  database.run(
+    "INSERT INTO search_index(surface, entity_id, text) SELECT 'note', CAST(id AS TEXT), text FROM work_notes",
+  );
+  database.run(
+    "INSERT INTO search_index(surface, entity_id, text) SELECT 'decision', id, text FROM decisions",
+  );
 }
 
 export const observabilityPlugin: BuiltInPlugin = {
@@ -282,11 +249,6 @@ export const observabilityPlugin: BuiltInPlugin = {
         DELETE FROM search_index WHERE surface = 'decision' AND entity_id = old.id;
         INSERT INTO search_index(surface, entity_id, text) VALUES ('decision', new.id, new.text);
       END;
-      CREATE TRIGGER IF NOT EXISTS search_log_insert
-      AFTER INSERT ON event_log BEGIN
-        INSERT INTO search_index(surface, entity_id, text)
-        VALUES ('log', CAST(new.id AS TEXT), new.type || ' ' || new.payload);
-      END;
     `);
     const currentVersion = () =>
       context.store.database
@@ -296,22 +258,7 @@ export const observabilityPlugin: BuiltInPlugin = {
       context.store.database.exec("BEGIN IMMEDIATE");
       try {
         if (currentVersion() !== SEARCH_INDEX_VERSION) {
-          context.store.database.run(
-            "DELETE FROM search_index WHERE surface IN ('work', 'note', 'decision', 'log')",
-          );
-          context.store.database.run(`
-            INSERT INTO search_index(surface, entity_id, text)
-            SELECT 'work', id, title || ' ' || COALESCE(acceptance, '') || ' ' || COALESCE(proof, '') FROM work
-          `);
-          context.store.database.run(
-            "INSERT INTO search_index(surface, entity_id, text) SELECT 'note', CAST(id AS TEXT), text FROM work_notes",
-          );
-          context.store.database.run(
-            "INSERT INTO search_index(surface, entity_id, text) SELECT 'decision', id, text FROM decisions",
-          );
-          context.store.database.run(
-            "INSERT INTO search_index(surface, entity_id, text) SELECT 'log', CAST(id AS TEXT), type || ' ' || payload FROM event_log",
-          );
+          fillSearchIndex(context.store.database);
           context.store.database.run("DELETE FROM search_index_state");
           context.store.database
             .query("INSERT INTO search_index_state(version) VALUES (?)")
@@ -388,7 +335,7 @@ export const observabilityPlugin: BuiltInPlugin = {
           };
         },
         {
-          description: "Search work, decisions, notes and event history, here and in the Hub.",
+          description: "Search work (title, acceptance, proof), work notes, decisions and active memory, here and in the Hub.",
           flags: {
             "--limit": { description: "Set the maximum number of results.", value: true },
             "--local": { description: "Search this store only; skip the Hub room." },

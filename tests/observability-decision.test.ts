@@ -1,7 +1,8 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { idFrom, runCli, withFixture } from "./helpers.ts";
+import { idFrom, runCli, runCliAt, withFixture } from "./helpers.ts";
 
 test("16 search JSON binds unique work, decision, and note tokens to explicit results", async () => {
   await withFixture(async (fixture) => {
@@ -25,6 +26,64 @@ test("16 search JSON binds unique work, decision, and note tokens to explicit re
         data: { matches: Array<{ id: string; kind: string }> };
       }).data.matches;
       expect(matches).toContainEqual(expect.objectContaining(expected));
+    }
+  });
+});
+
+test("d925 R1 search reads the four records: work title, acceptance and proof, notes, decisions and active memory, and no event-log text", async () => {
+  await withFixture(async (fixture) => {
+    const buffer = join(fixture.home, ".claude", "projects", "-Users-x", "memory");
+    await mkdir(buffer, { recursive: true });
+    for (const [slug, description] of [["amber-rule", "memory-surface-amber"], ["slate-rule", "memory-retracted-slate"]]) {
+      await writeFile(
+        join(buffer, `${slug}.md`),
+        ["---", `name: ${slug}`, `description: ${description}`, "metadata:", "  type: feedback", "  modified: 2026-06-01T00:00:00.000Z", "---", "", "Body.", ""].join("\n"),
+      );
+    }
+    const room = join(fixture.home, "maestro");
+    await mkdir(room, { recursive: true });
+    for (const args of [["memory", "ingest", "--from", buffer], ["memory", "retract", "slate-rule", "--reason", "fixture"]]) {
+      expect({ args, code: (await runCliAt(fixture, room, args)).exitCode }).toEqual({ args, code: 0 });
+    }
+
+    const work = idFrom(await runCli(fixture, ["work", "add", "work-title-ember", "--acceptance", "work-acceptance-jade"]));
+    const closed = idFrom(await runCli(fixture, ["work", "add", "closed item"]));
+    const cancelled = idFrom(await runCli(fixture, ["work", "add", "cancelled item"]));
+    const decision = idFrom(await runCli(fixture, ["decision", "draft", "decision-surface-cobalt"]));
+    for (const args of [
+      ["work", "done", closed, "--proof", "work-proof-onyx"],
+      ["work", "note", work, "note-surface-violet"],
+      ["work", "cancel", cancelled, "--reason", "eventlog-only-zircon"],
+    ]) {
+      expect({ args, code: (await runCli(fixture, args)).exitCode }).toEqual({ args, code: 0 });
+    }
+
+    const search = async (token: string) => {
+      const result = await runCli(fixture, ["search", token, "--json"]);
+      expect({ token, code: result.exitCode }).toEqual({ token, code: 0 });
+      return (JSON.parse(result.stdout) as { data: { matches: Array<{ id: string; kind: string; store: string }> } }).data.matches
+        .map(({ id, kind, store }) => ({ id, kind, store }));
+    };
+    expect(await search("work-title-ember")).toEqual([{ id: work, kind: "work", store: "project" }]);
+    expect(await search("work-acceptance-jade")).toEqual([{ id: work, kind: "work", store: "project" }]);
+    expect(await search("work-proof-onyx")).toEqual([{ id: closed, kind: "work", store: "project" }]);
+    expect(await search("note-surface-violet")).toEqual([{ id: work, kind: "work", store: "project" }]);
+    expect(await search("decision-surface-cobalt")).toEqual([{ id: decision, kind: "decision", store: "project" }]);
+    expect(await search("memory-surface-amber")).toEqual([{ id: "m1", kind: "memory", store: "hub" }]);
+    expect(await search("memory-retracted-slate")).toEqual([]);
+    expect(await search("eventlog-only-zircon")).toEqual([]);
+
+    for (const [store, surfaces] of [
+      [join(fixture.repo, ".maestro", "store.db"), ["decision", "note", "work"]],
+      [join(room, ".maestro", "store.db"), ["memory"]],
+    ] as const) {
+      const database = new Database(store, { readonly: true });
+      try {
+        expect(database.query<{ surface: string }, []>("SELECT DISTINCT surface FROM search_index ORDER BY surface").all().map((row) => row.surface))
+          .toEqual([...surfaces]);
+      } finally {
+        database.close();
+      }
     }
   });
 });

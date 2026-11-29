@@ -148,7 +148,7 @@ test("A5 / B3.9 install preserves rollback and writes an adapter for each harnes
       ]);
       expect(stderr).toBe("");
       expect(exitCode).toBe(0);
-      expect(stdout).toContain("maestro: tracked work");
+      expect(stdout).toContain("maestro: track work");
       expect(stdout).not.toContain("held work");
       expect(storeTables(fixture)).not.toContain("sessions");
     }

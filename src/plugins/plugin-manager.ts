@@ -25,11 +25,13 @@ async function readRepoConfig(path: string): Promise<ConfigFile> {
   return JSON.parse(await readFile(path, "utf8")) as ConfigFile;
 }
 
-export async function updateEntry(path: string, name: string, disabled: boolean): Promise<void> {
+export async function updateEntry(path: string, name: string, disabled: boolean, formerNames: string[]): Promise<void> {
   const config = await readRepoConfig(path);
+  const former = config.plugins.find((candidate) => formerNames.includes(candidate.name));
+  config.plugins = config.plugins.filter((candidate) => !formerNames.includes(candidate.name));
   const entry = config.plugins.find((candidate) => candidate.name === name);
   if (entry) entry.disabled = disabled;
-  else config.plugins.push({ name, disabled });
+  else config.plugins.push({ ...former, name, disabled });
   await mkdir(join(path, ".."), { recursive: true });
   await writeFile(path, `${JSON.stringify(config)}\n`);
 }
@@ -64,7 +66,7 @@ export const pluginManagerPlugin: BuiltInPlugin = {
 
     context.effect(() =>
       context.cli.register("plugin enable", async (invocation): Promise<CliResult> => {
-        const name = requireName(invocation);
+        const name = context.loader.currentName(requireName(invocation));
         const record = context.loader.records.find((candidate) => candidate.name === name);
         if (!record) {
           throw new CliError(
@@ -80,7 +82,7 @@ export const pluginManagerPlugin: BuiltInPlugin = {
             { plugin: name },
           );
         }
-        await updateEntry(configPath, name, false);
+        await updateEntry(configPath, name, false, context.loader.formerNames(name));
         context.log.append({
           type: "plugin.enable",
           entityType: "plugin",
@@ -95,8 +97,8 @@ export const pluginManagerPlugin: BuiltInPlugin = {
 
     context.effect(() =>
       context.cli.register("plugin disable", async (invocation): Promise<CliResult> => {
-        const name = requireName(invocation);
-        await updateEntry(configPath, name, true);
+        const name = context.loader.currentName(requireName(invocation));
+        await updateEntry(configPath, name, true, context.loader.formerNames(name));
         context.log.append({
           type: "plugin.disable",
           entityType: "plugin",

@@ -58,7 +58,7 @@ test("200 the read-only brief over a store with pre-anchor session rows names no
       MAESTRO_READ_ONLY: "1",
     });
     expect(brief.exitCode).toBe(0);
-    expect(brief.stdout).toContain("maestro: tracked work");
+    expect(brief.stdout).toContain("maestro: track work");
     expect(brief.stdout).not.toContain("legacy-live");
     expect(brief.stdout).not.toContain("legacy-dead");
   });

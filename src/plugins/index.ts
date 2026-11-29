@@ -9,7 +9,7 @@ import { observabilityPlugin } from "./observability.ts";
 import { pluginManagerPlugin } from "./plugin-manager.ts";
 import { policyAutoPrPlugin } from "./policy-auto-pr.ts";
 import { policyBreakdownPlugin } from "./policy-breakdown.ts";
-import { policyCardBudgetPlugin } from "./policy-card-budget.ts";
+import { policyWorkBudgetPlugin } from "./policy-work-budget.ts";
 import { policyProofPlugin } from "./policy-proof.ts";
 import { recipePlugin } from "./recipe.ts";
 import { retiredPlugin } from "./retired.ts";
@@ -26,7 +26,7 @@ export const builtInPlugins: readonly BuiltInPlugin[] = [
   coordinationPlugin,
   policyProofPlugin,
   policyBreakdownPlugin,
-  policyCardBudgetPlugin,
+  policyWorkBudgetPlugin,
   policyAutoPrPlugin,
   recipePlugin,
   observabilityPlugin,

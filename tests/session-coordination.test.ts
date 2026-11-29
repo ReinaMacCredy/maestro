@@ -47,11 +47,11 @@ test("14b method map renders on SessionStart only, not on UserPromptSubmit", asy
     expect(start.exitCode).toBe(0);
     expect(start.stdout).toContain('maestro work done <id> --check "<command>"');
     expect(start.stdout).toContain("maestro topic path <slug>");
-    expect(start.stdout).toContain("maestro bundle open <id> --work <workId>");
+    expect(start.stdout).toContain("maestro topic open <slug> --work <workId>");
     expect(start.stdout).toContain("rules: ~/maestro/WORKFLOW.md");
     expect(start.stdout).not.toContain("copy its numbered steps");
     expect(prompt.exitCode).toBe(0);
-    expect(prompt.stdout).not.toContain("tracked work");
+    expect(prompt.stdout).not.toContain("track work");
     expect(prompt.stdout).toBe("");
   });
 });

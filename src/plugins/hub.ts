@@ -60,10 +60,31 @@ export async function forwardToHub<T>(
       { room: hub.room, resolved },
     );
   }
+  const run = await runMaestroIn<T>(hub.room, [...command.split(" "), ...args], { ...env, [forwardedMark]: "1" });
+  if (run.ok) return run.data;
+  const { code, message, ...details } = run.failure;
+  throw new CliError(
+    code ?? "HUB_UNAVAILABLE",
+    message ?? `maestro ${command} in ${hub.room} exited ${run.exitCode}`,
+    { room: hub.room, ...(code === undefined ? { exitCode: run.exitCode } : {}), ...details },
+  );
+}
+
+interface ChildFailure {
+  code?: string;
+  message?: string;
+  [detail: string]: unknown;
+}
+
+export async function runMaestroIn<T>(
+  cwd: string,
+  args: string[],
+  env: Record<string, string>,
+): Promise<{ ok: true; data: T } | { ok: false; exitCode: number; failure: ChildFailure }> {
   const cli = resolve(process.argv[1] ?? join(import.meta.dir, "..", "..", "bin", "maestro.ts"));
-  const child = Bun.spawn([process.execPath, cli, ...command.split(" "), ...args, "--json"], {
-    cwd: hub.room,
-    env: { ...process.env, ...env, [forwardedMark]: "1" },
+  const child = Bun.spawn([process.execPath, cli, ...args, "--json"], {
+    cwd,
+    env: { ...process.env, ...env },
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -72,22 +93,15 @@ export async function forwardToHub<T>(
     new Response(child.stderr).text(),
     child.exited,
   ]);
-  if (exitCode !== 0) {
-    // Plugin-load warnings precede the envelope on stderr; the envelope is the
-    // last JSON line, and failureEnvelope spreads the details flat into error.
-    const envelopeLine = stderr.trim().split("\n").reverse().find((line) => line.startsWith("{"));
-    let failure: { code?: string; message?: string; [detail: string]: unknown } = {};
-    try {
-      failure = (JSON.parse(envelopeLine ?? "") as { error?: typeof failure }).error ?? {};
-    } catch {
-      // stderr carried no envelope; report the exit code
-    }
-    const { code, message, ...details } = failure;
-    throw new CliError(
-      code ?? "HUB_UNAVAILABLE",
-      message ?? `maestro ${command} in ${hub.room} exited ${exitCode}`,
-      { room: hub.room, ...details },
-    );
+  if (exitCode === 0) return { ok: true, data: (JSON.parse(stdout) as { data: T }).data };
+  // Plugin-load warnings precede the envelope on stderr; the envelope is the
+  // last JSON line, and failureEnvelope spreads the details flat into error.
+  const envelopeLine = stderr.trim().split("\n").reverse().find((line) => line.startsWith("{"));
+  let failure: ChildFailure = {};
+  try {
+    failure = (JSON.parse(envelopeLine ?? "") as { error?: ChildFailure }).error ?? {};
+  } catch {
+    // stderr carried no envelope; report the exit code
   }
-  return (JSON.parse(stdout) as { data: T }).data;
+  return { ok: false, exitCode, failure };
 }

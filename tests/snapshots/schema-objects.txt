@@ -13,7 +13,6 @@ trigger event_log_no_replace
 trigger event_log_no_update
 trigger search_decision_insert
 trigger search_decision_update
-trigger search_log_insert
 trigger search_note_insert
 trigger search_work_insert
 trigger search_work_update

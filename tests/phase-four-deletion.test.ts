@@ -211,7 +211,7 @@ test("350 installed hook configuration executes both current adapters, which pas
       });
       expect(hook.exitCode).toBe(0);
       expect(hook.stderr).toBe("");
-      expect(hook.stdout).toContain("maestro: tracked work");
+      expect(hook.stdout).toContain("maestro: track work");
       expect(hook.stdout).not.toContain("held work");
     }
     expect(storeTables(fixture)).not.toContain("sessions");
@@ -234,7 +234,7 @@ test("a hook file written by v0.127 still runs against this binary: it exits 0, 
           session_id: sessionId,
           source,
         });
-        expect(start).toEqual({ exitCode: 0, stderr: "", stdout: expect.stringContaining("maestro: tracked work") });
+        expect(start).toEqual({ exitCode: 0, stderr: "", stdout: expect.stringContaining("maestro: track work") });
         expect(start.stdout).not.toContain("held work");
         expect(start.stdout).not.toContain(sessionId);
       }

@@ -132,11 +132,11 @@ test("606 brief --session prints the SessionStart brief the hook delivers", asyn
     const brief = await runCli(fixture, ["brief", "--session"], session);
     expect(brief.exitCode).toBe(0);
     expect(brief.stdout).toBe(hook.stdout);
-    expect(brief.stdout).toContain('maestro: tracked work is maestro work add "<title>" --start');
+    expect(brief.stdout).toContain('maestro: track work with maestro work add "<title>";');
     expect(brief.stdout).not.toContain("enabled policies");
     expect(brief.stdout).not.toContain("next:");
     const prompt = await runCli(fixture, ["hook", "record", "--event", "UserPromptSubmit"], session);
-    expect(prompt.stdout).not.toContain("tracked work");
+    expect(prompt.stdout).not.toContain("track work");
   });
 });
 

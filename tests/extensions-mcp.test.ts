@@ -96,7 +96,7 @@ test("42 MCP initialize carries the session brief as instructions and lists no t
     expect(initialized.error).toBeUndefined();
     expect(initialized.result?.serverInfo).toEqual({ name: "maestro", version });
     expect(initialized.result?.instructions).not.toContain("held work");
-    expect(initialized.result?.instructions).toContain("maestro: tracked work");
+    expect(initialized.result?.instructions).toContain("maestro: track work");
     expect(initialized.result?.instructions).toContain("maestro recipe list");
     expect(initialized.result?.instructions).toBe(brief.stdout.trimEnd());
     expect(listed.result).toEqual({ tools: [] });
@@ -112,16 +112,16 @@ test("the hook and MCP each deliver the method block, whichever speaks first, an
     const mcp = startMcp(fixture);
     const initialized = await initialize(mcp);
     await mcp.close();
-    expect(initialized.result?.instructions).toContain("maestro: tracked work");
+    expect(initialized.result?.instructions).toContain("maestro: track work");
 
     const hook = await runCli(fixture, ["hook", "record", "--event", "SessionStart"], session);
     expect(hook.exitCode).toBe(0);
-    expect(hook.stdout).toContain("maestro: tracked work");
+    expect(hook.stdout).toContain("maestro: track work");
     expect(storeTables(fixture)).not.toContain("sessions");
   });
   await withFixture(async (fixture) => {
     const hook = await runCli(fixture, ["hook", "record", "--event", "SessionStart"], session);
-    expect(hook.stdout).toContain("maestro: tracked work");
+    expect(hook.stdout).toContain("maestro: track work");
 
     const mcp = startMcp(fixture);
     const initialized = await initialize(mcp);

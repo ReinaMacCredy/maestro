@@ -58,8 +58,6 @@ trigger search_decision_insert
   CREATE TRIGGER search_decision_insert AFTER INSERT ON decisions BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('decision', new.id, new.text); END
 trigger search_decision_update
   CREATE TRIGGER search_decision_update AFTER UPDATE OF text ON decisions BEGIN DELETE FROM search_index WHERE surface = 'decision' AND entity_id = old.id; INSERT INTO search_index(surface, entity_id, text) VALUES ('decision', new.id, new.text); END
-trigger search_log_insert
-  CREATE TRIGGER search_log_insert AFTER INSERT ON event_log BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('log', CAST(new.id AS TEXT), new.type || ' ' || new.payload); END
 trigger search_note_insert
   CREATE TRIGGER search_note_insert AFTER INSERT ON work_notes BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('note', CAST(new.id AS TEXT), new.text); END
 trigger search_work_insert

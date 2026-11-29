@@ -19,7 +19,7 @@ test("154 a stale-to-current search backfill runs once and then preserves curren
     try {
       database.query("UPDATE search_index_state SET version = 0").run();
       database
-        .query("INSERT INTO search_index(surface, entity_id, text) VALUES ('log', 'remove', 'remove sentinel')")
+        .query("INSERT INTO search_index(surface, entity_id, text) VALUES ('work', 'remove', 'remove sentinel')")
         .run();
     } finally {
       database.close();
@@ -31,7 +31,7 @@ test("154 a stale-to-current search backfill runs once and then preserves curren
       expect(
         afterRebuild
           .query<{ count: number }, []>(
-            "SELECT count(*) AS count FROM search_index WHERE surface = 'log' AND entity_id = 'remove'",
+            "SELECT count(*) AS count FROM search_index WHERE surface = 'work' AND entity_id = 'remove'",
           )
           .get()?.count,
       ).toBe(0);
@@ -41,7 +41,7 @@ test("154 a stale-to-current search backfill runs once and then preserves curren
           .get()?.version,
       ).toBe(1);
       afterRebuild
-        .query("INSERT INTO search_index(surface, entity_id, text) VALUES ('log', 'keep', 'keep sentinel')")
+        .query("INSERT INTO search_index(surface, entity_id, text) VALUES ('work', 'keep', 'keep sentinel')")
         .run();
     } finally {
       afterRebuild.close();
@@ -53,7 +53,7 @@ test("154 a stale-to-current search backfill runs once and then preserves curren
       expect(
         stable
           .query<{ count: number }, []>(
-            "SELECT count(*) AS count FROM search_index WHERE surface = 'log' AND entity_id = 'keep'",
+            "SELECT count(*) AS count FROM search_index WHERE surface = 'work' AND entity_id = 'keep'",
           )
           .get()?.count,
       ).toBe(1);
@@ -70,7 +70,7 @@ test("155 a stale search backfill version rebuilds exactly the next boot", async
     try {
       database.query("UPDATE search_index_state SET version = 0").run();
       database
-        .query("INSERT INTO search_index(surface, entity_id, text) VALUES ('log', 'once', 'rebuild once')")
+        .query("INSERT INTO search_index(surface, entity_id, text) VALUES ('work', 'once', 'rebuild once')")
         .run();
     } finally {
       database.close();
@@ -82,7 +82,7 @@ test("155 a stale search backfill version rebuilds exactly the next boot", async
       expect(
         afterRebuild
           .query<{ count: number }, []>(
-            "SELECT count(*) AS count FROM search_index WHERE surface = 'log' AND entity_id = 'once'",
+            "SELECT count(*) AS count FROM search_index WHERE surface = 'work' AND entity_id = 'once'",
           )
           .get()?.count,
       ).toBe(0);
@@ -91,7 +91,7 @@ test("155 a stale search backfill version rebuilds exactly the next boot", async
           ?.version,
       ).toBe(1);
       afterRebuild
-        .query("INSERT INTO search_index(surface, entity_id, text) VALUES ('log', 'once', 'rebuild once')")
+        .query("INSERT INTO search_index(surface, entity_id, text) VALUES ('work', 'once', 'rebuild once')")
         .run();
     } finally {
       afterRebuild.close();
@@ -103,7 +103,7 @@ test("155 a stale search backfill version rebuilds exactly the next boot", async
       expect(
         stable
           .query<{ count: number }, []>(
-            "SELECT count(*) AS count FROM search_index WHERE surface = 'log' AND entity_id = 'once'",
+            "SELECT count(*) AS count FROM search_index WHERE surface = 'work' AND entity_id = 'once'",
           )
           .get()?.count,
       ).toBe(1);
@@ -132,15 +132,11 @@ test("157 search still finds fresh native surfaces", async () => {
         ])
       ).exitCode,
     ).toBe(0);
-    expect(
-      (await runCli(fixture, ["hook", "record", "--event", "freshlogtoken"])).exitCode,
-    ).toBe(0);
 
     for (const [term, expected] of [
       ["freshworktoken", work],
       ["freshnotetoken", work],
       ["freshdecisiontoken", "decision"],
-      ["freshlogtoken", "hook.record"],
     ] satisfies Array<[string, string]>) {
       const result = await runCli(fixture, ["search", term]);
       expect(result.exitCode).toBe(0);

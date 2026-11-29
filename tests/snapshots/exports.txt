@@ -77,6 +77,8 @@ driftAdvisory
 editDistance
 ensureTopicRoot
 failureEnvelope
+fillMemorySearch
+fillSearchIndex
 folderFiles
 forgetRepository
 formatDecision
@@ -92,6 +94,7 @@ headline
 hubId
 hubNeedsUpdate
 hubStore
+indexMemoryFact
 installInRoomMessage
 installPlugin
 installStampFile
@@ -127,8 +130,8 @@ openTopicsForWork
 pluginManagerPlugin
 policyAutoPrPlugin
 policyBreakdownPlugin
-policyCardBudgetPlugin
 policyProofPlugin
+policyWorkBudgetPlugin
 readFolderFile
 readGitHeadCommit
 readInstallStamp
@@ -159,6 +162,7 @@ retired
 retiredPlugin
 retiredSkillNames
 run
+runMaestroIn
 samePath
 scaffoldRoom
 schemaGeneration

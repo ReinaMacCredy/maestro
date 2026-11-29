@@ -511,11 +511,11 @@ test("U24 [lint] the brief, WORKFLOW.md, the skills, the recipes, README and the
     const start = await runCli(fixture, ["hook", "record", "--event", "SessionStart"]);
     expect(start.exitCode).toBe(0);
     expect(start.stdout).not.toMatch(/multi-session|large or risky/i);
-    const bundleLine = start.stdout.split("\n").find((line) => line.includes("maestro bundle open")) ?? "";
-    expect(bundleLine).toBe("  bundle for high-risk scope, coordinated writers or the user's ask: maestro bundle open <id> --work <workId>");
-    expect(bundleLine.length).toBeLessThanOrEqual(110);
+    const bundleLine = start.stdout.split("\n").find((line) => line.includes("maestro topic open")) ?? "";
+    expect(bundleLine).toBe("  SPEC.md and VERIFY.md for high-risk scope, coordinated writers or the user's ask: maestro topic open <slug> --work <workId>");
+    expect(bundleLine.length).toBeLessThanOrEqual(125);
     expect(bundleLine).not.toMatch(/session/);
-    expect(start.stdout).toContain("  a finding is a note or a report, never a new card; rules: ~/maestro/WORKFLOW.md\n");
+    expect(start.stdout).toContain("  a finding is a note or a report, never a new work item; rules: ~/maestro/WORKFLOW.md\n");
   });
 
   const autonomy = flat(sectionOf(workflow, "## Autonomy"));

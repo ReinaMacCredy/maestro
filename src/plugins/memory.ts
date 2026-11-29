@@ -9,6 +9,7 @@ import { resolveHomeDirectory, resolveHubRoom, samePath } from "./home.ts";
 import { forwardToHub, hubNeedsUpdate, hubStore, isHubStore } from "./hub.ts";
 import type { BriefService } from "./coordination.ts";
 import { memoryProject } from "./memory/project.ts";
+import { indexMemoryFact } from "./memory/search.ts";
 
 type FactState = "active" | "superseded" | "retracted";
 
@@ -234,13 +235,7 @@ function pendingBufferFacts(hubFacts: MemoryFact[], buffer: BufferFact[]): numbe
 
 function indexFact(context: PluginContext, fact: MemoryFact): void {
   if (!tableExists(context.store.database, "search_index")) return;
-  context.store.database
-    .query("DELETE FROM search_index WHERE surface = 'memory' AND entity_id = ?")
-    .run(fact.id);
-  if (fact.state !== "active") return;
-  context.store.database
-    .query("INSERT INTO search_index(surface, entity_id, text) VALUES ('memory', ?, ?)")
-    .run(fact.id, `${fact.slug} ${fact.description} ${fact.body}`);
+  indexMemoryFact(context.store.database, fact.id);
 }
 
 // --- buffer parsing ---------------------------------------------------------

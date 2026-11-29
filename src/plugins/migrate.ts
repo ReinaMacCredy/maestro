@@ -11,6 +11,8 @@ import { refreshManagedIgnore } from "./install.ts";
 import { readInstallStamp } from "./install-stamp.ts";
 import { decisionCarry } from "./decision/carry.ts";
 import { memoryCarry } from "./memory/carry.ts";
+import { fillMemorySearch } from "./memory/search.ts";
+import { fillSearchIndex } from "./observability.ts";
 import { topicCarry } from "./topic/carry.ts";
 import { workCarry } from "./work/carry.ts";
 
@@ -119,10 +121,6 @@ function tableNames(database: Database, schema: string): string[] {
     .filter((name) => !virtual.some((owner) => name === owner || name.startsWith(`${owner}_`)));
 }
 
-function tableExists(database: Database, schema: string, table: string): boolean {
-  return database.query(`SELECT 1 FROM ${schema}.sqlite_master WHERE name = ?`).get(table) !== null;
-}
-
 function columns(database: Database, schema: string, table: string): string[] {
   return database
     .query<{ name: string }, []>(`PRAGMA ${schema}.table_info("${table}")`)
@@ -157,12 +155,8 @@ function carry(next: Database, older: string): Record<string, number> {
       if (!(rule.reads ?? rule.tables).some((table) => olderTables.has(table))) continue;
       Object.assign(counts, rule.fill(next, (entries) => skip(next, entries), older));
     }
-    if (tableExists(next, "older", "search_index")) {
-      next.run("DELETE FROM main.search_index");
-      next.run(
-        "INSERT INTO main.search_index(rowid, surface, entity_id, text) SELECT rowid, surface, entity_id, text FROM older.search_index ORDER BY rowid",
-      );
-    }
+    fillSearchIndex(next);
+    fillMemorySearch(next);
     next.exec("COMMIT");
   } catch (error) {
     next.exec("ROLLBACK");

@@ -240,7 +240,7 @@ test("238 install registers each repository exactly once", async () => {
   });
 });
 
-test("237 brief says every registered repository is running normally in one line", async () => {
+test("237 brief says in one line that no decision waits on the owner in a registered repository", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     await runCli(fixture, ["install"], { PATH: path });
@@ -259,7 +259,7 @@ test("237 brief says every registered repository is running normally in one line
 
     expect(brief.exitCode).toBe(0);
     expect(brief.stderr).toBe("");
-    expect(brief.stdout).toBe("All registered projects are running normally.\n");
+    expect(brief.stdout).toBe("No decision waits on the owner in a registered repository.\n");
     expect(brief.stdout).not.toContain("ordinary alpha progress");
     expect(brief.stdout).not.toContain("ordinary beta progress");
     expect(brief.stdout).not.toContain(await realpath(fixture.repo));

@@ -2,6 +2,8 @@ import { resolve } from "node:path";
 import { CliError, type CliResult } from "../kernel/cli.ts";
 import type { Disposer } from "../kernel/events.ts";
 import type { BuiltInPlugin } from "../kernel/loader.ts";
+import type { DecisionService } from "./decision.ts";
+import { oneLine } from "./observability.ts";
 import { latestCheckpoints, type WorkService } from "./work.ts";
 import { driftAdvisory } from "./lifecycle.ts";
 import { isRoom } from "./room.ts";
@@ -36,7 +38,7 @@ export class BriefService {
   }
 }
 
-const briefCheckpoints = 3;
+const briefItems = 3;
 
 export const coordinationPlugin: BuiltInPlugin = {
   name: "coordination",
@@ -50,10 +52,10 @@ export const coordinationPlugin: BuiltInPlugin = {
       brief.register(
         () =>
           [
-            'maestro: tracked work is maestro work add "<title>" --start, closed by maestro work done <id> --check "<command>"; maestro work list shows what is open',
+            'maestro: track work with maestro work add "<title>"; read or resume it with maestro work show <id>; close it with maestro work done <id> --check "<command>" or --proof "<text>"; maestro work list shows what is open',
             "  files made while discussing or researching go in the folder maestro topic path <slug> prints",
-            "  bundle for high-risk scope, coordinated writers or the user's ask: maestro bundle open <id> --work <workId>",
-            "  a finding is a note or a report, never a new card; rules: ~/maestro/WORKFLOW.md",
+            "  SPEC.md and VERIFY.md for high-risk scope, coordinated writers or the user's ask: maestro topic open <slug> --work <workId>",
+            "  a finding is a note or a report, never a new work item; rules: ~/maestro/WORKFLOW.md",
           ].join("\n"),
         { events: ["SessionStart"] },
       ),
@@ -64,10 +66,24 @@ export const coordinationPlugin: BuiltInPlugin = {
           const open = work.list().filter((item) => item.state === "open").map((item) => item.id);
           const checkpoints = [...latestCheckpoints(context.store.database, open)];
           if (checkpoints.length === 0) return "";
-          const rest = checkpoints.length - briefCheckpoints;
+          const rest = checkpoints.length - briefItems;
           return [
-            ...checkpoints.slice(0, briefCheckpoints).map(([id, checkpoint]) => `${id} next: ${checkpoint.next || "none"}`),
-            ...(rest > 0 ? [`+${rest} more active ${rest === 1 ? "card" : "cards"} with a checkpoint; maestro work list`] : []),
+            ...checkpoints.slice(0, briefItems).map(([id, checkpoint]) => `${id} next: ${checkpoint.next || "none recorded"}`),
+            ...(rest > 0 ? [`+${rest} more open work items with a checkpoint; maestro work list`] : []),
+          ].join("\n");
+        },
+        { events: ["SessionStart"] },
+      ),
+    );
+    context.effect(() =>
+      brief.register(
+        () => {
+          const decisions = context.decision as DecisionService | undefined;
+          const waiting = decisions?.list().filter((decision) => decision.state === "waiting") ?? [];
+          const rest = waiting.length - briefItems;
+          return [
+            ...waiting.slice(0, briefItems).map((decision) => `${decision.id} waits on the owner: ${oneLine(decision.text, 120)}`),
+            ...(rest > 0 ? [`+${rest} more decisions wait on the owner; maestro decision list --state waiting`] : []),
           ].join("\n");
         },
         { events: ["SessionStart"] },

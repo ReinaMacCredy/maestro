@@ -571,3 +571,59 @@ test("537 the rebuild carries memory facts into the three states and keys a Clau
     expect((await runCli(fixture, ["update"])).stderr).not.toContain("store rebuilt");
   });
 }, 90_000);
+
+function searchRows(path: string): Array<{ surface: string; entity_id: string; text: string }> {
+  const database = new Database(path);
+  try {
+    return database
+      .query<{ surface: string; entity_id: string; text: string }, []>(
+        "SELECT surface, entity_id, text FROM search_index ORDER BY surface, entity_id, text",
+      )
+      .all();
+  } finally {
+    database.close();
+  }
+}
+
+test("538 the rebuilt search index equals the index the new verbs build for the same records, with no event-log rows (d925 R1)", async () => {
+  const records = async (fixture: Fixture, run: (cwd: string, args: string[]) => Promise<CliResult>, closeWith: string[]) => {
+    const room = join(fixture.home, "maestro");
+    await mkdir(room, { recursive: true });
+    const buffer = join(fixture.home, ".claude", "projects", "-Users-x", "memory");
+    await writeBufferFact(buffer, "kept-rule", ["description: Keep the archive", "metadata:", "  type: feedback", "  modified: 2026-06-01T00:00:00.000Z"], "Body kept.");
+    await writeBufferFact(buffer, "dropped-rule", ["description: Drop the zebra", "metadata:", "  type: feedback", "  modified: 2026-06-02T00:00:00.000Z"], "Body dropped.");
+    for (const [cwd, args] of [
+      [fixture.repo, ["work", "add", "Build the exporter", "--acceptance", "export runs"]],
+      [fixture.repo, ["work", "add", "Write the encoder", "--parent", "w1"]],
+      [fixture.repo, ["work", "note", "w1", "the encoder comes first"]],
+      [fixture.repo, ["decision", "add", "CSV is the first format", "--rationale", "the owner asked for it"]],
+      [fixture.repo, ["work", "done", "w2", ...closeWith]],
+      [room, ["memory", "ingest", "--from", buffer]],
+      [room, ["memory", "retract", "dropped-rule", "--reason", "no longer true"]],
+    ] as const) {
+      const result = await run(cwd, [...args]);
+      expect({ args, code: result.exitCode }).toEqual({ args, code: 0 });
+    }
+    return [join(realpathSync(fixture.repo), ".maestro", storeFile), join(realpathSync(room), ".maestro", storeFile)];
+  };
+
+  const rebuilt = await withFixture(async (fixture) => {
+    await records(fixture, (cwd, args) => runOlderCliAt(fixture, cwd, args), ["--evidence", "bun test encoder: 9 pass"]);
+    for (const older of [olderPath(fixture), join(fixture.home, "maestro", ".maestro", olderStoreFile)]) {
+      const hand = new Database(older);
+      hand.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      expect(hand.query("SELECT count(*) AS count FROM search_index WHERE surface = 'log'").get()).not.toEqual({ count: 0 });
+      hand.close();
+    }
+    expect((await runCli(fixture, ["update"])).stderr.match(/store rebuilt: /g)).toHaveLength(2);
+    return [searchRows(storePath(fixture)), searchRows(join(fixture.home, "maestro", ".maestro", storeFile))];
+  });
+  const written = await withFixture(async (fixture) => {
+    const paths = await records(fixture, (cwd, args) => runCliAt(fixture, cwd, args), ["--proof", "bun test encoder: 9 pass"]);
+    return paths.map(searchRows);
+  });
+
+  expect(rebuilt).toEqual(written);
+  expect(rebuilt[1]).toEqual([{ surface: "memory", entity_id: "m1", text: "kept-rule Keep the archive Body kept." }]);
+  expect(rebuilt[0]?.map((row) => row.surface)).toEqual(["decision", "note", "work", "work"]);
+}, 90_000);

@@ -1,6 +1,6 @@
 ### maestro help
 verbs:
-  brief      Summarize registered repository work without changing project stores. *
+  brief      List the decisions that wait on the owner in every registered repository, read-only. *
   decision   Record durable decisions and their lifecycle. *
   doctor     Diagnose the machine runtime and current repository wiring read-only. *
   help       Show top-level or per-verb help. *
@@ -11,7 +11,7 @@ verbs:
   plugin     Manage built-in plugins. *
   recipe     Browse and read shipped workflow recipes. *
   room       Manage the room repository registry.
-  search     Search work, decisions, notes and event history, here and in the Hub. *
+  search     Search work (title, acceptance, proof), work notes, decisions and active memory, here and in the Hub. *
   topic      Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git. *
   uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.
   update     Fast-forward the recorded source checkout and resync the runtime.
@@ -23,7 +23,7 @@ environment:
   *  a verb it admits (on a root verb: at least one of its subverbs)
 
 ### maestro brief --help
-brief  Summarize registered repository work without changing project stores. *
+brief  List the decisions that wait on the owner in every registered repository, read-only. *
 usage: maestro brief
     --json     Emit one compact JSON success envelope.
     --session  Print this session's SessionStart brief instead (the hook and MCP text).
@@ -123,7 +123,7 @@ usage: maestro doctor
 
 ### maestro help --help
 verbs:
-  brief      Summarize registered repository work without changing project stores. *
+  brief      List the decisions that wait on the owner in every registered repository, read-only. *
   decision   Record durable decisions and their lifecycle. *
   doctor     Diagnose the machine runtime and current repository wiring read-only. *
   help       Show top-level or per-verb help. *
@@ -134,7 +134,7 @@ verbs:
   plugin     Manage built-in plugins. *
   recipe     Browse and read shipped workflow recipes. *
   room       Manage the room repository registry.
-  search     Search work, decisions, notes and event history, here and in the Hub. *
+  search     Search work (title, acceptance, proof), work notes, decisions and active memory, here and in the Hub. *
   topic      Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git. *
   uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.
   update     Fast-forward the recorded source checkout and resync the runtime.
@@ -319,7 +319,7 @@ usage: maestro room mark
     --json  Emit one compact JSON success envelope.
 
 ### maestro search --help
-search  Search work, decisions, notes and event history, here and in the Hub. *
+search  Search work (title, acceptance, proof), work notes, decisions and active memory, here and in the Hub. *
 usage: maestro search <query>
     --json           Emit one compact JSON success envelope.
     --limit <value>  Set the maximum number of results.
