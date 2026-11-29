@@ -20,7 +20,7 @@ Each signal prints in one place:
 | Signal | Where it prints |
 | --- | --- |
 | A decision waits on the owner | The session brief prints `<id> waits on the owner: <text>` for up to three, then names `maestro decision list --state waiting` for the rest. |
-| Open work carries a checkpoint | The session brief prints `<id> next: <next step>` for up to three open work items, the most recently checkpointed first. |
+| Open work carries a checkpoint with a next step | The session brief prints `<id> next: <next step>` for up to three such work items, the most recently checkpointed first. A checkpoint without a next step is not printed. |
 | Work keeps failing | A failing `maestro work done <id> --check` prints `<id> stays open: check exited N`; from the third failed note on one item it adds `stop and report to the owner before another attempt`. `maestro work note <id> --failed "<text>"` records a failed attempt by hand. |
 
 A failing check names the next command, `maestro work done <id> --proof

@@ -165,8 +165,8 @@ gone bundle list # d925 R1: the bundle folds into the topic; bundle list answers
 gone bundle --help # d925 R1: the bundle root is retired and hidden, so its help answers RETIRED like the verb
 gone handoff # d925 R4: NOTES.md is a free file and the checkpoint on work is the resume source; handoff answers RETIRED
 
-output brief --session # d925 R9, R10, d925 R13 with ruling 20, d925 R15: the method lines say work item, topic and SPEC.md, every open item with a checkpoint counts and there is no start step, waiting decisions print from the decision record, and the recipe line says recipes
-output hook record --event SessionStart # d925 R9, R10, d925 R13 with ruling 20, d925 R15: the SessionStart brief says work item, topic and SPEC.md, counts open work items with a checkpoint, prints the decisions that wait on the owner and says recipes
+output brief --session # d925 R9, R10, d925 R13 with d927 R20 and d928 R22, d925 R15: the method lines say work item, topic and SPEC.md, an open item counts when its checkpoint has a next and there is no start step, waiting decisions print from the decision record, and the recipe line says recipes
+output hook record --event SessionStart # d925 R9, R10, d925 R13 with d927 R20 and d928 R22, d925 R15: the SessionStart brief says work item, topic and SPEC.md, counts open work items whose checkpoint has a next, prints the decisions that wait on the owner and says recipes
 output brief when /All registered projects are running normally/ # d925 R15: brief has no attention verb to call; it prints each registered repository's decisions that wait on the owner and says so when there are none
 drop-line plugin list /^policy-(card|work)-budget\t/ # d925 R9, R10: policy-card-budget is renamed policy-work-budget and its text says work items
 output search the # d925 R1: the rebuild fills the search index from the four records instead of copying the older index, so event-log rows are gone and a hit's snippets follow the surface order

@@ -38,7 +38,7 @@ test("B3.6 the SessionStart brief prints the next: of the 3 most recently noted 
         `${first} next: newest first step`,
         `${fourth} next: run the suite`,
         `${third} next: write the tests`,
-        "+1 more open work items with a checkpoint; maestro work list",
+        "+1 more open work items with a next step; maestro work list",
       ].join("\n"),
     );
     expect(brief.stdout).not.toContain("finish the seam");
@@ -75,7 +75,7 @@ const fixedLines = [
   "  a finding is a note or a report, never a new work item; rules: ~/maestro/WORKFLOW.md",
 ];
 
-test("d925 R13, R15 the SessionStart brief lists every open item with a checkpoint, newest first, and each decision that waits on the owner (ruling 20)", async () => {
+test("d925 R13, R15, d928 R22 the SessionStart brief lists each open item whose checkpoint has a next, newest first, and each decision that waits on the owner", async () => {
   await withFixture(async (fixture) => {
     const first = idFrom(await runCli(fixture, ["work", "add", "first item"]));
     const second = idFrom(await runCli(fixture, ["work", "add", "second item"]));
@@ -99,7 +99,6 @@ test("d925 R13, R15 the SessionStart brief lists every open item with a checkpoi
       stderr: "",
       stdout: [
         ...fixedLines,
-        `${second} next: none recorded`,
         `${first} next: write the tests`,
         `${waiting} waits on the owner: Keep the archive file for one year, then ask again: the owner rules on retention because the store is hers and the on…`,
         "recipes are guidance to read when one fits: maestro recipe list",
@@ -107,6 +106,7 @@ test("d925 R13, R15 the SessionStart brief lists every open item with a checkpoi
       ].join("\n"),
     });
     expect(brief.stdout).not.toContain(unnoted);
+    expect(brief.stdout).not.toContain(second);
     expect((await runCli(fixture, ["hook", "record", "--event", "SessionStart"])).stdout).toBe(brief.stdout);
     expect((await runCli(fixture, ["hook", "record", "--event", "UserPromptSubmit"])).stdout).toBe("");
   });

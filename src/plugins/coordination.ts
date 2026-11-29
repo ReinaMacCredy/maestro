@@ -64,12 +64,11 @@ export const coordinationPlugin: BuiltInPlugin = {
       brief.register(
         () => {
           const open = work.list().filter((item) => item.state === "open").map((item) => item.id);
-          const checkpoints = [...latestCheckpoints(context.store.database, open)];
-          if (checkpoints.length === 0) return "";
-          const rest = checkpoints.length - briefItems;
+          const resumable = [...latestCheckpoints(context.store.database, open)].filter(([, checkpoint]) => checkpoint.next);
+          const rest = resumable.length - briefItems;
           return [
-            ...checkpoints.slice(0, briefItems).map(([id, checkpoint]) => `${id} next: ${checkpoint.next || "none recorded"}`),
-            ...(rest > 0 ? [`+${rest} more open work items with a checkpoint; maestro work list`] : []),
+            ...resumable.slice(0, briefItems).map(([id, checkpoint]) => `${id} next: ${checkpoint.next}`),
+            ...(rest > 0 ? [`+${rest} more open work items with a next step; maestro work list`] : []),
           ].join("\n");
         },
         { events: ["SessionStart"] },
