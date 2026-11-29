@@ -95,6 +95,17 @@ export function olderStorePath(storePath: string): string | null {
   }
 }
 
+export function refuseOlderStore(path: string): void {
+  if (existsSync(path)) return;
+  const older = olderStorePath(path);
+  if (!older) return;
+  throw new CliError(
+    "STORE_NEEDS_UPDATE",
+    `${older} was written by an older Maestro and this build keeps its store in ${path}; run maestro update`,
+    { fix: "run maestro update", older },
+  );
+}
+
 export function tableExists(source: Database | Store, name: string): boolean {
   const database = source instanceof Store ? source.database : source;
   return database
@@ -151,16 +162,7 @@ export class Store {
 
   constructor(readonly path: string, options: { readonly?: boolean } = {}) {
     this.readOnly = options.readonly ?? false;
-    if (!existsSync(path)) {
-      const older = olderStorePath(path);
-      if (older) {
-        throw new CliError(
-          "STORE_NEEDS_UPDATE",
-          `${older} was written by an older Maestro and this build keeps its store in ${path}; run maestro update`,
-          { fix: "run maestro update", older },
-        );
-      }
-    }
+    refuseOlderStore(path);
     this.ephemeral = this.readOnly && !existsSync(path);
     if (!this.readOnly) mkdirSync(dirname(path), { recursive: true });
     this.database = this.openDatabase(path);

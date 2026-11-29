@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { openReadOnly, resolveStoreLocation } from "../kernel/store.ts";
 import type { RecordRule } from "./migrate.ts";
 
 export const installInHubMessage =
@@ -16,6 +18,20 @@ export function isHub(database: Database): boolean {
   return database
     .query<{ value: string }, [string]>("SELECT value FROM meta WHERE key = ?")
     .get("kind")?.value === "hub";
+}
+
+export function cwdIsHub(cwd: string): boolean {
+  let database: Database | null = null;
+  try {
+    const store = resolveStoreLocation(cwd);
+    if (!existsSync(store.path)) return false;
+    database = openReadOnly(store.path);
+    return isHub(database);
+  } catch {
+    return false;
+  } finally {
+    database?.close();
+  }
 }
 
 export const hubKindCarry: RecordRule = {
@@ -103,24 +119,27 @@ const retiredHubFiles = [
   "observer-watch.sh",
 ] as const;
 
+const resource = (name: string) => readFile(join(import.meta.dir, "resources", name), "utf8");
+
+const hubRenders: ReadonlyArray<readonly [string, () => string | Promise<string>]> = [
+  ["IDENTITY.md", () => identity],
+  ["AGENTS.md", () => agents],
+  ["CLAUDE.md", () => agents],
+  ["WORKFLOW.md", () => resource("WORKFLOW.md")],
+  // hub:d138: the anti-pattern vocabulary is a shipped contract resource,
+  // so the Hub's copy is this render and a reinstall refreshes it.
+  ["ANTI_PATTERN.md", () => resource("ANTI_PATTERN.md")],
+  ["PRINCIPLES.md", () => resource("PRINCIPLES.md")],
+];
+
+export const hubRenderedFiles: readonly string[] = hubRenders.map(([name]) => name);
+
 export async function scaffoldHub(home: string): Promise<string> {
   const directory = join(home, "maestro");
   await mkdir(directory, { recursive: true });
   await chmod(directory, 0o700);
-  for (const [name, content] of [
-    ["IDENTITY.md", identity],
-    ["AGENTS.md", agents],
-    ["CLAUDE.md", agents],
-    ["WORKFLOW.md", await readFile(join(import.meta.dir, "resources", "WORKFLOW.md"), "utf8")],
-    // hub:d138: the anti-pattern vocabulary is a shipped contract resource,
-    // so the Hub's copy is this render and a reinstall refreshes it.
-    [
-      "ANTI_PATTERN.md",
-      await readFile(join(import.meta.dir, "resources", "ANTI_PATTERN.md"), "utf8"),
-    ],
-    ["PRINCIPLES.md", await readFile(join(import.meta.dir, "resources", "PRINCIPLES.md"), "utf8")],
-  ] as const) {
-    await writeFile(join(directory, name), content);
+  for (const [name, render] of hubRenders) {
+    await writeFile(join(directory, name), await render());
   }
   for (const retired of retiredHubFiles) {
     await rm(join(directory, retired), { force: true });

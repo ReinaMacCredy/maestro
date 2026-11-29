@@ -5,51 +5,66 @@ const lessonReply =
   "a correction to maestro is a finding in the session report; the owner decides whether it becomes work in the maestro repository";
 const termReply = "the glossary is retired; define a word where it is used";
 const legacyReply = "imported legacy records stay in the older store file .maestro/maestro.db";
-export const blockerReply = "blockers are retired; order work with --parent or with the next line of a checkpoint";
-export const startReply = "an open item is worked on directly; read it with maestro work show <id>";
-export const kindReply = "work has no kind; drop --kind";
-export const closeFormsReply = 'close with --check "<command>" or --proof "<text>"';
-export const candidateReply = "name the commit in the --proof text";
+const blockerReply = "blockers are retired; order work with --parent or with the next line of a checkpoint";
+const startReply = "an open item is worked on directly; read it with maestro work show <id>";
+const closeFormsReply = 'close with --check "<command>" or --proof "<text>"';
+const needsOwnerReply = "a drafted decision always waits on the owner; drop --needs-owner";
 const hubForgetReply = "use maestro hub forget <path>";
 const handoffReply =
   'the resume source is the checkpoint on work: maestro work note <id> --state "<text>" --next "<text>"; NOTES.md in a topic folder is a free file';
 
-const retiredVerbs: ReadonlyArray<{ command: string; reply: string }> = [
-  { command: "lesson", reply: lessonReply },
-  { command: "lesson file", reply: lessonReply },
-  { command: "lesson list", reply: lessonReply },
-  { command: "lesson process", reply: lessonReply },
-  { command: "lesson show", reply: lessonReply },
-  { command: "term list", reply: termReply },
-  { command: "term show", reply: termReply },
-  { command: "legacy show", reply: legacyReply },
+export const retiredForms: ReadonlyArray<{ form: string; reply: string }> = [
+  { form: "lesson", reply: lessonReply },
+  { form: "lesson file", reply: lessonReply },
+  { form: "lesson list", reply: lessonReply },
+  { form: "lesson process", reply: lessonReply },
+  { form: "lesson show", reply: lessonReply },
+  { form: "term list", reply: termReply },
+  { form: "term show", reply: termReply },
+  { form: "legacy show", reply: legacyReply },
   {
-    command: "attention",
+    form: "attention",
     reply: "attention signals are printed where they apply: the session brief and maestro work done",
   },
-  { command: "work block", reply: blockerReply },
-  { command: "work unblock", reply: blockerReply },
-  { command: "work start", reply: startReply },
-  { command: "bundle", reply: "use maestro topic <open|close|show|check|list> <slug>" },
-  { command: "bundle open", reply: "use maestro topic open <slug>" },
-  { command: "bundle close", reply: "use maestro topic close <slug>" },
-  { command: "bundle show", reply: "use maestro topic show <slug>" },
-  { command: "bundle check", reply: "use maestro topic check <slug>" },
-  { command: "bundle list", reply: "use maestro topic list" },
-  { command: "handoff", reply: handoffReply },
-  { command: "room", reply: hubForgetReply },
-  { command: "room forget", reply: hubForgetReply },
-  { command: "room mark", reply: "reserved for the Hub scaffolding code path; nothing to run" },
+  { form: "work block", reply: blockerReply },
+  { form: "work unblock", reply: blockerReply },
+  { form: "work start", reply: startReply },
+  { form: "bundle", reply: "use maestro topic <open|close|show|check|list> <slug>" },
+  { form: "bundle open", reply: "use maestro topic open <slug>" },
+  { form: "bundle close", reply: "use maestro topic close <slug>" },
+  { form: "bundle show", reply: "use maestro topic show <slug>" },
+  { form: "bundle check", reply: "use maestro topic check <slug>" },
+  { form: "bundle list", reply: "use maestro topic list" },
+  { form: "handoff", reply: handoffReply },
+  { form: "room", reply: hubForgetReply },
+  { form: "room forget", reply: hubForgetReply },
+  { form: "room mark", reply: "reserved for the Hub scaffolding code path; nothing to run" },
+  { form: "work add --blocked-by", reply: blockerReply },
+  { form: "work add --start", reply: startReply },
+  { form: "work add --kind", reply: "work has no kind; drop --kind" },
+  { form: "work done --evidence", reply: closeFormsReply },
+  { form: "work done --claim", reply: closeFormsReply },
+  { form: "work done --candidate", reply: "name the commit in the --proof text" },
+  { form: "decision add --needs-owner", reply: needsOwnerReply },
+  { form: "decision draft --needs-owner", reply: needsOwnerReply },
 ];
+
+const retiredVerbs = retiredForms.filter(({ form }) => !form.includes(" --"));
 
 export function retired(command: string, reply: string): CliError {
   return new CliError("RETIRED", `${command} is retired: ${reply}`);
 }
 
+export function refuseRetiredFlags(command: string, options: Record<string, unknown>): void {
+  for (const { form, reply } of retiredForms) {
+    if (form.startsWith(`${command} --`) && options[form.slice(command.length + 3)] !== undefined) throw retired(form, reply);
+  }
+}
+
 export const retiredPlugin: BuiltInPlugin = {
   name: "retired",
   apply(context) {
-    const replies = new Map(retiredVerbs.map(({ command, reply }) => [command, reply]));
+    const replies = new Map(retiredVerbs.map(({ form, reply }) => [form, reply]));
     // A guard runs before flag parsing, so a retired verb answers whatever arguments its old callers pass.
     context.effect(() =>
       context.cli.guard({
@@ -59,10 +74,10 @@ export const retiredPlugin: BuiltInPlugin = {
         },
       })
     );
-    for (const { command, reply } of retiredVerbs) {
+    for (const { form, reply } of retiredVerbs) {
       context.effect(() =>
-        context.cli.register(command, () => {
-          throw retired(command, reply);
+        context.cli.register(form, () => {
+          throw retired(form, reply);
         }, { hidden: true, mutates: false })
       );
     }

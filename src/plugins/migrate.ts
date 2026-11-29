@@ -401,19 +401,35 @@ export async function rebuildStore(storePath: string, home: string): Promise<Sto
   }
 }
 
-export async function rebuildStores(cwd: string, home: string): Promise<string[]> {
+export interface StoreReport {
+  error?: unknown;
+  lines: string[];
+  state: "current" | "failed" | "rebuilt";
+}
+
+export async function rebuildStores(cwd: string, home: string): Promise<StoreReport[]> {
   const paths = [resolveStoreLocation(cwd).path];
   const hub = resolveHub(home).storePath;
   if (!samePath(hub, paths[0] as string)) paths.push(hub);
-  const lines: string[] = [];
+  const reports: StoreReport[] = [];
   for (const path of paths) {
-    const rebuilt = await rebuildStore(path, home);
-    if (!rebuilt) continue;
+    let rebuilt: StoreRebuild | null;
+    try {
+      rebuilt = await rebuildStore(path, home);
+    } catch (error) {
+      reports.push({ error, lines: [`store not rebuilt: ${path}: ${error instanceof Error ? error.message : String(error)}`], state: "failed" });
+      continue;
+    }
+    if (!rebuilt) {
+      if (existsSync(path)) reports.push({ lines: [`store current: ${path}`], state: "current" });
+      continue;
+    }
     const rows = Object.values(rebuilt.counts).reduce((sum, value) => sum + value, 0);
-    lines.push(
+    const lines = [
       `store rebuilt: ${rebuilt.store} from ${rebuilt.older} (${rows} rows in ${Object.keys(rebuilt.counts).length} tables); ${rebuilt.older} is left as the archive`,
-    );
+    ];
     if (rebuilt.skipped > 0) lines.push(`skipped: ${rebuilt.skipped} rows named in meta migration.skipped`);
+    reports.push({ lines, state: "rebuilt" });
   }
-  return lines;
+  return reports;
 }

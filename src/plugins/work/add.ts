@@ -6,7 +6,7 @@ import {
   type CliResult,
 } from "../../kernel/cli.ts";
 import type { PluginContext } from "../../kernel/loader.ts";
-import { blockerReply, kindReply, retired, startReply } from "../retired.ts";
+import { refuseRetiredFlags } from "../retired.ts";
 import {
   blockIfNeeded,
   requireWork,
@@ -20,9 +20,7 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
     context.cli.register(
       "work add",
       async (invocation): Promise<CliResult> => {
-        if (invocation.options["blocked-by"] !== undefined) throw retired("work add --blocked-by", blockerReply);
-        if (invocation.options.start !== undefined) throw retired("work add --start", startReply);
-        if (invocation.options.kind !== undefined) throw retired("work add --kind", kindReply);
+        refuseRetiredFlags("work add", invocation.options);
         return addWork(invocation);
       },
       {

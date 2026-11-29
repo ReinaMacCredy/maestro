@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, type Dirent } from "node:fs";
 import { basename, dirname, join, parse } from "node:path";
 
-const encode = (path: string) => path.replace(/[^A-Za-z0-9]/g, "-");
+export const encode = (path: string) => path.replace(/[^A-Za-z0-9]/g, "-");
 
 function directoriesEncodedAs(encoded: string, root: string): string[] {
   const found: string[] = [];

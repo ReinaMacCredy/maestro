@@ -10,7 +10,7 @@ import type { PluginContext } from "../../kernel/loader.ts";
 import { resolveStoreLocation } from "../../kernel/store.ts";
 import { modifiedTrackedFiles, namesCommit } from "../git-status.ts";
 import { oneLine } from "../observability.ts";
-import { candidateReply, closeFormsReply, retired } from "../retired.ts";
+import { refuseRetiredFlags } from "../retired.ts";
 import {
   blockIfNeeded,
   requireWork,
@@ -97,9 +97,7 @@ async function completeWork(
   service: WorkService,
   invocation: CliInvocation,
 ): Promise<CliResult> {
-  if (invocation.options.evidence !== undefined) throw retired("work done --evidence", closeFormsReply);
-  if (invocation.options.claim !== undefined) throw retired("work done --claim", closeFormsReply);
-  if (invocation.options.candidate !== undefined) throw retired("work done --candidate", candidateReply);
+  refuseRetiredFlags("work done", invocation.options);
   const id = requiredPosition(invocation, 0, "work id");
   const check = stringOption(invocation, "check") ?? null;
   const proofText = stringOption(invocation, "proof") ?? null;

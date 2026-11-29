@@ -17,11 +17,13 @@ import { basename, delimiter, dirname, join, relative, resolve, sep } from "node
 import { pathToFileURL } from "node:url";
 import { CliError, requiredPosition, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin } from "../kernel/loader.ts";
-import { storeFile } from "../kernel/store.ts";
+import { EventLog } from "../kernel/log.ts";
+import { olderStorePath, refuseOlderStore, resolveStoreLocation, Store, storeFile } from "../kernel/store.ts";
 import { warnBeforeRuntimeActivation } from "./activation-scan.ts";
 import { readInstallStamp, writeInstallStamp } from "./install-stamp.ts";
 import { resolveHomeDirectory, samePath } from "./home.ts";
-import { installInHubMessage, isHub, scaffoldHub } from "./hub-files.ts";
+import { cwdIsHub, installInHubMessage, scaffoldHub } from "./hub-files.ts";
+import { hubNeedsUpdate, hubStore } from "./hub.ts";
 import { formatSkillSync, materializeSkills } from "./skills.ts";
 import { modifiedTrackedFiles } from "./git-status.ts";
 import { sourceRecordPath, writeSourceRecord } from "./source-record.ts";
@@ -357,15 +359,17 @@ function homeRelative(home: string, path: string): string {
   return path.startsWith(`${home}${sep}`) ? `~/${relative(home, path)}` : path;
 }
 
-async function initializeHubStore(home: string, hub: string, runtimeRoot: string): Promise<void> {
-  for (const [args, environment] of [
-    [["version"], {}],
-    [["hub", "mark"], { MAESTRO_HUB_SCAFFOLD: "1" }],
-  ] as const) {
+async function initializeStore(
+  home: string,
+  cwd: string,
+  runtimeRoot: string,
+  steps: ReadonlyArray<readonly [readonly string[], Record<string, string>]>,
+): Promise<string | null> {
+  for (const [args, environment] of steps) {
     const child = Bun.spawn(
       [process.execPath, join(runtimeRoot, "bin", "maestro.ts"), ...args],
       {
-        cwd: hub,
+        cwd,
         env: {
           ...process.env,
           ...environment,
@@ -382,13 +386,14 @@ async function initializeHubStore(home: string, hub: string, runtimeRoot: string
       new Response(child.stderr).text(),
       child.exited,
     ]);
-    if (exitCode !== 0) {
-      throw new CliError(
-        "HUB_STORE_INIT",
-        `cannot initialize ${join(hub, ".maestro", storeFile)}: ${stderr.trim()}`,
-      );
-    }
+    if (exitCode !== 0) return `cannot initialize ${resolveStoreLocation(cwd).path}: ${stderr.trim()}`;
   }
+  return null;
+}
+
+async function initializeHubStore(home: string, hub: string, runtimeRoot: string): Promise<void> {
+  const failed = await initializeStore(home, hub, runtimeRoot, [[["version"], {}], [["hub", "mark"], { MAESTRO_HUB_SCAFFOLD: "1" }]]);
+  if (failed) throw new CliError("HUB_STORE_INIT", failed);
   await chmod(join(hub, ".maestro"), 0o700);
   for (const suffix of ["", "-wal", "-shm"]) {
     const path = join(hub, ".maestro", `${storeFile}${suffix}`);
@@ -702,6 +707,14 @@ export const installPlugin: BuiltInPlugin = {
             "hub mark is reserved for the Hub scaffolding code path",
           );
         }
+        const path = resolveStoreLocation(process.cwd()).path;
+        const older = existsSync(path) ? null : olderStorePath(path);
+        if (older) {
+          return {
+            data: { kind: "hub", older },
+            text: `the Hub store ${older} was written by an older Maestro; maestro update rebuilds it with its mark`,
+          };
+        }
         context.store.database
           .query(
             `INSERT INTO meta (key, value) VALUES ('kind', 'hub')
@@ -732,10 +745,12 @@ export const installPlugin: BuiltInPlugin = {
 
     context.effect(() =>
       context.cli.register("install", async (invocation): Promise<CliResult> => {
-        if (isHub(context.store.database)) {
+        const repo = process.cwd();
+        if (cwdIsHub(repo)) {
           throw new CliError("INSTALL_IN_HUB", installInHubMessage);
         }
-        const repo = process.cwd();
+        const repoStore = resolveStoreLocation(repo).path;
+        if (existsSync(repoStore)) new Store(repoStore, { readonly: true }).close();
         const home = resolveHomeDirectory();
         const existingSourceRecord = sourceRecordPath(home);
         if (existsSync(existingSourceRecord)) {
@@ -802,9 +817,22 @@ export const installPlugin: BuiltInPlugin = {
           if ((await readGitHeadCommit(sourceRoot)) !== null) {
             await writeSourceRecord(home, sourceRoot);
           }
+          await writeFile(
+            shim,
+            `#!/usr/bin/env bun\nawait import(${JSON.stringify(pathToFileURL(join(runtimeRoot, "bin", "maestro.ts")).href)});\n`,
+          );
+          await chmod(shim, 0o755);
+        }
+        refuseOlderStore(repoStore);
+        try {
+          hubStore(home);
+        } catch (error) {
+          if (hubNeedsUpdate(error)) throw error;
         }
         await writePolicyConfig(join(repo, ".maestro", "config"));
         await writeManagedIgnore(join(repo, ".maestro", ".gitignore"));
+        const storeFailed = await initializeStore(home, repo, runtimeRoot, [[["version"], {}]]);
+        if (storeFailed) throw new CliError("STORE_INIT", storeFailed);
 
         const codexHooksChanged = await writeHarnessWiring(repo);
         const mainWorktree = await gitMainWorktree(repo);
@@ -827,13 +855,6 @@ export const installPlugin: BuiltInPlugin = {
           (await readStampedCommit(runtimeRoot));
         const skillSync = skillCommit ? await materializeSkills(home, skillCommit) : null;
 
-        if (!installedRuntime) {
-          await writeFile(
-            shim,
-            `#!/usr/bin/env bun\nawait import(${JSON.stringify(pathToFileURL(join(runtimeRoot, "bin", "maestro.ts")).href)});\n`,
-          );
-          await chmod(shim, 0o755);
-        }
         await mkdir(localBin, { recursive: true });
         // Hub d97/d98: the sentinel shim is retired with the Observer seat;
         // Hub d96: the Watch shim with the runtime pane.
@@ -848,12 +869,17 @@ export const installPlugin: BuiltInPlugin = {
         const hubCodexHookTrustRecorded = await codexHookTrustRecorded(hub, home);
         await initializeHubStore(home, hub, runtimeRoot);
         await registerRepository(home, repo);
-        context.log.append({
-          type: "install",
-          entityType: "repo",
-          entityId: repo,
-          payload: { runtimeRoot, shim },
-        });
+        const store = new Store(repoStore);
+        try {
+          new EventLog(store).append({
+            type: "install",
+            entityType: "repo",
+            entityId: repo,
+            payload: { runtimeRoot, shim },
+          });
+        } finally {
+          store.close();
+        }
         return {
           data: { repo, runtimeRoot, shim, legacy },
           text:

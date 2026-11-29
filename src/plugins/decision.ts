@@ -1,12 +1,11 @@
 import { CliError, requiredPosition, type CliInvocation, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
 import { forwardToHub, hubId, isHubStore } from "./hub.ts";
-import { retired } from "./retired.ts";
+import { refuseRetiredFlags } from "./retired.ts";
 import type { WorkService } from "./work.ts";
 
 const states = ["waiting", "locked", "superseded", "withdrawn"] as const;
 type DecisionState = (typeof states)[number];
-const needsOwnerReply = "a drafted decision always waits on the owner; drop --needs-owner";
 
 export interface DecisionRecord {
   id: string;
@@ -306,7 +305,7 @@ export const decisionPlugin: BuiltInPlugin = {
 
     context.effect(() =>
       context.cli.register("decision add", (invocation): CliResult => {
-        if (invocation.options["needs-owner"] !== undefined) throw retired("decision add --needs-owner", needsOwnerReply);
+        refuseRetiredFlags("decision add", invocation.options);
         const added = context.store.database
           .transaction(() => lockDraft(insertDraft(invocation).id, null))
           .immediate();
@@ -329,7 +328,7 @@ export const decisionPlugin: BuiltInPlugin = {
       context.cli.register(
         "decision draft",
         (invocation): CliResult => {
-          if (invocation.options["needs-owner"] !== undefined) throw retired("decision draft --needs-owner", needsOwnerReply);
+          refuseRetiredFlags("decision draft", invocation.options);
           const first = requiredPosition(invocation, 0, "decision text");
           const second = invocation.positionals[1];
           const suppliedDissent = option(invocation, "dissent");

@@ -12,6 +12,11 @@ process.stdout.on("error", (error: NodeJS.ErrnoException) => {
   throw error;
 });
 if (args[0] === "--version" || args[0] === "-v") args[0] = "version";
+// Release 0.128.0's install spawns the runtime it has just synced with room mark.
+if (args[0] === "room" && args[1] === "mark" && process.env.MAESTRO_ROOM_SCAFFOLD === "1") {
+  args.splice(0, 2, "hub", "mark");
+  process.env.MAESTRO_HUB_SCAFFOLD = "1";
+}
 const observer = observerMode();
 const withoutStore = ["doctor", "uninstall", "update"].includes(args[0] ?? "");
 try {
@@ -20,9 +25,10 @@ try {
     cli: observer.cli,
     readOnly: observer.enabled,
     // doctor diagnoses the store, update swaps the runtime under it, uninstall must not create one; none of them may be stopped by a broken config.
-    storeInMemory: withoutStore,
+    storeInMemory: withoutStore || args[0] === "install",
     // version and help read no record, so a store that waits for maestro update does not stop them.
-    staleStoreInMemory: args.length === 0 || ["version", "help"].includes(args[0] ?? "") || args.includes("--help"),
+    staleStoreInMemory: args.length === 0 || ["version", "help"].includes(args[0] ?? "") || args.includes("--help") ||
+      (args[0] === "hub" && args[1] === "mark") || (args[0] === "mcp" && args[1] === "serve"),
     tolerateConfig: withoutStore,
   });
 } catch (error) {

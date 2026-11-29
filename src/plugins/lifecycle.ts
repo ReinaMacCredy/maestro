@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CliError, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin } from "../kernel/loader.ts";
-import { olderStorePath, openReadOnly, resolveStoreLocation } from "../kernel/store.ts";
+import { olderStorePath, openReadOnly, resolveStoreLocation, storeFile, tableExists } from "../kernel/store.ts";
 import { warnBeforeRuntimeActivation } from "./activation-scan.ts";
 import {
   agentDirectories,
@@ -19,10 +19,11 @@ import {
   uninstallRepo,
 } from "./install.ts";
 import { readInstallStamp } from "./install-stamp.ts";
-import { rebuildStores } from "./migrate.ts";
-import { resolveHomeDirectory } from "./home.ts";
+import { rebuildStores, type StoreReport } from "./migrate.ts";
+import { resolveHomeDirectory, samePath } from "./home.ts";
 import { bufferFactsLine } from "./memory.ts";
-import { installInHubMessage, isHub, scaffoldHub } from "./hub-files.ts";
+import { cwdIsHub, installInHubMessage, scaffoldHub } from "./hub-files.ts";
+import { formatStaleInstructions, staleInstructions } from "./stale-instructions.ts";
 import { formatSkillSync, materializeSkills, skillNames } from "./skills.ts";
 import { readSourceRecord } from "./source-record.ts";
 
@@ -50,20 +51,6 @@ function homeDirectory(): string {
 
 function runtimeRoot(home: string): string {
   return join(home, ".maestro", "runtime");
-}
-
-function cwdIsHub(cwd: string): boolean {
-  let database: Database | null = null;
-  try {
-    const store = resolveStoreLocation(cwd);
-    if (!existsSync(store.path)) return false;
-    database = openReadOnly(store.path);
-    return isHub(database);
-  } catch {
-    return false;
-  } finally {
-    database?.close();
-  }
 }
 
 function refuseRepositoryWiringInHub(cwd: string): void {
@@ -178,13 +165,25 @@ async function fastForwardToNewestTag(source: string): Promise<void> {
   }
 }
 
+// A store that failed to rebuild must not hide the other's result, and 0.128.0's update prints only the stderr of a failed after-swap.
+async function rebuildReport(): Promise<StoreReport[]> {
+  const reports = await rebuildStores(resolve(process.cwd()), homeDirectory());
+  const failed = reports.find((report) => report.state === "failed");
+  if (failed === undefined) return reports;
+  for (const report of reports) for (const line of report.lines) process.stderr.write(`${line}\n`);
+  throw failed.error;
+}
+
+const changedStores = (reports: readonly StoreReport[]) =>
+  reports.filter((report) => report.state !== "current").flatMap((report) => report.lines);
+
 async function update(): Promise<CliResult> {
-  const rebuilt = await rebuildStores(resolve(process.cwd()), homeDirectory());
+  const reports = await rebuildReport();
   try {
     const result = await updateRuntime();
-    return rebuilt.length > 0 ? { ...result, text: [...rebuilt, result.text].join("\n") } : result;
+    return { ...result, text: [...reports.flatMap((report) => report.lines), result.text].join("\n") };
   } catch (error) {
-    for (const line of rebuilt) process.stderr.write(`${line}\n`);
+    for (const line of changedStores(reports)) process.stderr.write(`${line}\n`);
     throw error;
   }
 }
@@ -452,7 +451,7 @@ async function codexTrustCheck(repo: string, home: string): Promise<string> {
 async function afterSwap(): Promise<CliResult> {
   const home = homeDirectory();
   const stamp = await readInstallStamp(resolve(import.meta.dir, "..", ".."));
-  const lines = await rebuildStores(resolve(process.cwd()), home);
+  const lines = changedStores(await rebuildReport());
   if (stamp.status === "valid") lines.push(formatSkillSync(await materializeSkills(home, stamp.stamp.commit)));
   lines.push(...(await retireSlpFiles(home, resolve(process.cwd()))).lines);
   await scaffoldHub(home);
@@ -652,8 +651,16 @@ async function doctor(): Promise<CliResult> {
           "SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
         )
         .get();
+      const archive = archiveRecord(database);
       database.close();
       checks.push(`store: ok (${tables?.count ?? 0} tables)`);
+      if (archive && existsSync(archive.path) && sha256(await readFile(archive.path)) !== archive.sha256) {
+        issues.push({
+          component: "archive",
+          fix: "read them with the older release, or move store.db away and run maestro update again to rebuild from the archive",
+          message: `${archive.path} changed after the rebuild (an older Maestro wrote to it); those writes are not in ${storePath}`,
+        });
+      }
     } catch (error) {
       issues.push({
         component: "store",
@@ -663,18 +670,44 @@ async function doctor(): Promise<CliResult> {
     }
   }
 
+  const registry = join(home, "maestro", "registry");
+  const registered = existsSync(registry) ? (await readFile(registry, "utf8")).split(/\r?\n/).filter(Boolean) : [];
+  for (const other of registered) {
+    const otherStore = join(other, ".maestro", storeFile);
+    if (!samePath(other, repo) && !existsSync(otherStore) && olderStorePath(otherStore)) {
+      checks.push(`not rebuilt: ${other}; run maestro update there`);
+    }
+  }
+
   const buffer = bufferFactsLine(home);
   if (buffer) checks.push(buffer);
+  const stale = staleInstructions(home, repo);
 
   if (issues.length > 0) {
+    const advice = [buffer, stale.length > 0 ? `stale instructions (${stale.length})` : ""].filter(Boolean);
     throw new CliError(
       "DOCTOR_ISSUES",
       issues.map((issue) => `${issue.component}: ${issue.message}; fix: ${issue.fix}`).join(" | ") +
-        (buffer ? ` (also, not issues: ${buffer})` : ""),
-      { checks, issues },
+        (advice.length > 0 ? ` (also, not issues: ${advice.join("; ")})` : ""),
+      { checks, issues, stale },
     );
   }
-  return { data: { checks, healthy: true }, text: `doctor: healthy\n${checks.join("\n")}` };
+  return {
+    data: { checks, healthy: true, stale },
+    text: ["doctor: healthy", ...checks, ...formatStaleInstructions(stale)].join("\n"),
+  };
+}
+
+function archiveRecord(database: Database): { path: string; sha256: string } | null {
+  if (!tableExists(database, "meta")) return null;
+  const value = (key: string) => database.query<{ value: string }, [string]>("SELECT value FROM meta WHERE key = ?").get(key)?.value;
+  const path = value("migration.archive_path");
+  const sha256 = value("migration.archive_sha256");
+  return path && sha256 ? { path, sha256 } : null;
+}
+
+function sha256(bytes: Uint8Array): string {
+  return new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 }
 
 async function uninstall(): Promise<CliResult> {

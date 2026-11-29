@@ -176,7 +176,7 @@ const lastGenerationOneCommit = "9cddedfc0effbb04b3eaa48e57e7edbe6ed9ee6e";
 let olderTree: Promise<string> | undefined;
 
 // Generation-1 stores in tests are written by the release that wrote them, never hand-built.
-function olderMaestroTree(): Promise<string> {
+export function olderMaestroTree(): Promise<string> {
   olderTree ??= (async () => {
     const tree = join(tmpdir(), `maestro-tree-${lastGenerationOneCommit}`);
     if (existsSync(join(tree, "bin", "maestro.ts"))) return tree;
@@ -216,6 +216,27 @@ export async function runOlderCliAt(
   env: Record<string, string | undefined> = {},
 ): Promise<CliResult> {
   return spawnCli(fixture, [process.execPath, join(await olderMaestroTree(), "bin", "maestro.ts"), ...args], cwd, env);
+}
+
+export async function runTreeCliAt(
+  fixture: Fixture,
+  tree: string,
+  cwd: string,
+  args: string[],
+  env: Record<string, string | undefined> = {},
+  stdin?: string,
+): Promise<CliResult> {
+  return spawnCli(fixture, [process.execPath, join(tree, "bin", "maestro.ts"), ...args], cwd, env, stdin);
+}
+
+export async function runShellAt(
+  fixture: Fixture,
+  cwd: string,
+  command: string,
+  env: Record<string, string | undefined> = {},
+  stdin?: string,
+): Promise<CliResult> {
+  return spawnCli(fixture, ["/bin/sh", "-c", command], cwd, env, stdin);
 }
 
 export async function prepareInstallFixture(
