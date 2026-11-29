@@ -136,13 +136,6 @@ async function runConfiguredHook(
 
 test("256 msg send is absent and returns the ordinary UNKNOWN_VERB error", async () => {
   await withFixture(async (fixture) => {
-    const legacy = openDatabase(fixture);
-    legacy.exec(`
-      CREATE TABLE messages (id TEXT);
-      CREATE TABLE message_cursors (id TEXT);
-    `);
-    legacy.close();
-
     const sent = await runCli(fixture, ["msg", "send", "former-peer", "handoff context"]);
     const error = errorFrom(sent);
 

@@ -79,8 +79,6 @@ export const coordinationPlugin: BuiltInPlugin = {
   inject: ["work"],
   apply(context) {
     context.store.migrate(`
-      DROP TABLE IF EXISTS message_cursors;
-      DROP TABLE IF EXISTS messages;
       CREATE TABLE IF NOT EXISTS prompts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         session_id TEXT NOT NULL,

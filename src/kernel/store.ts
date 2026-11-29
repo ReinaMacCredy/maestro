@@ -68,12 +68,25 @@ export function resolveStoreLocation(cwd: string): StoreLocation {
   return { orphanPath, path, root: checkoutRoot };
 }
 
-// The schema generation this binary understands. Every plugin migrates its own
-// tables additively on open, so this is not a migration counter: it exists so a
-// store carries a readable claim about who wrote it, and so an older binary
-// refuses a newer store instead of writing into a shape it does not know.
-// Raise it when a change makes a store unreadable to the previous release.
-export const schemaGeneration = 1;
+// The schema generation this binary writes. A store carries a readable claim
+// about who wrote it: an older binary refuses a newer store, and this binary
+// refuses an older one until maestro update has rebuilt it, instead of either
+// writing into a shape it does not know.
+export const schemaGeneration = 2;
+
+export function recordedGeneration(database: Database): number {
+  return database.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
+}
+
+// A new file reads as generation 0 too, so an older store is one that already holds tables.
+export function holdsOlderGeneration(database: Database): boolean {
+  return (
+    recordedGeneration(database) < schemaGeneration &&
+    database
+      .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' LIMIT 1")
+      .get() !== null
+  );
+}
 
 export function tableExists(source: Database | Store, name: string): boolean {
   const database = source instanceof Store ? source.database : source;
@@ -102,7 +115,12 @@ export class Store {
     this.database = this.openDatabase(path);
     this.database.exec("PRAGMA busy_timeout = 5000");
     this.database.exec("PRAGMA foreign_keys = ON");
-    this.assertSchemaUnderstood();
+    try {
+      this.assertSchemaUnderstood();
+    } catch (error) {
+      this.database.close();
+      throw error;
+    }
     if (this.readOnly) return;
     try {
       this.database.exec("PRAGMA journal_mode = WAL");
@@ -115,9 +133,7 @@ export class Store {
   }
 
   private assertSchemaUnderstood(): void {
-    const recorded = this.database
-      .query<{ user_version: number }, []>("PRAGMA user_version")
-      .get()?.user_version ?? 0;
+    const recorded = recordedGeneration(this.database);
     if (recorded > schemaGeneration) {
       throw new CliError(
         "STORE_TOO_NEW",
@@ -125,8 +141,14 @@ export class Store {
         { fix: "run maestro update", recorded, understood: schemaGeneration },
       );
     }
-    // Stamping is a write, so a reader leaves an older store exactly as it
-    // found it (d706) and simply reads it.
+    if (holdsOlderGeneration(this.database)) {
+      throw new CliError(
+        "STORE_NEEDS_UPDATE",
+        `${this.path} was written by an older Maestro (store schema ${recorded}, this build writes ${schemaGeneration}); run maestro update`,
+        { fix: "run maestro update", recorded, understood: schemaGeneration },
+      );
+    }
+    // Stamping is a write, so a reader stamps nothing (d706).
     if (this.readOnly || this.ephemeral || recorded === schemaGeneration) return;
     this.database.exec(`PRAGMA user_version = ${schemaGeneration}`);
   }

@@ -1,6 +1,8 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { schemaGeneration } from "../src/kernel/store.ts";
 import { runCli, withFixture, type Fixture } from "./helpers.ts";
 
 function storePath(fixture: Fixture): string {
@@ -54,38 +56,99 @@ test("520 an older maestro refuses a store a newer one wrote, rather than writin
   });
 });
 
-test("521 a store from an older generation is stamped forward and keeps working", async () => {
+function storeShape(path: string): { bytes: string; objects: string[]; version: number } {
+  const database = new Database(path, { readonly: true });
+  try {
+    return {
+      bytes: new Bun.CryptoHasher("sha256").update(readFileSync(path)).digest("hex"),
+      objects: database
+        .query<{ sql: string | null }, []>("SELECT sql FROM sqlite_master ORDER BY name")
+        .all()
+        .map((row) => row.sql ?? ""),
+      version: database.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? -1,
+    };
+  } finally {
+    database.close();
+  }
+}
+
+test("521 a store from an older generation refuses reads and writes, names maestro update, and is left as found", async () => {
+  for (const generation of [0, 1]) {
+    await withFixture(async (fixture) => {
+      await runCli(fixture, ["work", "add", "kept"]);
+      const path = storePath(fixture);
+      setUserVersion(path, generation);
+      const before = storeShape(path);
+
+      const refusals = [
+        await runCli(fixture, ["work", "add", "after"]),
+        await runCli(fixture, ["work", "list"]),
+        await runCli(fixture, ["work", "list"], { MAESTRO_READ_ONLY: "1" }),
+      ];
+
+      for (const result of refusals) {
+        expect(result.exitCode).toBe(1);
+        const failure = JSON.parse(result.stderr) as { error: { code: string; fix: string; message: string } };
+        expect(failure.error.code).toBe("STORE_NEEDS_UPDATE");
+        expect(failure.error.fix).toBe("run maestro update");
+        expect(failure.error.message).toContain("run maestro update");
+        expect(result.stdout).toBe("");
+      }
+      expect(storeShape(path)).toEqual(before);
+    });
+  }
+});
+
+test("522 a harness hook on an older store exits 0, and only the session start prints the fix", async () => {
   await withFixture(async (fixture) => {
     await runCli(fixture, ["work", "add", "kept"]);
     const path = storePath(fixture);
-    const current = userVersion(path);
-    // Every store written before the ledger existed reads as 0.
-    setUserVersion(path, 0);
+    setUserVersion(path, 1);
+    const before = storeShape(path);
 
-    const listed = await runCli(fixture, ["work", "list"]);
+    const started = await runCli(fixture, ["hook", "record", "--event", "SessionStart"]);
+    expect({ code: started.exitCode, stderr: started.stderr }).toEqual({ code: 0, stderr: "" });
+    expect(started.stdout).toContain("run maestro update");
+    expect(started.stdout).toContain(path);
 
-    expect(listed.exitCode).toBe(0);
-    expect(listed.stdout).toContain("kept");
-    expect(userVersion(path)).toBe(current);
+    const prompted = await runCli(
+      fixture,
+      ["hook", "record", "--event", "UserPromptSubmit"],
+      {},
+      JSON.stringify({ prompt: "carry on" }),
+    );
+    expect(prompted).toEqual({ exitCode: 0, stderr: "", stdout: "" });
+    expect(storeShape(path)).toEqual(before);
   });
 });
 
-test("522 observer mode refuses a newer store and stamps nothing", async () => {
+test("523 version, help and doctor answer on an older store without opening it", async () => {
   await withFixture(async (fixture) => {
-    await runCli(fixture, ["work", "add", "seed"]);
+    await runCli(fixture, ["work", "add", "kept"]);
     const path = storePath(fixture);
-    const current = userVersion(path);
-    setUserVersion(path, 0);
+    setUserVersion(path, 1);
+    const before = storeShape(path);
 
-    const observed = await runCli(fixture, ["work", "list"], { MAESTRO_READ_ONLY: "1" });
-    expect(observed.exitCode).toBe(0);
-    // A read must not migrate the store it is only looking at.
-    expect(userVersion(path)).toBe(0);
+    const version = await runCli(fixture, ["version"]);
+    expect({ code: version.exitCode, stderr: version.stderr }).toEqual({ code: 0, stderr: "" });
+    const help = await runCli(fixture, ["help"]);
+    expect(help.exitCode).toBe(0);
+    expect(help.stdout).toContain("\n  work ");
 
-    setUserVersion(path, current + 1);
-    const refused = await runCli(fixture, ["work", "list"], { MAESTRO_READ_ONLY: "1" });
-    expect(refused.exitCode).not.toBe(0);
-    expect(refused.stderr).toContain("STORE_TOO_NEW");
+    const doctor = await runCli(fixture, ["doctor"]);
+    expect(doctor.exitCode).toBe(1);
+    expect(doctor.stderr).toContain("store: store schema 1 is older than this build writes");
+    expect(doctor.stderr).toContain("fix: run maestro update");
+    expect(doctor.stderr).not.toContain("store: ok");
+    expect(storeShape(path)).toEqual(before);
+  });
+});
+
+test("524 a fresh store is stamped with the generation this build writes", async () => {
+  await withFixture(async (fixture) => {
+    expect((await runCli(fixture, ["work", "list"])).exitCode).toBe(0);
+    expect(userVersion(storePath(fixture))).toBe(schemaGeneration);
+    expect(schemaGeneration).toBe(2);
   });
 });
 

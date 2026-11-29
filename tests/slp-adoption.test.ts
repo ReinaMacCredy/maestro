@@ -227,13 +227,6 @@ test("137 SessionStart carries the finding rule and UserPromptSubmit carries ses
 
 test("139 attention records findings without delivery targets or mailbox tables", async () => {
   await withFixture(async (fixture) => {
-    const retired = openDatabase(fixture);
-    retired.exec(`
-      CREATE TABLE messages (id TEXT);
-      CREATE TABLE message_cursors (id TEXT);
-    `);
-    retired.close();
-
     const work = await addWork(fixture, "decision without recipient");
     expect(
       (await runCli(fixture, ["decision", "draft", "owner fork without recipient", "--needs-owner", "--work", work]))

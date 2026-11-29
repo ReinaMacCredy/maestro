@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CliError, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin } from "../kernel/loader.ts";
-import { resolveStoreLocation } from "../kernel/store.ts";
+import { holdsOlderGeneration, recordedGeneration, resolveStoreLocation, schemaGeneration } from "../kernel/store.ts";
 import { warnBeforeRuntimeActivation } from "./activation-scan.ts";
 import { lessonsPendingLine } from "./attention.ts";
 import {
@@ -672,9 +672,19 @@ async function doctor(): Promise<CliResult> {
           "SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
         )
         .get();
-      lessons = lessonsPendingLine(database);
+      const older = holdsOlderGeneration(database);
+      const recorded = recordedGeneration(database);
+      lessons = older ? "" : lessonsPendingLine(database);
       database.close();
-      checks.push(`store: ok (${tables?.count ?? 0} tables)`);
+      if (older) {
+        issues.push({
+          component: "store",
+          fix: "run maestro update",
+          message: `store schema ${recorded} is older than this build writes (${schemaGeneration}): ${storePath}`,
+        });
+      } else {
+        checks.push(`store: ok (${tables?.count ?? 0} tables)`);
+      }
       const legacy = legacyStoreCheck(storePath);
       if (legacy) checks.push(legacy);
       if (lessons) checks.push(lessons);

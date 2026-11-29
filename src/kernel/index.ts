@@ -1,5 +1,5 @@
 import { builtInPlugins } from "../plugins/index.ts";
-import { Cli, type CliOptions } from "./cli.ts";
+import { Cli, CliError, type CliOptions } from "./cli.ts";
 import { Events } from "./events.ts";
 import { Loader } from "./loader.ts";
 import type { BuiltInPlugin } from "./loader.ts";
@@ -10,6 +10,7 @@ export interface RunOptions {
   allowBuiltIn?: (plugin: BuiltInPlugin) => boolean;
   cli?: CliOptions;
   readOnly?: boolean;
+  staleStoreInMemory?: boolean;
   storeInMemory?: boolean;
   tolerateConfig?: boolean;
 }
@@ -20,7 +21,13 @@ export async function run(args: string[], options: RunOptions = {}): Promise<num
   const storeLocation = options.storeInMemory
     ? { path: ":memory:", root: repo }
     : resolveStoreLocation(repo);
-  const store = new Store(storeLocation.path, { readonly: options.readOnly });
+  let store: Store;
+  try {
+    store = new Store(storeLocation.path, { readonly: options.readOnly });
+  } catch (error) {
+    if (!options.staleStoreInMemory || !(error instanceof CliError) || error.code !== "STORE_NEEDS_UPDATE") throw error;
+    store = new Store(":memory:");
+  }
   const cli = new Cli(options.cli);
   const events = new Events();
   const log = new EventLog(store);

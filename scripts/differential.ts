@@ -319,21 +319,20 @@ function sampledIds(path: string, table: string, limit: number): string[] {
 async function checkStore(store: string, oldSide: Side, newSide: Side, rules: Rule[], label: string): Promise<string[]> {
   const failures: string[] = [];
   const before = census(store);
-  const reads: string[][] = [["work", "list"], ["decision", "list"], ["bundle", "list"], ["lesson", "list"], ["term", "list"], ["search", "the"]];
-  for (const id of sampledIds(store, "work", 25)) reads.push(["work", "show", id]);
-  for (const id of sampledIds(store, "decisions", 25)) reads.push(["decision", "show", id]);
-  for (const id of sampledIds(store, "terms", 10)) reads.push(["term", "show", id]);
-  for (const id of sampledIds(store, "lessons", 10)) reads.push(["lesson", "show", id]);
-  for (const argv of reads) {
-    const failure = await compareStep(rules, oldSide, newSide, { actor: "reader", argv, source: label }, false);
-    if (failure) failures.push(failure);
+  // d925 R2, d926 R16: the new tree refuses a store the old tree built until maestro update has rebuilt it.
+  for (const argv of [["work", "list"], ["work", "add", "after"]]) {
+    const refused = await run(newSide, { actor: "reader", argv, source: label }, argv);
+    if (refused.exitCode !== 1 || !refused.stderr.includes("STORE_NEEDS_UPDATE")) {
+      failures.push(`${label}: maestro ${argv.join(" ")} was not refused with STORE_NEEDS_UPDATE (exit ${refused.exitCode})`);
+    }
   }
   const after = census(join(newSide.root, "repo", ".maestro", "maestro.db"));
   for (const [table, count] of before) {
     const now = after.get(table);
     if (now === undefined) failures.push(`${label}: table ${table} is gone after the new tree opened the store`);
-    else if (now < count) failures.push(`${label}: table ${table} lost rows (${count} -> ${now})`);
+    else if (now !== count) failures.push(`${label}: table ${table} changed (${count} -> ${now})`);
   }
+  if (after.size !== before.size) failures.push(`${label}: the refused store gained tables (${before.size} -> ${after.size})`);
   return failures;
 }
 

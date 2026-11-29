@@ -80,6 +80,7 @@ formatTerm
 gateDetails
 getWork
 gitMainWorktree
+holdsOlderGeneration
 installInRoomMessage
 installPlugin
 installStampFile
@@ -112,6 +113,7 @@ readInstallStamp
 readPackageVersion
 readSourceRecord
 recipePlugin
+recordedGeneration
 registerWorkAdd
 registerWorkBlockers
 registerWorkCancel
