@@ -1,7 +1,6 @@
 import { Database, SQLiteError } from "bun:sqlite";
-import { existsSync, mkdirSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { CliError } from "./cli.ts";
 
 export interface StoreLocation {
@@ -78,15 +77,28 @@ export const schemaGeneration = 2;
 export const storeFile = "store.db";
 export const olderStoreFile = "maestro.db";
 
+// A read-only open of a WAL store that has no -wal creates -wal and -shm beside it on Linux, so a settled file is judged by the schema page its header carries.
+function settledFileHoldsSchema(path: string): boolean {
+  const head = Buffer.alloc(108);
+  const descriptor = openSync(path, "r");
+  try {
+    const read = readSync(descriptor, head, 0, head.length, 0);
+    if (read === 0) return false;
+    if (read < head.length || head.toString("latin1", 0, 16) !== "SQLite format 3\u0000") return true;
+    return head[100] !== 0x0d || head.readUInt16BE(103) > 0;
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
 export function olderStorePath(storePath: string): string | null {
   if (basename(storePath) !== storeFile) return null;
   const older = join(dirname(storePath), olderStoreFile);
   if (!existsSync(older)) return null;
   let database: Database | null = null;
   try {
-    // A read-only open of a WAL store that has no -wal creates -wal and -shm beside it on Linux; immutable reads the settled file and creates nothing.
-    const settled = !existsSync(`${older}-wal`);
-    database = new Database(settled ? `${pathToFileURL(older).href}?immutable=1` : older, { readonly: true, strict: true });
+    if (!existsSync(`${older}-wal`)) return settledFileHoldsSchema(older) ? older : null;
+    database = new Database(older, { readonly: true, strict: true });
     const holdsTables = database
       .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' LIMIT 1")
       .get() !== null;

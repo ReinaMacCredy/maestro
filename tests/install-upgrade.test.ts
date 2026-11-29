@@ -39,6 +39,9 @@ function tree(root: string): Record<string, string> {
       else if (stat.isDirectory()) {
         entries[key] = "directory";
         walk(path);
+      } else if (name === `${storeFile}-shm` || (name === `${storeFile}-wal` && stat.size === 0)) {
+        // A reader of a WAL store leaves -shm and an empty -wal beside it on Linux and neither on macOS, so they are not compared.
+        continue;
       } else if (name.endsWith("-shm")) {
         // SQLite rewrites a WAL store's shared-memory index on any read, so only its presence is compared.
         entries[key] = "shared-memory index";
