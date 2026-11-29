@@ -23,7 +23,6 @@ output work show * --json # d880, d883: the envelope loses the atomic reason of 
 drop-line work show /^proof kind: / # d883: a close is stamped as text or check
 drop-line work show /^gate: policy-proof / # d883: the proof gate names --check
 
-output attention # d882, d892: three detectors remain
 flag-gone decision draft --review-at value # d892: scheduled review is removed
 flag-gone decision lock --review-at value # d892: scheduled review is removed
 drop-line decision draft /^review at: / # d892: scheduled review is removed
@@ -60,7 +59,6 @@ gone plugin enable policy-research # d902: the text gate is deleted
 gone plugin enable policy-lifecycle # d902: the text gate is deleted
 drop-line work show /^gate: policy-(tdd|qa|witness|layer|research|lifecycle) / # d902: a deleted gate prints no line for a store that had it enabled
 gone term add # d909: terms are read-only
-output term list when /maestro term add/ # d909: the empty list no longer points at term add
 gone trace # d910: trace is deleted
 gone recipe show why # d916: recipe deleted
 gone recipe show how # d916: recipe deleted
@@ -86,12 +84,6 @@ any recipe show slp # d879, d916: the slp recipe moves with the plugin
 
 output work list # d893, d896: open and active items with a count line, holder and blockers
 output decision list # d893: the twenty most recent with a total
-output bundle list # d895: active bundles only, most recent first
-output work done in archive.seq # d895: closing the last linked card archives its bundle
-output bundle show in archive.seq # d895: closing the last linked card archives its bundle
-any bundle check # d903: two rules remain
-drop-line bundle show /maestro bundle check / # d903: the scaffold sentences describe the two remaining rules
-drop-line bundle show /record via .maestro decision / # d884: the scaffold names decision add
 output plugin list # d885, d888, d902: deleted plugins leave the list
 output doctor # d885, d886, d879: a new store no longer creates the tables of deleted or disabled plugins, so the table count drops
 output recipe list # d916, d904: thirteen recipes leave and the review recipe arrives
@@ -127,4 +119,60 @@ drop-line work start /^decisions:/ # d923: work start counts the decisions it do
 drop-line work start /^open children:/ # d923: work start names the card's open children
 drop-line work start /^next:/ # d923: work start returns the card's latest checkpoint next
 drop-line work start /^close:/ # d923: work start names the close command the proof policy accepts
-output topic list # d923: topic list prints one line per topic with its file count
+output topic list # d923, d925 R1: topic list prints one line per topic with its file count, and a bundle the rebuild carried lists as a topic with its state and work
+
+output memory list when /the Hub store .* does not exist/ # d925 R3: the rebuilt store is the file store.db, so the path in the message changes
+
+gone lesson file # d925 R7: lessons are retired; lesson file answers RETIRED
+gone lesson list # d925 R7: lessons are retired; lesson list answers RETIRED
+gone lesson show # d925 R7: lessons are retired; lesson show answers RETIRED
+gone lesson process # d925 R7: lessons are retired; lesson process answers RETIRED
+gone term list # d925 R1: the glossary is retired; term list answers RETIRED
+gone term show # d925 R1: the glossary is retired; term show answers RETIRED
+gone legacy show # d925 R1: imported legacy records stay in the older store; legacy show answers RETIRED
+gone attention # d925 R15: attention is retired; the verb answers RETIRED
+flag-gone work add --blocked-by value # d925 R6: blockers are retired; the flag answers RETIRED
+drop-line work show /^blocker: / # d925 R6: a card lists no blockers
+drop-line search /^t\d+ \(term, / # d925 R1: the glossary is retired, so a stored term no longer answers search
+output work list # d925 R5, R6, d925 R13 with d927 R20, d926 R17, R18: an open item prints no blocked-by tail, there is no kind and no active count, the gate line names work show, and the envelope carries proof, authority and checkpoint in place of evidence and blockedBy
+output work show * --json # d925 R6, d925 R1: the envelope has no blockers list and carries the open topics linked to the item
+drop-line plugin list /^(attention|bundle|legacy|lesson|term|retired)\t/ # d925 R1, R7, R15: the lesson, term, legacy, attention and bundle plugins leave the list and the retired plugin joins it
+output doctor # d925 R1, R6, R7, R8, R15: a new store no longer creates the lessons, terms, legacy, attention, prompts and work_blockers tables, so the table count drops
+
+flag-gone work add --kind value # d925 R5: work has no kind; --kind answers RETIRED and the item is added without it
+gone work start # d925 R13 with ruling 20: there is no active state and no start step; work start answers RETIRED
+flag-gone work done --claim value # d926 R18: work done closes with --check or --proof; --claim answers RETIRED and the --proof text closes the item
+gone work done * --evidence # d926 R18: work done closes with --check or --proof; --evidence answers RETIRED and the item stays open
+output work show # d925 R5, d925 R13 with ruling 20, d926 R17, d926 R18, d925 R1: work show prints acceptance, authority, proof, checkpoint, children and the close forms, and no kind, gate or evidence line; an open topic linked to the item prints its topic block
+output search when /w\d+ \((feature|task|bug|chore|implement|idea|research), |"kind":"(feature|task|bug|chore|implement|idea|research)"/ # d925 R5: work has no kind, so a work hit is labelled work
+any work cancel w1 in random-2.seq # d926 R18: the --evidence close at step 3 is refused, so w1 is still open and the cancel succeeds
+output work add "build zq2x" in random-2.seq # d926 R18: w1 was cancelled instead of closed by --evidence, so the refusal names cancelled
+output work add "build zq4x" in random-2.seq # d926 R18: w1 was cancelled instead of closed by --evidence, so the refusal names cancelled
+any work add "build zq8x" in random-3.seq # d926 R18: the --evidence close of w2 is refused, so w2 is open and accepts the child
+any work cancel w7 in random-3.seq # d926 R18: the child added at step 18 exists in the new tree, so its cancel succeeds
+
+flag-gone decision draft --needs-owner # d925 R1: a drafted decision always waits on the owner; --needs-owner answers RETIRED and the decision is drafted without it
+output decision draft when /^d\d+ \[draft\] / # d925 R1: a drafted decision is in state waiting, not draft, and prints no needs-owner line
+output decision show when /^d\d+ \[draft\] / # d925 R1: a drafted decision is in state waiting, not draft, and prints no needs-owner line
+output decision show * --json # d925 R1: the decision envelope has no reviewAt or needsOwner
+drop-line decision show /^review at: / # d925 R1: the rebuild does not carry review_at, so a stored review date is not printed
+
+gone bundle open # d925 R1: the bundle folds into the topic; bundle open answers RETIRED and names topic open
+gone bundle close # d925 R1: the bundle folds into the topic; bundle close answers RETIRED and names topic close
+gone bundle show # d925 R1: the bundle folds into the topic; bundle show answers RETIRED and names topic show
+gone bundle check # d925 R1: the bundle folds into the topic; bundle check answers RETIRED and names topic check
+gone bundle list # d925 R1: the bundle folds into the topic; bundle list answers RETIRED and names topic list
+gone bundle --help # d925 R1: the bundle root is retired and hidden, so its help answers RETIRED like the verb
+gone handoff # d925 R4: NOTES.md is a free file and the checkpoint on work is the resume source; handoff answers RETIRED
+
+output brief --session # d925 R9, R10, d925 R13 with d927 R20 and d928 R22, d925 R15: the method lines say work item, topic and SPEC.md, an open item counts when its checkpoint has a next and there is no start step, waiting decisions print from the decision record, and the recipe line says recipes
+output hook record --event SessionStart # d925 R9, R10, d925 R13 with d927 R20 and d928 R22, d925 R15: the SessionStart brief says work item, topic and SPEC.md, counts open work items whose checkpoint has a next, prints the decisions that wait on the owner and says recipes
+output brief when /All registered projects are running normally/ # d925 R15: brief has no attention verb to call; it prints each registered repository's decisions that wait on the owner and says so when there are none
+drop-line plugin list /^policy-(card|work)-budget\t/ # d925 R9, R10: policy-card-budget is renamed policy-work-budget and its text says work items
+output search the # d925 R1: the rebuild fills the search index from the four records instead of copying the older index, so event-log rows are gone and a hit's snippets follow the surface order
+
+gone room --help # d925 R11: the room root is retired; its help answers RETIRED and names maestro hub forget
+drop-line help /^  (room|hub) +Manage the (room|Hub) repository registry\.$|^  uninstall +.* run maestro (room|hub) forget <path>\.$/ # d925 R11: the room root becomes hub, its description says the Hub, and uninstall names maestro hub forget
+output doctor when /room deny list: / # d925 R11: the deny-list check in the doctor envelope says Hub
+drop-line recipe list /^figure-it-out\tDesign a bespoke (playbook|recipe) when none fits/ # d925 R10: the figure-it-out description says recipe
+output memory list when /"room":/ # d925 R11: the HUB_UNAVAILABLE envelope names the Hub directory under hub, not room

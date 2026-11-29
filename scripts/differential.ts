@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const listPath = "tests/differential/approved-changes.txt";
+const storesListPath = "tests/differential/stores-approved.txt";
 const pinPath = "tests/differential/old-commit";
 const corpusPath = "tests/differential/corpus";
 const kinds = ["gone", "flag-gone", "output", "any", "drop-line"] as const;
@@ -221,7 +222,7 @@ async function compareStep(
   let newResult = await run(newSide, step, step.argv);
   const flagRules = applicable.filter((candidate) => candidate.kind === "flag-gone");
   for (const rule of flagRules) rule.used += 1;
-  const rejected = /UNKNOWN_FLAG/.test(newResult.stdout + newResult.stderr);
+  const rejected = /UNKNOWN_FLAG|"RETIRED"/.test(newResult.stdout + newResult.stderr);
   if (flagRules.length > 0 && rejected) {
     let stripped = step.argv;
     for (const rule of flagRules) {
@@ -265,6 +266,7 @@ async function compareTrees(options: {
   rules: Rule[];
   scratch: string;
   strict: boolean;
+  oldStores: boolean;
 }): Promise<string[]> {
   const failures: string[] = [];
   const directory = join(options.root, corpusPath);
@@ -278,7 +280,7 @@ async function compareTrees(options: {
         const failure = await compareStep(options.rules, oldSide, newSide, step, options.strict);
         if (failure) failures.push(failure);
       }
-      failures.push(...(await checkOldStore(oldSide, options, name)));
+      if (options.oldStores) failures.push(...(await checkOldStore(oldSide, options, name)));
     }),
   );
   return failures.sort();
@@ -316,24 +318,53 @@ function sampledIds(path: string, table: string, limit: number): string[] {
   }
 }
 
-async function checkStore(store: string, oldSide: Side, newSide: Side, rules: Rule[], label: string): Promise<string[]> {
+async function carryCensus(newSide: Side, rebuilt: string, archive: string): Promise<{ failures: string[]; lines: string[] }> {
+  const { carryCensus: census } = await import(join(newSide.tree, "src", "plugins", "migrate.ts"));
+  const database = new Database(rebuilt, { readwrite: true });
+  try {
+    database.query("ATTACH DATABASE ? AS older").run(archive);
+    return census(database);
+  } finally {
+    database.close();
+  }
+}
+
+async function checkStore(store: string, oldSide: Side, newSide: Side, rules: Rule[], label: string, print = false): Promise<string[]> {
   const failures: string[] = [];
   const before = census(store);
-  const reads: string[][] = [["work", "list"], ["decision", "list"], ["bundle", "list"], ["lesson", "list"], ["term", "list"], ["search", "the"]];
+  const archive = join(newSide.root, "repo", ".maestro", "maestro.db");
+  const rebuilt = join(newSide.root, "repo", ".maestro", "store.db");
+  // d925 R2, d926 R16: the new tree refuses a store the old tree built until maestro update has rebuilt it.
+  for (const argv of [["work", "list"], ["work", "add", "after"]]) {
+    const refused = await run(newSide, { actor: "reader", argv, source: label }, argv);
+    if (refused.exitCode !== 1 || !refused.stderr.includes("STORE_NEEDS_UPDATE")) {
+      failures.push(`${label}: maestro ${argv.join(" ")} was not refused with STORE_NEEDS_UPDATE (exit ${refused.exitCode})`);
+    }
+  }
+  if (await Bun.file(rebuilt).exists()) failures.push(`${label}: a refused verb created store.db beside the old store`);
+  const updated = await run(newSide, { actor: "reader", argv: ["update"], source: label }, ["update"]);
+  if (!updated.stderr.includes("store rebuilt: ") && !updated.stdout.includes("store rebuilt: ")) {
+    failures.push(`${label}: maestro update did not rebuild the store: ${excerpt(updated.stdout + updated.stderr)}`);
+    return failures;
+  }
+  const carried = await carryCensus(newSide, rebuilt, archive);
+  if (print) for (const line of carried.lines) console.log(`${label}: ${line}`);
+  failures.push(...carried.failures.map((failure) => `${label}: ${failure}`));
+  const reads: string[][] = [["work", "list"], ["decision", "list"], ["topic", "list"], ["search", "the"]];
   for (const id of sampledIds(store, "work", 25)) reads.push(["work", "show", id]);
   for (const id of sampledIds(store, "decisions", 25)) reads.push(["decision", "show", id]);
-  for (const id of sampledIds(store, "terms", 10)) reads.push(["term", "show", id]);
-  for (const id of sampledIds(store, "lessons", 10)) reads.push(["lesson", "show", id]);
   for (const argv of reads) {
     const failure = await compareStep(rules, oldSide, newSide, { actor: "reader", argv, source: label }, false);
     if (failure) failures.push(failure);
   }
-  const after = census(join(newSide.root, "repo", ".maestro", "maestro.db"));
+  // d925 R3: the old file is the archive and keeps every table and row.
+  const after = census(archive);
   for (const [table, count] of before) {
     const now = after.get(table);
-    if (now === undefined) failures.push(`${label}: table ${table} is gone after the new tree opened the store`);
-    else if (now < count) failures.push(`${label}: table ${table} lost rows (${count} -> ${now})`);
+    if (now === undefined) failures.push(`${label}: table ${table} is gone from the archive`);
+    else if (now !== count) failures.push(`${label}: archive table ${table} changed (${count} -> ${now})`);
   }
+  if (after.size !== before.size) failures.push(`${label}: the archive gained tables (${before.size} -> ${after.size})`);
   return failures;
 }
 
@@ -366,7 +397,7 @@ async function checkRealStores(options: { stores: string[]; oldTree: string; new
       continue;
     }
     for (const side of [oldSide, newSide]) await cp(snapshot, join(side.root, "repo", ".maestro", "maestro.db"));
-    const found = await checkStore(snapshot, oldSide, newSide, options.rules, `store ${index}`);
+    const found = await checkStore(snapshot, oldSide, newSide, options.rules, `store ${index}`, true);
     console.log(`store ${index}: ${[...census(snapshot).values()].reduce((sum, count) => sum + count, 0)} rows in ${census(snapshot).size} tables, ${found.length} failures`);
     failures.push(...found);
   }
@@ -386,17 +417,17 @@ async function materialize(root: string, commit: string, scratch: string): Promi
 async function selfTest(root: string, oldTree: string, rules: Rule[], scratch: string): Promise<string[]> {
   const problems: string[] = [];
   for (const round of [1, 2]) {
-    const same = await compareTrees({ root, oldTree, newTree: oldTree, rules: [], scratch, strict: false });
+    const same = await compareTrees({ root, oldTree, newTree: oldTree, rules: [], scratch, strict: false, oldStores: false });
     if (same.length > 0) problems.push(`self-test round ${round}: the old tree differs from itself in ${same.length} steps:\n${same.slice(0, 5).join("\n")}`);
   }
   const planted = join(scratch, "planted-tree");
   await cp(oldTree, planted, { recursive: true });
   const target = join(planted, "src", "plugins", "work.ts");
   const source = await readFile(target, "utf8");
-  if (!source.includes("started by")) problems.push("self-test: the planted change found nothing to change in work.ts");
-  await writeFile(target, source.split("started by").join("begun by"));
-  const caught = await compareTrees({ root, oldTree, newTree: planted, rules, scratch, strict: false });
-  if (caught.length === 0) problems.push("self-test: a planted change to the work start line went unnoticed");
+  if (!source.includes("} added: ")) problems.push("self-test: the planted change found nothing to change in work.ts");
+  await writeFile(target, source.split("} added: ").join("} recorded: "));
+  const caught = await compareTrees({ root, oldTree, newTree: planted, rules, scratch, strict: false, oldStores: false });
+  if (caught.length === 0) problems.push("self-test: a planted change to the work add line went unnoticed");
   return problems;
 }
 
@@ -416,9 +447,10 @@ try {
     const rest = argv.slice(storesAt + 1);
     const end = rest.findIndex((word) => word.startsWith("--"));
     const stores = end < 0 ? rest : rest.slice(0, end);
-    failures = await checkRealStores({ stores, oldTree, newTree: root, rules, scratch });
+    const storeRules = parseRules(await fromBase(root, base, storesListPath));
+    failures = await checkRealStores({ stores, oldTree, newTree: root, rules: [...rules, ...storeRules], scratch });
   } else {
-    failures = await compareTrees({ root, oldTree, newTree: root, rules, scratch, strict: argv.includes("--strict") });
+    failures = await compareTrees({ root, oldTree, newTree: root, rules, scratch, strict: argv.includes("--strict"), oldStores: true });
     for (const rule of rules.filter((candidate) => candidate.used === 0)) {
       failures.push(`approved rule matches no corpus step, so nothing exercises it: ${rule.text}`);
     }
