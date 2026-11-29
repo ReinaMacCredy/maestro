@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const listPath = "tests/differential/approved-changes.txt";
+const storesListPath = "tests/differential/stores-approved.txt";
 const pinPath = "tests/differential/old-commit";
 const corpusPath = "tests/differential/corpus";
 const kinds = ["gone", "flag-gone", "output", "any", "drop-line"] as const;
@@ -317,7 +318,18 @@ function sampledIds(path: string, table: string, limit: number): string[] {
   }
 }
 
-async function checkStore(store: string, oldSide: Side, newSide: Side, rules: Rule[], label: string): Promise<string[]> {
+async function carryCensus(newSide: Side, rebuilt: string, archive: string): Promise<{ failures: string[]; lines: string[] }> {
+  const { carryCensus: census } = await import(join(newSide.tree, "src", "plugins", "migrate.ts"));
+  const database = new Database(rebuilt, { readwrite: true });
+  try {
+    database.query("ATTACH DATABASE ? AS older").run(archive);
+    return census(database);
+  } finally {
+    database.close();
+  }
+}
+
+async function checkStore(store: string, oldSide: Side, newSide: Side, rules: Rule[], label: string, print = false): Promise<string[]> {
   const failures: string[] = [];
   const before = census(store);
   const archive = join(newSide.root, "repo", ".maestro", "maestro.db");
@@ -335,6 +347,9 @@ async function checkStore(store: string, oldSide: Side, newSide: Side, rules: Ru
     failures.push(`${label}: maestro update did not rebuild the store: ${excerpt(updated.stdout + updated.stderr)}`);
     return failures;
   }
+  const carried = await carryCensus(newSide, rebuilt, archive);
+  if (print) for (const line of carried.lines) console.log(`${label}: ${line}`);
+  failures.push(...carried.failures.map((failure) => `${label}: ${failure}`));
   const reads: string[][] = [["work", "list"], ["decision", "list"], ["topic", "list"], ["search", "the"]];
   for (const id of sampledIds(store, "work", 25)) reads.push(["work", "show", id]);
   for (const id of sampledIds(store, "decisions", 25)) reads.push(["decision", "show", id]);
@@ -382,7 +397,7 @@ async function checkRealStores(options: { stores: string[]; oldTree: string; new
       continue;
     }
     for (const side of [oldSide, newSide]) await cp(snapshot, join(side.root, "repo", ".maestro", "maestro.db"));
-    const found = await checkStore(snapshot, oldSide, newSide, options.rules, `store ${index}`);
+    const found = await checkStore(snapshot, oldSide, newSide, options.rules, `store ${index}`, true);
     console.log(`store ${index}: ${[...census(snapshot).values()].reduce((sum, count) => sum + count, 0)} rows in ${census(snapshot).size} tables, ${found.length} failures`);
     failures.push(...found);
   }
@@ -432,7 +447,8 @@ try {
     const rest = argv.slice(storesAt + 1);
     const end = rest.findIndex((word) => word.startsWith("--"));
     const stores = end < 0 ? rest : rest.slice(0, end);
-    failures = await checkRealStores({ stores, oldTree, newTree: root, rules, scratch });
+    const storeRules = parseRules(await fromBase(root, base, storesListPath));
+    failures = await checkRealStores({ stores, oldTree, newTree: root, rules: [...rules, ...storeRules], scratch });
   } else {
     failures = await compareTrees({ root, oldTree, newTree: root, rules, scratch, strict: argv.includes("--strict"), oldStores: true });
     for (const rule of rules.filter((candidate) => candidate.used === 0)) {

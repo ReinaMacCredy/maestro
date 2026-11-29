@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { existsSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { Cli, CliError } from "../kernel/cli.ts";
 import { Events } from "../kernel/events.ts";
@@ -24,12 +24,213 @@ interface Skipped {
 }
 
 export interface RecordRule {
+  always?: boolean;
+  name: string;
   tables: string[];
-  reads?: string[];
+  carries: Array<{ from: string; into: string; rows?: (database: Database) => number }>;
   fill(database: Database, skip: (entries: Skipped[]) => void, older: string): Record<string, number>;
 }
 
-const recordRules: RecordRule[] = [workCarry, decisionCarry, topicCarry, memoryCarry, hubKindCarry];
+const carriedEventTypes = [
+  "work.add",
+  "work.start",
+  "work.note",
+  "work.done",
+  "work.cancel",
+  "decision.draft",
+  "decision.lock",
+  "decision.supersede",
+  "decision.withdraw",
+  "bundle.open",
+  "bundle.close",
+  "bundle.handoff",
+  "memory.ingest",
+  "memory.kind",
+  "memory.render",
+  "memory.retract",
+];
+const eventColumns = "id, type, entity_type, entity_id, session_id, payload, created_at";
+const carriedEvents = `SELECT ${eventColumns} FROM older.event_log WHERE type IN (${carriedEventTypes.map((type) => `'${type}'`).join(", ")})`;
+
+const eventCarry: RecordRule = {
+  name: "event-log",
+  tables: ["event_log"],
+  carries: [{ from: "event_log", into: "event_log", rows: (database) => scalar(database, `SELECT count(*) AS count FROM (${carriedEvents})`) }],
+  fill(database) {
+    database.run(`INSERT INTO main.event_log (${eventColumns}) ${carriedEvents} ORDER BY id`);
+    const carried = scalar(database, "SELECT count(*) AS count FROM main.event_log");
+    const expected = eventCarry.carries[0]!.rows!(database);
+    if (carried !== expected) throw new Error(`event_log: ${expected} events of a carried type in the older store, ${carried} carried`);
+    const differ = mismatches(database, carriedEvents, `SELECT ${eventColumns} FROM main.event_log`);
+    if (differ > 0) throw new Error(`event_log: ${differ} events differ from the older store`);
+    return { event_log: carried };
+  },
+};
+
+const countedPrefixes = ["w", "d", "m"];
+
+// Every table counts, carried or not: an older Hub kept rulings above its decisions table in a table this build does not carry.
+function highestIssued(database: Database): Map<string, number> {
+  const highest = new Map(countedPrefixes.map((prefix) => [prefix, 0]));
+  const tables = storeTables(database, "older");
+  for (const table of tables) {
+    const keys = database
+      .query<{ name: string; pk: number }, []>(`PRAGMA older.table_info("${table}")`)
+      .all()
+      .filter((column) => column.pk > 0);
+    if (keys.length !== 1) continue;
+    const column = keys[0]!.name;
+    for (const prefix of countedPrefixes) {
+      const found = database
+        .query<{ highest: number | null }, [string]>(
+          `SELECT MAX(CAST(SUBSTR("${column}", 2) AS INTEGER)) AS highest FROM older."${table}"
+           WHERE "${column}" GLOB ? AND SUBSTR("${column}", 2) NOT GLOB '*[^0-9]*'`,
+        )
+        .get(`${prefix}[0-9]*`)?.highest ?? 0;
+      highest.set(prefix, Math.max(highest.get(prefix) ?? 0, found));
+    }
+  }
+  if (tables.includes("id_counters")) {
+    for (const row of database.query<{ prefix: string; value: number }, []>("SELECT prefix, value FROM older.id_counters").all()) {
+      if (highest.has(row.prefix)) highest.set(row.prefix, Math.max(highest.get(row.prefix) ?? 0, row.value));
+    }
+  }
+  return new Map([...highest].filter(([, value]) => value > 0));
+}
+
+const counterCarry: RecordRule = {
+  always: true,
+  name: "id-counters",
+  tables: ["id_counters"],
+  carries: [{ from: "id_counters", into: "id_counters", rows: (database) => highestIssued(database).size }],
+  fill(database) {
+    const seed = database.query("INSERT INTO main.id_counters (prefix, value) VALUES (?, ?)");
+    const highest = highestIssued(database);
+    for (const [prefix, value] of highest) seed.run(prefix, value);
+    return { id_counters: highest.size };
+  },
+};
+
+const rebuildMeta = "key NOT IN ('kind', 'store.identity') AND key NOT GLOB 'migration.*'";
+
+const metaCarry: RecordRule = {
+  name: "meta",
+  tables: ["meta"],
+  carries: [{ from: "meta", into: "meta", rows: (database) => scalar(database, `SELECT count(*) AS count FROM older.meta WHERE ${rebuildMeta}`) }],
+  fill(database) {
+    database.run(`INSERT INTO main.meta (key, value) SELECT key, value FROM older.meta WHERE ${rebuildMeta}`);
+    const carried = scalar(database, `SELECT count(*) AS count FROM main.meta WHERE ${rebuildMeta}`);
+    const expected = metaCarry.carries[0]!.rows!(database);
+    if (carried !== expected) throw new Error(`meta: ${expected} rows to carry in the older store, ${carried} carried`);
+    return { meta: carried };
+  },
+};
+
+// No tagged release wrote team_store_identity, so its columns are not a contract: the whole row is carried.
+const identityCarry: RecordRule = {
+  name: "store-identity",
+  tables: [],
+  carries: [{ from: "team_store_identity", into: "meta", rows: (database) => Math.min(1, scalar(database, "SELECT count(*) AS count FROM older.team_store_identity")) }],
+  fill(database) {
+    const row = database.query<Record<string, unknown>, []>("SELECT * FROM older.team_store_identity ORDER BY rowid LIMIT 1").get();
+    if (row === null) return { meta: 0 };
+    database.query("INSERT INTO main.meta (key, value) VALUES ('store.identity', ?)").run(JSON.stringify(row));
+    return { meta: 1 };
+  },
+};
+
+const searchCarry: RecordRule = {
+  always: true,
+  name: "search",
+  tables: ["search_index", "search_index_state"],
+  carries: [],
+  fill(database) {
+    fillSearchIndex(database);
+    fillMemorySearch(database);
+    return {
+      search_index: scalar(database, "SELECT count(*) AS count FROM main.search_index"),
+      search_index_state: scalar(database, "SELECT count(*) AS count FROM main.search_index_state"),
+    };
+  },
+};
+
+const recordRules: RecordRule[] = [
+  workCarry,
+  decisionCarry,
+  topicCarry,
+  memoryCarry,
+  eventCarry,
+  counterCarry,
+  metaCarry,
+  identityCarry,
+  hubKindCarry,
+  searchCarry,
+];
+
+const startsEmpty: Record<string, string> = {};
+
+function scalar(database: Database, sql: string): number {
+  return database.query<{ count: number }, []>(sql).get()?.count ?? 0;
+}
+
+const shadowSuffixes = ["config", "content", "data", "docsize", "idx"];
+
+function storeTables(database: Database, schema: string): string[] {
+  const tables = database
+    .query<{ name: string; sql: string | null }, []>(
+      `SELECT name, sql FROM ${schema}.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`,
+    )
+    .all();
+  const virtual = tables.filter((table) => /^create virtual table/i.test(table.sql ?? "")).map((table) => table.name);
+  const shadows = new Set(virtual.flatMap((owner) => shadowSuffixes.map((suffix) => `${owner}_${suffix}`)));
+  return tables.map((table) => table.name).filter((name) => !shadows.has(name)).sort();
+}
+
+export function assertTablesCarried(database: Database): void {
+  const named = new Set([...recordRules.flatMap((rule) => rule.tables), ...Object.keys(startsEmpty)]);
+  const unnamed = storeTables(database, "main").filter((table) => !named.has(table));
+  if (unnamed.length > 0) {
+    throw new Error(
+      `${unnamed.join(", ")}: declared by a plugin, yet no rule in src/plugins/migrate.ts carries it and it is not listed as starting empty`,
+    );
+  }
+}
+
+export function carryCensus(database: Database): { failures: string[]; lines: string[] } {
+  const olderTables = storeTables(database, "older");
+  const counts = JSON.parse(
+    database.query<{ value: string }, []>("SELECT value FROM main.meta WHERE key = 'migration.counts'").get()?.value ?? "{}",
+  ) as Record<string, number>;
+  const lines: string[] = [];
+  const expected = new Map<string, number>();
+  for (const table of olderTables) {
+    const rows = scalar(database, `SELECT count(*) AS count FROM older."${table}"`);
+    const carriers = recordRules.flatMap((rule) => rule.carries.filter((carried) => carried.from === table).map((carried) => ({ carried, rule })));
+    if (carriers.length === 0) {
+      lines.push(`${table}: archive only (${rows} rows stay in the older file)`);
+      continue;
+    }
+    const parts = carriers.map(({ carried, rule }) => {
+      const carriedRows = carried.rows ? carried.rows(database) : rows;
+      expected.set(carried.into, (expected.get(carried.into) ?? 0) + carriedRows);
+      return carried.rows
+        ? `carried by rule ${rule.name} into ${carried.into} (${carriedRows} of ${rows} rows)`
+        : `carried into ${carried.into} (rows equal: ${rows})`;
+    });
+    lines.push(`${table}: ${parts.join("; ")}`);
+  }
+  const failures: string[] = [];
+  for (const [table, rows] of expected) {
+    const present = scalar(
+      database,
+      `SELECT count(*) AS count FROM main."${table}"${table === "meta" ? " WHERE key NOT GLOB 'migration.*'" : ""}`,
+    );
+    if (present !== rows || counts[table] !== rows) {
+      failures.push(`${table}: ${rows} rows the rules carry from the older store, ${present} in the rebuilt store, migration.counts ${counts[table]}`);
+    }
+  }
+  return { failures, lines };
+}
 
 export function mismatches(database: Database, left: string, right: string): number {
   return database.query<{ count: number }, []>(
@@ -110,54 +311,22 @@ async function declareTables(store: Store): Promise<void> {
   }
 }
 
-function tableNames(database: Database, schema: string): string[] {
-  const tables = database
-    .query<{ name: string; sql: string | null }, []>(
-      `SELECT name, sql FROM ${schema}.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`,
-    )
-    .all();
-  const virtual = tables.filter((table) => /^create virtual table/i.test(table.sql ?? "")).map((table) => table.name);
-  return tables
-    .map((table) => table.name)
-    .filter((name) => !virtual.some((owner) => name === owner || name.startsWith(`${owner}_`)));
-}
-
-function columns(database: Database, schema: string, table: string): string[] {
-  return database
-    .query<{ name: string }, []>(`PRAGMA ${schema}.table_info("${table}")`)
-    .all()
-    .map((column) => column.name);
-}
-
-function count(database: Database, schema: string, table: string): number {
-  return database.query<{ count: number }, []>(`SELECT count(*) AS count FROM ${schema}."${table}"`).get()?.count ?? 0;
-}
-
 function carry(next: Database, older: string): Record<string, number> {
-  const olderTables = new Set(tableNames(next, "older"));
+  assertTablesCarried(next);
+  const olderTables = new Set(storeTables(next, "older"));
   const counts: Record<string, number> = {};
   // BEGIN IMMEDIATE would also reserve the attached older file, which the caller's lock already holds.
   next.exec("BEGIN");
   try {
     next.exec("PRAGMA defer_foreign_keys = ON");
-    const owned = new Set(recordRules.flatMap((rule) => rule.tables));
-    for (const table of tableNames(next, "main")) {
-      if (!olderTables.has(table) || owned.has(table)) continue;
-      const shared = columns(next, "main", table).filter((name) => columns(next, "older", table).includes(name));
-      const list = shared.map((name) => `"${name}"`).join(", ");
-      next.run(`INSERT OR REPLACE INTO main."${table}" (${list}) SELECT ${list} FROM older."${table}"`);
-      counts[table] = count(next, "main", table);
-      if (counts[table] !== count(next, "older", table)) {
-        throw new Error(`${table}: ${count(next, "older", table)} rows in the older store, ${counts[table]} carried`);
-      }
-    }
     next.run("INSERT OR REPLACE INTO main.meta (key, value) VALUES ('migration.skipped', '[]')");
     for (const rule of recordRules) {
-      if (!(rule.reads ?? rule.tables).some((table) => olderTables.has(table))) continue;
-      Object.assign(counts, rule.fill(next, (entries) => skip(next, entries), older));
+      for (const table of rule.tables) counts[table] ??= 0;
+      if (!rule.always && !rule.carries.some((carried) => olderTables.has(carried.from))) continue;
+      for (const [table, rows] of Object.entries(rule.fill(next, (entries) => skip(next, entries), older))) {
+        counts[table] = (counts[table] ?? 0) + rows;
+      }
     }
-    fillSearchIndex(next);
-    fillMemorySearch(next);
     next.exec("COMMIT");
   } catch (error) {
     next.exec("ROLLBACK");
@@ -222,6 +391,7 @@ export async function rebuildStore(storePath: string, home: string): Promise<Sto
     } finally {
       for (const suffix of ["-wal", "-shm"]) rmSync(`${nextPath}${suffix}`, { force: true });
     }
+    chmodSync(nextPath, statSync(older).mode & 0o777);
     renameSync(nextPath, storePath);
     return { ...built, older, sha256, store: storePath };
   } finally {

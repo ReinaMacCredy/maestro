@@ -65,7 +65,7 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
           );
         }
       }
-      id = context.store.nextCountedId("w", ["work", "slp_work"]);
+      id = context.store.nextCountedId("w", ["work"]);
       context.store.database
         .query(
           `INSERT INTO work

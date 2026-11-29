@@ -57,12 +57,14 @@ WorkRow
 WorkService
 agentDirectories
 allTopics
+assertTablesCarried
 blockIfNeeded
 blockerReply
 briefPlugin
 bufferFactsLine
 builtInPlugins
 candidateReply
+carryCensus
 checkLine
 checkPlan
 closeFormsReply

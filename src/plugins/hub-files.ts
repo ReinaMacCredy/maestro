@@ -19,13 +19,20 @@ export function isHub(database: Database): boolean {
 }
 
 export const hubKindCarry: RecordRule = {
+  name: "hub-kind",
   tables: [],
-  reads: ["meta"],
+  carries: [{
+    from: "meta",
+    into: "meta",
+    rows: (database) =>
+      database.query<{ count: number }, []>("SELECT count(*) AS count FROM older.meta WHERE key = 'kind' AND value = 'room'").get()?.count ?? 0,
+  }],
   fill(database) {
     const older = database.query<{ value: string }, []>("SELECT value FROM older.meta WHERE key = 'kind'").get()?.value;
     database.run("DELETE FROM main.meta WHERE key = 'kind'");
-    if (older === "room") database.run("INSERT INTO main.meta (key, value) VALUES ('kind', 'hub')");
-    return {};
+    if (older !== "room") return { meta: 0 };
+    database.run("INSERT INTO main.meta (key, value) VALUES ('kind', 'hub')");
+    return { meta: 1 };
   },
 };
 

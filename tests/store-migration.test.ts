@@ -1,9 +1,10 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { olderStoreFile, storeFile } from "../src/kernel/store.ts";
+import { assertTablesCarried } from "../src/plugins/migrate.ts";
 import {
   initializeGitRepository,
   runCli,
@@ -631,3 +632,219 @@ test("538 the rebuilt search index equals the index the new verbs build for the 
   expect(rebuilt[1]).toEqual([{ surface: "memory", entity_id: "m1", text: "kept-rule Keep the archive Body kept." }]);
   expect(rebuilt[0]?.map((row) => row.surface)).toEqual(["decision", "note", "work", "work"]);
 }, 90_000);
+
+
+const carriedTypes = [
+  "work.add", "work.start", "work.note", "work.done", "work.cancel",
+  "decision.draft", "decision.lock", "decision.supersede", "decision.withdraw",
+  "bundle.open", "bundle.close", "bundle.handoff",
+  "memory.ingest", "memory.kind", "memory.render", "memory.retract",
+];
+
+test("539 the rebuild carries the event log by type, seeds every id counter above the older store's ids, carries the identity and meta, and keeps the older file's mode", async () => {
+  await withFixture(async (fixture) => {
+    const room = join(fixture.home, "maestro");
+    await mkdir(room, { recursive: true });
+    const buffer = join(fixture.home, ".claude", "projects", "-Users-x", "memory");
+    await writeBufferFact(buffer, "kept-rule", ["description: Keep the archive", "metadata:", "  type: feedback", "  modified: 2026-06-01T00:00:00.000Z"], "Body kept.");
+    await writeBufferFact(buffer, "dropped-rule", ["description: Drop the zebra", "metadata:", "  type: feedback", "  modified: 2026-06-02T00:00:00.000Z"], "Body dropped.");
+    for (const [args, env] of [
+      [["room", "mark"], { MAESTRO_ROOM_SCAFFOLD: "1" }],
+      [["work", "add", "Build the exporter"]],
+      [["work", "add", "Write the encoder", "--parent", "w1"]],
+      [["work", "start", "w2"]],
+      [["work", "note", "w1", "the encoder comes first"]],
+      [["work", "done", "w2", "--evidence", "bun test encoder: 9 pass"]],
+      [["work", "add", "Dropped idea"]],
+      [["work", "cancel", "w3", "--reason", "not needed"]],
+      [["work", "add", "Waits on the exporter"]],
+      [["work", "block", "w4", "--by", "w1"]],
+      [["work", "unblock", "w4", "--by", "w1"]],
+      [["decision", "add", "CSV is the first format"]],
+      [["decision", "draft", "Parquet replaces CSV", "--supersedes", "d1"]],
+      [["decision", "lock", "d2"]],
+      [["decision", "draft", "Stream large exports"]],
+      [["decision", "withdraw", "d3", "--reason", "not needed"]],
+      [["bundle", "open", "exporter", "--work", "w1"]],
+      [["memory", "ingest", "--from", buffer]],
+      [["memory", "retract", "dropped-rule", "--reason", "no longer true"]],
+      [["hook", "record", "--event", "SessionStart"]],
+      [["lesson", "file", "the export broke", "--target", "WORKFLOW.md", "--expected", "a passing export", "--why", "no check", "--evidence", "w1"]],
+      [["plugin", "disable", "policy-proof"]],
+      [["plugin", "enable", "policy-proof"]],
+    ] as Array<[string[], Record<string, string>?]>) {
+      const result = await runOlderCliAt(fixture, room, args, env);
+      expect({ args, code: result.exitCode, stderr: result.stderr }).toEqual({ args, code: 0, stderr: "" });
+    }
+    const hubOlder = join(room, ".maestro", olderStoreFile);
+    const hubStore = join(room, ".maestro", storeFile);
+    const identity = { singleton: 1, identity: "room-4f2a", root: room, store_path: hubOlder, created_at: "2026-08-30T00:00:00.000Z" };
+    const hand = new Database(hubOlder);
+    try {
+      hand.exec("INSERT INTO event_log (type, entity_type, entity_id, payload, created_at) VALUES ('slp.dispatch', 'work', 'w1', '{}', '2026-08-30T00:00:00.000Z')");
+      hand.exec("CREATE TABLE slp_decisions (id TEXT PRIMARY KEY, text TEXT NOT NULL)");
+      hand.exec("INSERT INTO slp_decisions VALUES ('d108', 'an early ruling'), ('d165', 'the last ruling')");
+      hand.exec("CREATE TABLE slp_links (id INTEGER PRIMARY KEY, work_id TEXT NOT NULL)");
+      hand.exec("INSERT INTO slp_links (work_id) VALUES ('w744')");
+      hand.exec("CREATE TABLE slp_facts (id TEXT PRIMARY KEY)");
+      hand.exec("INSERT INTO slp_facts VALUES ('m40'), ('m7x')");
+      hand.exec("INSERT OR REPLACE INTO id_counters (prefix, value) VALUES ('w', 30)");
+      hand.exec("CREATE TABLE team_store_identity (singleton INTEGER PRIMARY KEY CHECK(singleton = 1), identity TEXT NOT NULL, root TEXT NOT NULL, store_path TEXT NOT NULL, created_at TEXT NOT NULL)");
+      hand.query("INSERT INTO team_store_identity VALUES (?, ?, ?, ?, ?)").run(identity.singleton, identity.identity, identity.root, identity.store_path, identity.created_at);
+      hand.exec("INSERT INTO meta (key, value) VALUES ('owner.timezone', 'UTC'), ('migration.at', '2020-01-01T00:00:00.000Z')");
+      hand.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    } finally {
+      hand.close();
+    }
+    chmodSync(hubOlder, 0o600);
+    const before = sha256(hubOlder);
+
+    const updated = await runCli(fixture, ["update"]);
+    expect(updated.stderr).toContain(`store rebuilt: ${hubStore} from ${hubOlder}`);
+    expect(sha256(hubOlder)).toBe(before);
+    expect(statSync(hubStore).mode & 0o777).toBe(0o600);
+
+    const columns = "id, type, entity_type, entity_id, session_id, payload, created_at";
+    const rebuilt = new Database(hubStore);
+    const older = new Database(hubOlder, { readonly: true });
+    let highestCarried = 0;
+    try {
+      const types = older.query<{ type: string }, []>("SELECT DISTINCT type FROM event_log ORDER BY type").all().map((row) => row.type);
+      expect(types.filter((type) => !carriedTypes.includes(type))).toEqual(expect.arrayContaining([
+        "hook.record", "lesson.file", "plugin.disable", "plugin.enable", "slp.dispatch", "work.block", "work.unblock",
+      ]));
+      const carried = older
+        .query(`SELECT ${columns} FROM event_log WHERE type IN (${carriedTypes.map(() => "?").join(", ")}) ORDER BY id`)
+        .all(...carriedTypes) as Array<{ id: number }>;
+      expect(carried.length).toBeGreaterThan(10);
+      expect(rebuilt.query(`SELECT ${columns} FROM event_log ORDER BY id`).all()).toEqual(carried);
+      highestCarried = carried.at(-1)?.id ?? 0;
+      expect(() => rebuilt.run("UPDATE event_log SET type = 'changed'")).toThrow("event log is append-only");
+      expect(() => rebuilt.run("DELETE FROM event_log")).toThrow("event log is append-only");
+      expect(() => rebuilt.query("INSERT OR REPLACE INTO event_log (id, type, payload, created_at) VALUES (?, 'changed', '{}', 'now')").run(highestCarried))
+        .toThrow("event log is append-only");
+
+      const meta = Object.fromEntries(
+        rebuilt.query<{ key: string; value: string }, []>("SELECT key, value FROM meta").all().map((row) => [row.key, row.value]),
+      );
+      expect(JSON.parse(meta["store.identity"] ?? "null")).toEqual(identity);
+      expect(meta["owner.timezone"]).toBe("UTC");
+      expect(meta.kind).toBe("hub");
+      expect(meta["migration.at"]).not.toBe("2020-01-01T00:00:00.000Z");
+      expect(JSON.parse(meta["migration.counts"] ?? "{}")).toEqual({
+        work: 4,
+        work_notes: 1,
+        decisions: 3,
+        topics: 1,
+        topic_work: 1,
+        memory: 2,
+        event_log: carried.length,
+        id_counters: 3,
+        meta: 3,
+        search_index: 9,
+        search_index_state: 1,
+      });
+      expect(rebuilt.query("SELECT prefix, value FROM id_counters ORDER BY prefix").all()).toEqual([
+        { prefix: "d", value: 165 },
+        { prefix: "m", value: 40 },
+        { prefix: "w", value: 30 },
+      ]);
+    } finally {
+      rebuilt.close();
+      older.close();
+    }
+
+    const created = async (args: string[]) => {
+      const result = await runCliAt(fixture, room, [...args, "--json"]);
+      expect({ code: result.exitCode, stderr: result.stderr }).toEqual({ code: 0, stderr: "" });
+      return JSON.parse(result.stdout).data;
+    };
+    expect((await created(["work", "add", "after the rebuild"])).work.id).toBe("w31");
+    expect((await created(["decision", "draft", "after the rebuild"])).decision.id).toBe("d166");
+    await writeBufferFact(buffer, "new-rule", ["description: A new rule", "metadata:", "  type: feedback", "  modified: 2026-06-03T00:00:00.000Z"], "Body new.");
+    expect((await created(["memory", "ingest", "--from", buffer])).actions)
+      .toContainEqual(expect.objectContaining({ action: "promoted", id: "m41", slug: "new-rule" }));
+    const after = new Database(hubStore, { readonly: true });
+    try {
+      const next = after.query<{ id: number; type: string }, [string]>("SELECT id, type FROM event_log WHERE entity_id = ? ORDER BY id").get("w31");
+      expect(next?.type).toBe("work.add");
+      expect(next?.id ?? 0).toBeGreaterThan(highestCarried);
+    } finally {
+      after.close();
+    }
+    expect(sha256(hubOlder)).toBe(before);
+  });
+}, 120_000);
+
+test("540 a fresh store holds the four records, the event log, the counters, meta and the search index, and every table it holds has a rebuild rule", async () => {
+  await withFixture(async (fixture) => {
+    expect((await runCli(fixture, ["work", "list"])).exitCode).toBe(0);
+    const fresh = new Database(storePath(fixture), { readonly: true });
+    try {
+      const objects = fresh
+        .query<{ name: string; sql: string | null; type: string }, []>("SELECT type, name, sql FROM sqlite_master WHERE type IN ('table', 'trigger') ORDER BY type, name")
+        .all()
+        .filter((row) => !row.name.startsWith("sqlite_") && !/^search_index_(config|content|data|docsize|idx)$/.test(row.name))
+        .map((row) => `${/^create virtual table/i.test(row.sql ?? "") ? "virtual table" : row.type} ${row.name}`);
+      expect(objects).toEqual([
+        "table decisions",
+        "table event_log",
+        "table id_counters",
+        "table memory",
+        "table meta",
+        "virtual table search_index",
+        "table search_index_state",
+        "table topic_work",
+        "table topics",
+        "table work",
+        "table work_notes",
+        "trigger event_log_no_delete",
+        "trigger event_log_no_replace",
+        "trigger event_log_no_update",
+        "trigger search_decision_insert",
+        "trigger search_decision_update",
+        "trigger search_note_insert",
+        "trigger search_work_insert",
+        "trigger search_work_update",
+      ]);
+      expect(() => assertTablesCarried(fresh)).not.toThrow();
+    } finally {
+      fresh.close();
+    }
+  });
+});
+
+test("541 a table a plugin declares that no rule carries and no list names fails the rebuild", () => {
+  const database = new Database(":memory:");
+  try {
+    for (const table of ["work", "work_notes", "decisions", "topics", "topic_work", "memory", "event_log", "id_counters", "meta", "search_index_state"]) {
+      database.exec(`CREATE TABLE ${table} (id TEXT)`);
+    }
+    database.exec("CREATE VIRTUAL TABLE search_index USING fts5(text)");
+    expect(() => assertTablesCarried(database)).not.toThrow();
+    database.exec("CREATE TABLE widgets (id TEXT PRIMARY KEY)");
+    expect(() => assertTablesCarried(database)).toThrow(/^widgets: declared by a plugin, yet no rule in src\/plugins\/migrate\.ts carries it/);
+  } finally {
+    database.close();
+  }
+});
+
+test("542 an older store with no id_counters table still seeds the counters from its other tables", async () => {
+  await withFixture(async (fixture) => {
+    await older(fixture, ["work", "add", "Build the exporter"]);
+    await older(fixture, ["decision", "add", "CSV is the first format"]);
+    const hand = new Database(olderPath(fixture));
+    try {
+      hand.exec("DROP TABLE id_counters");
+      hand.exec("CREATE TABLE slp_decisions (id TEXT PRIMARY KEY)");
+      hand.exec("INSERT INTO slp_decisions VALUES ('d50')");
+      hand.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    } finally {
+      hand.close();
+    }
+
+    expect((await runCli(fixture, ["update"])).stderr).toContain("store rebuilt: ");
+    expect((await runCli(fixture, ["decision", "draft", "after the rebuild"])).stdout).toStartWith("d51 [waiting] ");
+    expect((await runCli(fixture, ["work", "add", "after the rebuild", "--json"])).stdout).toContain('"id":"w2"');
+  });
+}, 60_000);

@@ -228,19 +228,6 @@ export class Store {
       .some((entry) => entry.name === column);
   }
 
-  nextPrefixedId(table: string, prefix: string): string {
-    assertSqliteIdentifier(table);
-    if (!/^[A-Za-z]$/.test(prefix)) {
-      throw new Error(`invalid ID prefix: ${prefix}`);
-    }
-    const next = this.database
-      .query<{ next: number }, []>(
-        `SELECT COALESCE(MAX(CAST(SUBSTR(id, 2) AS INTEGER)), 0) + 1 AS next FROM ${table}`,
-      )
-      .get()?.next ?? 1;
-    return `${prefix}${next}`;
-  }
-
   nextCountedId(prefix: string, sources: string[]): string {
     if (!/^[A-Za-z]$/.test(prefix)) {
       throw new Error(`invalid ID prefix: ${prefix}`);

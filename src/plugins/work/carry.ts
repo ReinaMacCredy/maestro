@@ -33,7 +33,19 @@ function newestPerWork<T extends { work_id: string }>(rows: T[]): Map<string, T>
 }
 
 export const workCarry: RecordRule = {
+  name: "work",
   tables: ["work", "work_notes"],
+  carries: [
+    { from: "work", into: "work" },
+    {
+      from: "work_notes",
+      into: "work_notes",
+      rows: (database) =>
+        database.query<{ count: number }, []>(
+          "SELECT count(*) AS count FROM older.work_notes WHERE work_id IN (SELECT id FROM older.work)",
+        ).get()?.count ?? 0,
+    },
+  ],
   fill(database, skip) {
     const parentless = database
       .query<{ id: string; parent_id: string }, []>(

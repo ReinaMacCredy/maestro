@@ -57,9 +57,25 @@ function copyFolder(source: string, root: string, slug: string): string[] {
 const count = (database: Parameters<RecordRule["fill"]>[0], table: string): number =>
   database.query<{ count: number }, []>(`SELECT count(*) AS count FROM ${table}`).get()?.count ?? 0;
 
+const skippedRows = (table: string, reason: string) =>
+  `SELECT 1 FROM json_each(COALESCE((SELECT value FROM main.meta WHERE key = 'migration.skipped'), '[]'))
+   WHERE json_extract(value, '$.table') = '${table}' AND json_extract(value, '$.reason') LIKE '${reason}'`;
+
 export const topicCarry: RecordRule = {
+  name: "topic",
   tables: ["topics", "topic_work"],
-  reads: ["bundles", "bundle_work"],
+  carries: [
+    {
+      from: "bundles",
+      into: "topics",
+      rows: (database) => count(database, "older.bundles") - count(database, `(${skippedRows("bundles", "%; not carried")})`),
+    },
+    {
+      from: "bundle_work",
+      into: "topic_work",
+      rows: (database) => count(database, "older.bundle_work") - count(database, `(${skippedRows("bundle_work", "%")})`),
+    },
+  ],
   fill(database, skip, older) {
     const maestro = dirname(older);
     const root = join(maestro, "topic");

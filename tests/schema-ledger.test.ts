@@ -197,21 +197,21 @@ test("d894 ids count 1, 2, 3 in a fresh store", async () => {
   });
 });
 
-test("d894 plain work items draw above the SLP work ledger, and neither counter goes back", async () => {
+test("d894 plain work items draw above the counter the rebuild seeds, and neither counter goes back", async () => {
   await withFixture(async (fixture) => {
     await addWork(fixture, "plain");
     const path = storePath(fixture);
     withDatabase(path, (database) => {
       database.exec("CREATE TABLE slp_work (id TEXT PRIMARY KEY)");
-      database.exec("INSERT INTO slp_work VALUES ('w7')");
+      database.exec("INSERT INTO slp_work VALUES ('w70')");
+      database.exec("UPDATE id_counters SET value = 7 WHERE prefix = 'w'");
     });
 
-    expect(await addWork(fixture, "above slp")).toBe("w8");
+    expect(await addWork(fixture, "above the seed")).toBe("w8");
     expect(await draftDecision(fixture, "first")).toBe("d1");
 
     withDatabase(path, (database) => {
       database.exec("DELETE FROM work WHERE id = 'w8'");
-      database.exec("DELETE FROM slp_work");
       database.exec("DELETE FROM decisions WHERE id = 'd1'");
     });
     expect(await addWork(fixture, "after delete")).toBe("w9");
@@ -219,14 +219,12 @@ test("d894 plain work items draw above the SLP work ledger, and neither counter 
   });
 });
 
-test("d894 a store whose work ledgers already share ids shows them as before, and opens read-only without the counter", async () => {
+test("d894 a store without the counter shows its records as before, and opens read-only without it", async () => {
   await withFixture(async (fixture) => {
     const work = await addWork(fixture, "plain card");
     const decision = await draftDecision(fixture, "plain decision");
     const path = storePath(fixture);
     withDatabase(path, (database) => {
-      database.exec("CREATE TABLE slp_work (id TEXT PRIMARY KEY)");
-      database.query("INSERT INTO slp_work VALUES (?)").run(work);
       database.exec("DROP TABLE IF EXISTS id_counters");
     });
 

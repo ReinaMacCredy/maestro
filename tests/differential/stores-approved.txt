@@ -1,0 +1,6 @@
+# Approved differences that only a real store shows, read by scripts/differential.ts --stores alone.
+# The corpus cannot build these stores, so a rule here is exempt from the unused-rule failure.
+# Same format as approved-changes.txt; read from the base ref like it.
+
+output decision show when / in the SLP rulings:\n/ # d925 R3: the older release printed a ruling stored under the same id in slp_decisions; that table stays in the older file, so decision show prints the ledger row only
+drop-line decision show /^needs owner: yes$/ # d925 R1: a decision has no needs-owner flag; the flag an older store kept on a locked decision is not carried, so decision show prints no needs-owner line

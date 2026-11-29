@@ -21,8 +21,9 @@ const carried = [
 const state = "CASE WHEN state = 'superseded' AND superseded_by_id IS NULL THEN 'retracted' ELSE state END";
 
 export const memoryCarry: RecordRule = {
+  name: "memory",
   tables: ["memory"],
-  reads: ["memory_facts"],
+  carries: [{ from: "memory_facts", into: "memory" }],
   fill(database) {
     const count = (sql: string) => database.query<{ count: number }, []>(sql).get()?.count ?? 0;
     database.run(

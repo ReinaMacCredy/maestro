@@ -10,7 +10,9 @@ const links = [
 const state = "CASE WHEN state = 'draft' AND withdrawn_at IS NOT NULL THEN 'withdrawn' WHEN state = 'draft' THEN 'waiting' ELSE state END";
 
 export const decisionCarry: RecordRule = {
+  name: "decision",
   tables: ["decisions"],
+  carries: [{ from: "decisions", into: "decisions" }],
   fill(database, skip) {
     skip(links.flatMap(({ column, noun, target }) =>
       database

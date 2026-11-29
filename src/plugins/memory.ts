@@ -79,7 +79,7 @@ const briefProjectFacts = 8;
 // 125% of the 11,469 bytes the index rendered from the audited Hub store (F13); it advises and never refuses.
 const indexAdvisoryBytes = 14_336;
 // Reads take an id or a slug, so a slug shaped like a minted fact id
-// (nextPrefixedId: "m" + integer) would shadow that row on show and retract.
+// (nextCountedId: "m" + integer) would shadow that row on show and retract.
 const generatedFactId = /^m\d+$/;
 const renderHeader = /^<!-- rendered by maestro memory render; content-hash: ([0-9a-f]{64}); .* -->\n/;
 
@@ -407,7 +407,7 @@ function ingest(
     actions.push({ action, id, path: fact.sourcePath, reason, slug: fact.slug, source: fact.source });
   };
   const insert = (fact: BufferFact, supersedesId: string | null): string => {
-    const id = dryRun ? `m?` : context.store.nextPrefixedId("memory", "m");
+    const id = dryRun ? `m?` : context.store.nextCountedId("m", ["memory"]);
     if (!dryRun) {
       database
         .query(
