@@ -223,6 +223,11 @@ async function removeLegacySlpMirror(path: string): Promise<boolean> {
   return true;
 }
 
+export async function refreshManagedIgnore(path: string): Promise<void> {
+  if (!existsSync(path) || !(await readFile(path, "utf8")).includes(managedIgnoreBegin)) return;
+  await writeManagedIgnore(path);
+}
+
 async function writeManagedIgnore(path: string): Promise<void> {
   const existing = existsSync(path) ? await readFile(path, "utf8") : "";
   await mkdir(dirname(path), { recursive: true });

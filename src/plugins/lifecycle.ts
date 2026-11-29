@@ -20,6 +20,7 @@ import {
   uninstallRepo,
 } from "./install.ts";
 import { readInstallStamp } from "./install-stamp.ts";
+import { rebuildStores } from "./migrate.ts";
 import { resolveHomeDirectory } from "./home.ts";
 import { bufferFactsLine } from "./memory.ts";
 import { installInRoomMessage, isRoom, scaffoldRoom } from "./room.ts";
@@ -179,6 +180,17 @@ async function fastForwardToNewestTag(source: string): Promise<void> {
 }
 
 async function update(): Promise<CliResult> {
+  const rebuilt = await rebuildStores(resolve(process.cwd()), homeDirectory());
+  try {
+    const result = await updateRuntime();
+    return rebuilt.length > 0 ? { ...result, text: [...rebuilt, result.text].join("\n") } : result;
+  } catch (error) {
+    for (const line of rebuilt) process.stderr.write(`${line}\n`);
+    throw error;
+  }
+}
+
+async function updateRuntime(): Promise<CliResult> {
   refuseRepositoryWiringInRoom(resolve(process.cwd()));
   const home = homeDirectory();
   const source = await requireSource(home);
@@ -478,7 +490,7 @@ function legacyStoreCheck(storePath: string): string | null {
 async function afterSwap(): Promise<CliResult> {
   const home = homeDirectory();
   const stamp = await readInstallStamp(resolve(import.meta.dir, "..", ".."));
-  const lines: string[] = [];
+  const lines = await rebuildStores(resolve(process.cwd()), home);
   if (stamp.status === "valid") lines.push(formatSkillSync(await materializeSkills(home, stamp.stamp.commit)));
   lines.push(...(await retireSlpFiles(home, resolve(process.cwd()))).lines);
   await scaffoldRoom(home);

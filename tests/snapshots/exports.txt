@@ -48,6 +48,7 @@ SourceRecord
 SourceRecordRead
 Store
 StoreLocation
+StoreRebuild
 TermRecord
 WorkAddGateInput
 WorkGateInput
@@ -113,7 +114,10 @@ readGitHeadCommit
 readInstallStamp
 readPackageVersion
 readSourceRecord
+rebuildStore
+rebuildStores
 recipePlugin
+refreshManagedIgnore
 registerWorkAdd
 registerWorkBlockers
 registerWorkCancel

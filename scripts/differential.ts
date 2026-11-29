@@ -319,6 +319,8 @@ function sampledIds(path: string, table: string, limit: number): string[] {
 async function checkStore(store: string, oldSide: Side, newSide: Side, rules: Rule[], label: string): Promise<string[]> {
   const failures: string[] = [];
   const before = census(store);
+  const archive = join(newSide.root, "repo", ".maestro", "maestro.db");
+  const rebuilt = join(newSide.root, "repo", ".maestro", "store.db");
   // d925 R2, d926 R16: the new tree refuses a store the old tree built until maestro update has rebuilt it.
   for (const argv of [["work", "list"], ["work", "add", "after"]]) {
     const refused = await run(newSide, { actor: "reader", argv, source: label }, argv);
@@ -326,16 +328,29 @@ async function checkStore(store: string, oldSide: Side, newSide: Side, rules: Ru
       failures.push(`${label}: maestro ${argv.join(" ")} was not refused with STORE_NEEDS_UPDATE (exit ${refused.exitCode})`);
     }
   }
-  if (await Bun.file(join(newSide.root, "repo", ".maestro", "store.db")).exists()) {
-    failures.push(`${label}: a refused verb created store.db beside the old store`);
+  if (await Bun.file(rebuilt).exists()) failures.push(`${label}: a refused verb created store.db beside the old store`);
+  const updated = await run(newSide, { actor: "reader", argv: ["update"], source: label }, ["update"]);
+  if (!updated.stderr.includes("store rebuilt: ") && !updated.stdout.includes("store rebuilt: ")) {
+    failures.push(`${label}: maestro update did not rebuild the store: ${excerpt(updated.stdout + updated.stderr)}`);
+    return failures;
   }
-  const after = census(join(newSide.root, "repo", ".maestro", "maestro.db"));
+  const reads: string[][] = [["work", "list"], ["decision", "list"], ["bundle", "list"], ["lesson", "list"], ["term", "list"], ["search", "the"]];
+  for (const id of sampledIds(store, "work", 25)) reads.push(["work", "show", id]);
+  for (const id of sampledIds(store, "decisions", 25)) reads.push(["decision", "show", id]);
+  for (const id of sampledIds(store, "terms", 10)) reads.push(["term", "show", id]);
+  for (const id of sampledIds(store, "lessons", 10)) reads.push(["lesson", "show", id]);
+  for (const argv of reads) {
+    const failure = await compareStep(rules, oldSide, newSide, { actor: "reader", argv, source: label }, false);
+    if (failure) failures.push(failure);
+  }
+  // d925 R3: the old file is the archive and keeps every table and row.
+  const after = census(archive);
   for (const [table, count] of before) {
     const now = after.get(table);
-    if (now === undefined) failures.push(`${label}: table ${table} is gone after the new tree opened the store`);
-    else if (now !== count) failures.push(`${label}: table ${table} changed (${count} -> ${now})`);
+    if (now === undefined) failures.push(`${label}: table ${table} is gone from the archive`);
+    else if (now !== count) failures.push(`${label}: archive table ${table} changed (${count} -> ${now})`);
   }
-  if (after.size !== before.size) failures.push(`${label}: the refused store gained tables (${before.size} -> ${after.size})`);
+  if (after.size !== before.size) failures.push(`${label}: the archive gained tables (${before.size} -> ${after.size})`);
   return failures;
 }
 
