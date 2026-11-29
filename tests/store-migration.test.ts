@@ -7,7 +7,9 @@ import { olderStoreFile, storeFile } from "../src/kernel/store.ts";
 import {
   initializeGitRepository,
   runCli,
+  runCliAt,
   runOlderCli,
+  runOlderCliAt,
   runTool,
   withFixture,
   type CliResult,
@@ -483,5 +485,89 @@ test("536 the rebuild carries bundles into topics, copies their folders beside a
     } finally {
       second.close();
     }
+  });
+}, 90_000);
+
+async function writeBufferFact(directory: string, name: string, fields: string[], body: string): Promise<void> {
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, `${name}.md`), ["---", `name: ${name}`, ...fields, "---", "", body, ""].join("\n"));
+}
+
+test("537 the rebuild carries memory facts into the three states and keys a Claude project buffer of a checkout to its repository", async () => {
+  await withFixture(async (fixture) => {
+    const room = join(fixture.home, "maestro");
+    await mkdir(room, { recursive: true });
+    const checkout = join(fixture.root, "app-repo");
+    await initializeGitRepository(checkout);
+    const projects = join(fixture.home, ".claude", "projects");
+    const own = join(projects, realpathSync(checkout).replace(/[^A-Za-z0-9]/g, "-"), "memory");
+    const global = join(projects, "-Users-x", "memory");
+    const fact = (description: string, type: string, modified: string, extra: string[] = []) =>
+      [`description: ${description}`, ...extra, "metadata:", `  type: ${type}`, `  modified: ${modified}`];
+    await writeBufferFact(global, "first-take", fact("Ask forks in prose", "feedback", "2026-06-01T00:00:00.000Z"), "Body one.");
+    await writeBufferFact(global, "ask-early", fact("Ask before a destructive step", "feedback", "2026-06-02T00:00:00.000Z"), "Body two.");
+    await writeBufferFact(global, "old-rule", fact("Squash every zebra commit", "feedback", "2026-06-03T00:00:00.000Z"), "Body three.");
+    await writeBufferFact(own, "app-ships-weekly", fact("The app ships weekly", "project", "2026-06-04T00:00:00.000Z"), "Body four.");
+    await writeBufferFact(
+      global,
+      "second-take",
+      fact("Ask forks with cards", "feedback", "2026-06-05T00:00:00.000Z", ["supersedes: first-take"]),
+      "Body five.",
+    );
+    const from = ["--from", global, "--from", own];
+    for (const args of [["memory", "ingest", ...from], ["memory", "retract", "old-rule", "--reason", "no longer true"]]) {
+      const result = await runOlderCliAt(fixture, room, args);
+      expect({ args, code: result.exitCode }).toEqual({ args, code: 0 });
+    }
+    const hubOlder = join(room, ".maestro", olderStoreFile);
+    const hubStore = join(room, ".maestro", storeFile);
+    const hand = new Database(hubOlder);
+    hand.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    hand.close();
+
+    const updated = await runCli(fixture, ["update"]);
+    expect(updated.stderr).toContain(`store rebuilt: ${hubStore} from ${hubOlder}`);
+
+    const carried = "id, slug, kind, description, body, source, source_path, content_hash, recorded_at, supersedes_id, superseded_by_id, retired_reason, created_at, updated_at";
+    const rebuilt = new Database(hubStore);
+    const before = new Database(hubOlder, { readonly: true });
+    try {
+      expect(rebuilt.query(`SELECT ${carried} FROM memory ORDER BY id`).all()).toEqual(before.query(`SELECT ${carried} FROM memory_facts ORDER BY id`).all());
+      expect(rebuilt.query("SELECT id, slug, state, project, superseded_by_id, retired_reason FROM memory ORDER BY id").all()).toEqual([
+        { id: "m1", slug: "first-take", state: "superseded", project: null, superseded_by_id: "m5", retired_reason: null },
+        { id: "m2", slug: "ask-early", state: "active", project: null, superseded_by_id: null, retired_reason: null },
+        { id: "m3", slug: "old-rule", state: "retracted", project: null, superseded_by_id: null, retired_reason: "no longer true" },
+        { id: "m4", slug: "app-ships-weekly", state: "active", project: realpathSync(checkout), superseded_by_id: null, retired_reason: null },
+        { id: "m5", slug: "second-take", state: "active", project: null, superseded_by_id: null, retired_reason: null },
+      ]);
+      const counts = rebuilt.query<{ value: string }, []>("SELECT value FROM meta WHERE key = 'migration.counts'").get()?.value;
+      expect(JSON.parse(counts ?? "{}")).toMatchObject({ memory: 5 });
+    } finally {
+      rebuilt.close();
+      before.close();
+    }
+
+    expect((await runCli(fixture, ["memory", "list", "--all"])).stdout).toBe([
+      "m4 [active] app-ships-weekly (project): The app ships weekly",
+      "m2 [active] ask-early (feedback): Ask before a destructive step",
+      "m1 [superseded] first-take (feedback): Ask forks in prose",
+      "m3 [retracted] old-rule (feedback): Squash every zebra commit",
+      "m5 [active] second-take (feedback): Ask forks with cards",
+    ].join("\n") + "\n");
+    expect((await runCli(fixture, ["memory", "show", "app-ships-weekly"])).stdout).toContain(`\nproject: ${realpathSync(checkout)}\n`);
+    expect((await runCliAt(fixture, checkout, ["brief", "--session"])).stdout.split("\n"))
+      .toContain("project memory (1): app-ships-weekly; maestro memory show <slug>");
+    expect(JSON.parse((await runCli(fixture, ["search", "zebra", "--json"])).stdout).data.matches).toEqual([]);
+    expect(JSON.parse((await runCli(fixture, ["search", "destructive", "--json"])).stdout).data.matches)
+      .toContainEqual(expect.objectContaining({ id: "m2", kind: "memory", store: "hub" }));
+
+    const again = await runCliAt(fixture, room, ["memory", "ingest", ...from, "--json"]);
+    const refused = Object.fromEntries(
+      (JSON.parse(again.stdout).data.actions as Array<{ action: string; reason: string; slug: string }>)
+        .filter((action) => action.action === "refused")
+        .map((action) => [action.slug, action.reason]),
+    );
+    expect(refused).toEqual({ "first-take": "superseded: m1 was superseded by m5", "old-rule": "retracted: m3 (no longer true)" });
+    expect((await runCli(fixture, ["update"])).stderr).not.toContain("store rebuilt");
   });
 }, 90_000);

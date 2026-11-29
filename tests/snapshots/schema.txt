@@ -2,9 +2,9 @@ index sqlite_autoindex_decisions_1
   (implicit)
 index sqlite_autoindex_id_counters_1
   (implicit)
-index sqlite_autoindex_memory_facts_1
+index sqlite_autoindex_memory_1
   (implicit)
-index sqlite_autoindex_memory_facts_2
+index sqlite_autoindex_memory_2
   (implicit)
 index sqlite_autoindex_meta_1
   (implicit)
@@ -20,8 +20,8 @@ table event_log
   CREATE TABLE event_log ( id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, entity_type TEXT, entity_id TEXT, session_id TEXT, payload TEXT NOT NULL, created_at TEXT NOT NULL )
 table id_counters
   CREATE TABLE id_counters (prefix TEXT PRIMARY KEY, value INTEGER NOT NULL)
-table memory_facts
-  CREATE TABLE memory_facts ( id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, description TEXT NOT NULL, body TEXT NOT NULL, source TEXT NOT NULL, source_path TEXT NOT NULL, content_hash TEXT NOT NULL, recorded_at TEXT, state TEXT NOT NULL CHECK(state IN ('active', 'superseded')), supersedes_id TEXT REFERENCES memory_facts(id), superseded_by_id TEXT REFERENCES memory_facts(id), retired_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
+table memory
+  CREATE TABLE memory ( id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, project TEXT, description TEXT NOT NULL, body TEXT NOT NULL, source TEXT NOT NULL, source_path TEXT NOT NULL, content_hash TEXT NOT NULL, recorded_at TEXT, state TEXT NOT NULL CHECK (state IN ('active', 'superseded', 'retracted')), supersedes_id TEXT REFERENCES memory(id), superseded_by_id TEXT REFERENCES memory(id), retired_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table meta
   CREATE TABLE meta ( key TEXT PRIMARY KEY, value TEXT NOT NULL )
 table search_index

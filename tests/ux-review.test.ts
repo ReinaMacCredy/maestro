@@ -36,9 +36,9 @@ test("601 memory list|show read the Hub from a project cwd; doctor, not the Sess
     const show = await runCli(fixture, ["memory", "show", "one"]);
     expect(show.exitCode).toBe(0);
     expect(show.stdout).toContain("First fact");
-    // The project store's own memory_facts table is empty; the read went to the Hub file.
+    // The project store's own memory table is empty; the read went to the Hub file.
     const local = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
-    expect(local.query("SELECT COUNT(*) AS n FROM memory_facts").get()).toEqual({ n: 0 });
+    expect(local.query("SELECT COUNT(*) AS n FROM memory").get()).toEqual({ n: 0 });
     local.close();
 
     const write = await runCli(fixture, ["memory", "ingest", "--dry-run"]);
@@ -165,7 +165,7 @@ test("635 memory ingest|retract|render write the Hub from a project cwd through 
     const plain = await runCli(fixture, ["memory", "ingest"], session);
     expect(plain.stdout).toContain("promoted 0, updated 0, skipped 1, refused 0 (1 facts from");
     const local = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
-    expect(local.query("SELECT COUNT(*) AS n FROM memory_facts").get()).toEqual({ n: 0 });
+    expect(local.query("SELECT COUNT(*) AS n FROM memory").get()).toEqual({ n: 0 });
     local.close();
     expect((await runCliAt(fixture, room, ["memory", "show", "three"])).stdout).toContain("Third fact");
 

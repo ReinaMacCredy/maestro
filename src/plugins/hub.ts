@@ -2,10 +2,10 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CliError } from "../kernel/cli.ts";
 import { olderStorePath, resolveStoreLocation } from "../kernel/store.ts";
-import { resolveHubRoom, samePath } from "./home.ts";
+import { resolveHomeDirectory, resolveHubRoom, samePath } from "./home.ts";
 
-export function hubStore(): { room: string; storePath: string } {
-  const hub = resolveHubRoom();
+export function hubStore(home = resolveHomeDirectory()): { room: string; storePath: string } {
+  const hub = resolveHubRoom(home);
   if (existsSync(hub.storePath)) return hub;
   const older = olderStorePath(hub.storePath);
   if (older) {
@@ -20,6 +20,10 @@ export function hubStore(): { room: string; storePath: string } {
     `the Hub store ${hub.storePath} does not exist; run maestro install once`,
     { room: hub.room },
   );
+}
+
+export function hubNeedsUpdate(error: unknown): boolean {
+  return error instanceof CliError && error.code === "HUB_NEEDS_UPDATE";
 }
 
 export function isHubStore(storePath: string): boolean {

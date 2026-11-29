@@ -90,6 +90,7 @@ getWork
 gitMainWorktree
 headline
 hubId
+hubNeedsUpdate
 hubStore
 installInRoomMessage
 installPlugin
@@ -107,7 +108,9 @@ listWork
 materializeProfiles
 materializeSkills
 mcpPlugin
+memoryCarry
 memoryPlugin
+memoryProject
 mismatches
 modifiedTrackedFiles
 namedFiles

@@ -10,6 +10,7 @@ import { resolveHubRoom, samePath } from "./home.ts";
 import { refreshManagedIgnore } from "./install.ts";
 import { readInstallStamp } from "./install-stamp.ts";
 import { decisionCarry } from "./decision/carry.ts";
+import { memoryCarry } from "./memory/carry.ts";
 import { topicCarry } from "./topic/carry.ts";
 import { workCarry } from "./work/carry.ts";
 
@@ -25,7 +26,7 @@ export interface RecordRule {
   fill(database: Database, skip: (entries: Skipped[]) => void, older: string): Record<string, number>;
 }
 
-const recordRules: RecordRule[] = [workCarry, decisionCarry, topicCarry];
+const recordRules: RecordRule[] = [workCarry, decisionCarry, topicCarry, memoryCarry];
 
 export function mismatches(database: Database, left: string, right: string): number {
   return database.query<{ count: number }, []>(

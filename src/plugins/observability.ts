@@ -1,8 +1,8 @@
-import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CliError, requiredPosition, type CliInvocation, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
 import { resolveHubRoom, samePath } from "./home.ts";
+import { hubNeedsUpdate, hubStore } from "./hub.ts";
 
 interface SearchRow {
   surface: string;
@@ -112,7 +112,7 @@ function decisionHit(context: PluginContext, id: string, snippet: string): Searc
 function memoryHit(context: PluginContext, id: string, snippet: string): SearchHit | null {
   const fact = context.store.database
     .query<{ id: string; slug: string; state: string; description: string }, [string]>(
-      "SELECT id, slug, state, description FROM memory_facts WHERE id = ? AND state = 'active'",
+      "SELECT id, slug, state, description FROM memory WHERE id = ? AND state = 'active'",
     )
     .get(id);
   return fact
@@ -203,7 +203,12 @@ interface HubSearch {
 async function searchHub(context: PluginContext, term: string, limit: number): Promise<HubSearch> {
   const hub = resolveHubRoom();
   const room = hub.room;
-  if (!existsSync(hub.storePath)) return { detail: null, matches: [], room, status: "absent" };
+  try {
+    hubStore();
+  } catch (error) {
+    if (hubNeedsUpdate(error)) return { detail: "its store has not been rebuilt; run maestro update", matches: [], room, status: "error" };
+    return { detail: null, matches: [], room, status: "absent" };
+  }
   if (samePath(context.store.path, hub.storePath)) return { detail: null, matches: [], room, status: "self" };
   const cli = resolve(process.argv[1] ?? join(import.meta.dir, "..", "..", "bin", "maestro.ts"));
   const child = Bun.spawn(

@@ -1,7 +1,7 @@
 table decisions
 table event_log
 table id_counters
-table memory_facts
+table memory
 table meta
 table search_index_state
 table topic_work
