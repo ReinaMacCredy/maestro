@@ -209,7 +209,7 @@ test("640 a read verb whose stdout pipe closes early exits 0 with no EPIPE stack
       new Response(piped.stderr).text(),
       piped.exited,
     ]);
-    expect(stdout.split("\n")[0]).toMatch(/^d1 \[draft\] 0 x/);
+    expect(stdout.split("\n")[0]).toMatch(/^d1 \[waiting\] 0 x/);
     expect(stderr).toBe("");
     expect(exitCode).toBe(0);
   });
@@ -344,7 +344,7 @@ test("646 bundle show renders Hub decisions the SPEC lists as hub:<id>; the scaf
     expect(shown.exitCode).toBe(0);
     const decisions = shown.stdout.split("--- decisions\n")[1] ?? "";
     expect(decisions.trimEnd().split("\n")).toEqual([
-      `${local} [draft] store the graph in sqlite`,
+      `${local} [waiting] store the graph in sqlite`,
       `hub:${hubDecision} [locked] graph nodes run in-process`,
       "hub:d99 not found in the Hub store",
     ]);
@@ -359,22 +359,22 @@ test("646 bundle show renders Hub decisions the SPEC lists as hub:<id>; the scaf
 test("647 decision show wraps long fields only for a terminal; piped output and --wide stay raw (UX F11, d823)", async () => {
   const long = `${"word ".repeat(40)}end`;
   const record: DecisionRecord = {
-    id: "d1", text: long, rationale: "short", dissent: null, reviewAt: null, needsOwner: false, state: "draft",
+    id: "d1", text: long, rationale: "short", dissent: null, state: "waiting",
     withdrawnAt: null, withdrawReason: null, parentId: null, workId: "w7", supersedesId: null, supersededById: null,
     createdAt: "2026-09-05T00:00:00.000Z", updatedAt: "2026-09-05T00:00:00.000Z",
   };
   const wrapped = formatDecision(record, 40).split("\n");
-  expect(wrapped[0]).toMatch(/^d1 \[draft\] word/);
+  expect(wrapped[0]).toMatch(/^d1 \[waiting\] word/);
   for (const line of wrapped) expect(line.length).toBeLessThanOrEqual(40);
   expect(wrapped.filter((line) => line.startsWith("  "))).not.toHaveLength(0);
-  expect(wrapped.join(" ").replaceAll(/\s+/g, " ")).toBe(`d1 [draft] ${long} rationale: short work: w7`);
-  expect(formatDecision(record, null)).toBe(`d1 [draft] ${long}\nrationale: short\nwork: w7`);
+  expect(wrapped.join(" ").replaceAll(/\s+/g, " ")).toBe(`d1 [waiting] ${long} rationale: short work: w7`);
+  expect(formatDecision(record, null)).toBe(`d1 [waiting] ${long}\nrationale: short\nwork: w7`);
 
   await withFixture(async (fixture) => {
     const id = idFrom(await runCli(fixture, ["decision", "draft", long, "--rationale", long]));
     // The test harness pipes stdout, so nothing wraps and every field is one line.
     const piped = await runCli(fixture, ["decision", "show", id]);
-    expect(piped.stdout).toBe(`${id} [draft] ${long}\nrationale: ${long}\n`);
+    expect(piped.stdout).toBe(`${id} [waiting] ${long}\nrationale: ${long}\n`);
     const wide = await runCli(fixture, ["decision", "show", id, "--wide"]);
     expect(wide.stdout).toBe(piped.stdout);
     expect((await runCli(fixture, ["help", "decision", "show"])).stdout).toContain("--wide");

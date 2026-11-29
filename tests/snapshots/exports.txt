@@ -16,7 +16,6 @@ CliResult
 CliSuccessEnvelope
 CommandOptions
 DecisionRecord
-DecisionSection
 DecisionService
 Disposer
 EventListener
@@ -67,6 +66,7 @@ closeFormsReply
 codexHookTrustRecorded
 coordinationPlugin
 createWorkService
+decisionCarry
 decisionPlugin
 defaultBufferDirectories
 driftAdvisory
@@ -77,12 +77,16 @@ formatDecision
 formatFact
 formatRetired
 formatSkillSync
+forwardToHub
 gateDetails
 getWork
 gitMainWorktree
+hubId
+hubStore
 installInRoomMessage
 installPlugin
 installStampFile
+isHubStore
 isRoom
 kindReply
 latestAuthority
@@ -93,6 +97,7 @@ materializeProfiles
 materializeSkills
 mcpPlugin
 memoryPlugin
+mismatches
 modifiedTrackedFiles
 namesCommit
 newestReleaseTag
@@ -102,6 +107,7 @@ observerMode
 olderStoreFile
 olderStorePath
 oneLine
+openReadOnly
 pluginManagerPlugin
 policyAutoPrPlugin
 policyBreakdownPlugin
@@ -138,6 +144,7 @@ samePath
 scaffoldRoom
 schemaGeneration
 skillNames
+skippedIds
 sourceFor
 sourceRecordFile
 sourceRecordPath

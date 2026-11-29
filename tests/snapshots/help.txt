@@ -95,20 +95,20 @@ subverbs:
     --rationale <value>   Record why this decision was made.
     --supersedes <value>  Supersede a locked decision with this one.
     --work <value>        Link this decision to a work item.
-  draft     Create or edit a draft that waits on the owner; the usual decision is recorded and locked in one step by decision add.
+  draft     Create or edit a decision that waits on the owner; the usual decision is recorded and locked in one step by decision add.
     usage: maestro decision draft <text-or-id> [replacement]
     --dissent <value>     Record the dissenting view.
     --json                Emit one compact JSON success envelope.
-    --needs-owner         Mark this draft as requiring an owner decision.
-    --parent <value>      Attach this draft beneath a parent decision.
+    --parent <value>      Attach this decision beneath a parent decision.
     --rationale <value>   Record why this decision was made.
-    --supersedes <value>  Supersede a locked decision with this draft.
-    --work <value>        Link this draft to a work item.
+    --supersedes <value>  Supersede a locked decision with this one.
+    --work <value>        Link this decision to a work item.
   list      List the 20 most recently updated decisions, newest first, with the total. *
-    --all           List every decision in id order.
-    --json          Emit one compact JSON success envelope.
-    --work <value>  List the decisions linked to one work ID.
-  lock      Lock a draft decision against further edits.
+    --all            List every decision in id order.
+    --json           Emit one compact JSON success envelope.
+    --state <value>  List every decision in one state (waiting, locked, superseded or withdrawn) in id order.
+    --work <value>   List the decisions linked to one work ID.
+  lock      Lock a waiting decision against further edits.
     usage: maestro decision lock <id>
     --dissent <value>  Record the dissenting view.
     --json             Emit one compact JSON success envelope.
@@ -116,10 +116,10 @@ subverbs:
     usage: maestro decision show <id>
     --json  Emit one compact JSON success envelope.
     --wide  Print every field on one raw line even in a terminal.
-  withdraw  Withdraw a draft decision that will not be locked.
+  withdraw  Withdraw a waiting decision that will not be locked.
     usage: maestro decision withdraw <id>
     --json            Emit one compact JSON success envelope.
-    --reason <value>  Record why the draft was withdrawn.
+    --reason <value>  Record why the decision was withdrawn.
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro decision add --help
@@ -133,26 +133,26 @@ usage: maestro decision add <text>
     --work <value>        Link this decision to a work item.
 
 ### maestro decision draft --help
-decision draft  Create or edit a draft that waits on the owner; the usual decision is recorded and locked in one step by decision add.
+decision draft  Create or edit a decision that waits on the owner; the usual decision is recorded and locked in one step by decision add.
 usage: maestro decision draft <text-or-id> [replacement]
     --dissent <value>     Record the dissenting view.
     --json                Emit one compact JSON success envelope.
-    --needs-owner         Mark this draft as requiring an owner decision.
-    --parent <value>      Attach this draft beneath a parent decision.
+    --parent <value>      Attach this decision beneath a parent decision.
     --rationale <value>   Record why this decision was made.
-    --supersedes <value>  Supersede a locked decision with this draft.
-    --work <value>        Link this draft to a work item.
+    --supersedes <value>  Supersede a locked decision with this one.
+    --work <value>        Link this decision to a work item.
 
 ### maestro decision list --help
 decision list  List the 20 most recently updated decisions, newest first, with the total. *
 usage: maestro decision list
-    --all           List every decision in id order.
-    --json          Emit one compact JSON success envelope.
-    --work <value>  List the decisions linked to one work ID.
+    --all            List every decision in id order.
+    --json           Emit one compact JSON success envelope.
+    --state <value>  List every decision in one state (waiting, locked, superseded or withdrawn) in id order.
+    --work <value>   List the decisions linked to one work ID.
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro decision lock --help
-decision lock  Lock a draft decision against further edits.
+decision lock  Lock a waiting decision against further edits.
 usage: maestro decision lock <id>
     --dissent <value>  Record the dissenting view.
     --json             Emit one compact JSON success envelope.
@@ -165,10 +165,10 @@ usage: maestro decision show <id>
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro decision withdraw --help
-decision withdraw  Withdraw a draft decision that will not be locked.
+decision withdraw  Withdraw a waiting decision that will not be locked.
 usage: maestro decision withdraw <id>
     --json            Emit one compact JSON success envelope.
-    --reason <value>  Record why the draft was withdrawn.
+    --reason <value>  Record why the decision was withdrawn.
 
 ### maestro doctor --help
 doctor  Diagnose the machine runtime and current repository wiring read-only. *

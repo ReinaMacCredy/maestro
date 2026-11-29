@@ -5,6 +5,7 @@ import {
 } from "../../kernel/cli.ts";
 import type { PluginContext } from "../../kernel/loader.ts";
 import type { DecisionService } from "../decision.ts";
+import { forwardToHub, hubId, isHubStore } from "../hub.ts";
 import { requireWork, type WorkRecord, type WorkService } from "./records.ts";
 
 interface WorkNoteRow {
@@ -38,10 +39,55 @@ function headLines(work: WorkRecord): string[] {
   ];
 }
 
+interface WorkShowData {
+  work: WorkRecord;
+  parent: string | null;
+  children: WorkRecord[];
+  failed: Array<{ text: string; createdAt: string }>;
+  notes: Array<{ text: string; createdAt: string }>;
+  noteCount: number;
+  decisions: Array<{ id: string; state: string; text: string }>;
+}
+
+function workShowText({ work, children, failed, notes, noteCount, decisions }: WorkShowData): string {
+  const open = work.state === "open";
+  return [
+    ...headLines(work),
+    ...(work.parentId ? [`parent: ${work.parentId}`] : []),
+    ...(children.length > 0
+      ? ["children:", ...children.map((child) => `  ${child.id} [${child.state}] ${child.title}`)]
+      : []),
+    ...(children.length > 0 && open ? ["closes when every child is done or cancelled"] : []),
+    ...(failed.length > 0
+      ? [`failed checks: ${failed.length}`, ...failed.map((note, index) => `  ${index + 1}. ${note.text}`)]
+      : []),
+    ...(notes.length < noteCount
+      ? [`notes: ${noteCount}, showing the last ${notes.length}; maestro work show ${work.id} --notes all`]
+      : []),
+    ...notes.map((note) => `note: ${note.text}`),
+    ...decisions.map((decision) => `decision: ${decision.id} [${decision.state}] ${decision.text}`),
+    ...(open
+      ? [
+          "close:",
+          `  maestro work done ${work.id} --check "<command>"   runs the command and records it; a check that fails leaves the work open`,
+          `  maestro work done ${work.id} --proof "<text>"   records text when no command can show it`,
+        ]
+      : []),
+  ].join("\n");
+}
+
 export function registerWorkShow(context: PluginContext, service: WorkService): void {
   context.effect(() =>
-    context.cli.register("work show", (invocation): CliResult => {
-      const work = requireWork(context, requiredPosition(invocation, 0, "work id"));
+    context.cli.register("work show", async (invocation): Promise<CliResult> => {
+      const named = requiredPosition(invocation, 0, "work id");
+      const window = invocation.options.notes;
+      const hub = hubId(named);
+      if (hub !== null && !isHubStore(context.store.path)) {
+        const args = typeof window === "string" ? [hub, "--notes", window] : [hub];
+        const data = await forwardToHub<WorkShowData>("work show", args, { MAESTRO_READ_ONLY: "1" });
+        return { data, text: workShowText(data) };
+      }
+      const work = requireWork(context, hub ?? named);
       const children = service.children(work.id);
       const noteRows = context.store.database
         .query<WorkNoteRow, [string]>(
@@ -55,7 +101,6 @@ export function registerWorkShow(context: PluginContext, service: WorkService): 
         .filter((note) => note.type === "plain")
         .map((note) => ({ text: note.text, createdAt: note.created_at }));
       // The live slice is the last few notes (d821); a relay can leave dozens.
-      const window = invocation.options.notes;
       let noteLimit = 5;
       if (window === "all") noteLimit = allNotes.length;
       else if (typeof window === "string") {
@@ -67,33 +112,8 @@ export function registerWorkShow(context: PluginContext, service: WorkService): 
       const notes = allNotes.slice(Math.max(0, allNotes.length - noteLimit));
       const decisions = ((context.decision as DecisionService | undefined)?.list() ?? [])
         .filter((decision) => decision.workId === work.id);
-      const open = work.state === "open";
-      return {
-        data: { work, parent: work.parentId, children, failed, notes, noteCount: allNotes.length, decisions },
-        text: [
-          ...headLines(work),
-          ...(work.parentId ? [`parent: ${work.parentId}`] : []),
-          ...(children.length > 0
-            ? ["children:", ...children.map((child) => `  ${child.id} [${child.state}] ${child.title}`)]
-            : []),
-          ...(children.length > 0 && open ? ["closes when every child is done or cancelled"] : []),
-          ...(failed.length > 0
-            ? [`failed checks: ${failed.length}`, ...failed.map((note, index) => `  ${index + 1}. ${note.text}`)]
-            : []),
-          ...(notes.length < allNotes.length
-            ? [`notes: ${allNotes.length}, showing the last ${notes.length}; maestro work show ${work.id} --notes all`]
-            : []),
-          ...notes.map((note) => `note: ${note.text}`),
-          ...decisions.map((decision) => `decision: ${decision.id} [${decision.state}] ${decision.text}`),
-          ...(open
-            ? [
-                "close:",
-                `  maestro work done ${work.id} --check "<command>"   runs the command and records it; a check that fails leaves the work open`,
-                `  maestro work done ${work.id} --proof "<text>"   records text when no command can show it`,
-              ]
-            : []),
-        ].join("\n"),
-      };
+      const data: WorkShowData = { work, parent: work.parentId, children, failed, notes, noteCount: allNotes.length, decisions };
+      return { data, text: workShowText(data) };
     }, {
       description: "Show one work item: acceptance, authority, proof, checkpoint, children, failed checks, the last five notes and how to close it.",
       flags: { "--notes": { description: "How many notes to print, newest last: an integer or all (default 5).", value: true } },

@@ -1,17 +1,19 @@
 import { CliError, requiredPosition, type CliInvocation, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
-import { tableExists } from "../kernel/store.ts";
-import { isRoom } from "./room.ts";
+import { forwardToHub, hubId, isHubStore } from "./hub.ts";
+import { retired } from "./retired.ts";
 import type { WorkService } from "./work.ts";
+
+const states = ["waiting", "locked", "superseded", "withdrawn"] as const;
+type DecisionState = (typeof states)[number];
+const needsOwnerReply = "a drafted decision always waits on the owner; drop --needs-owner";
 
 export interface DecisionRecord {
   id: string;
   text: string;
   rationale: string | null;
   dissent: string | null;
-  reviewAt: string | null;
-  needsOwner: boolean;
-  state: "draft" | "locked" | "superseded" | "withdrawn";
+  state: DecisionState;
   withdrawnAt: string | null;
   withdrawReason: string | null;
   parentId: string | null;
@@ -22,45 +24,12 @@ export interface DecisionRecord {
   updatedAt: string;
 }
 
-// d876, F6: a ruling the retired slp plugin stored stays readable.
-function storedSlpRuling(context: PluginContext, id: string): DecisionSection | null {
-  if (!tableExists(context.store, "slp_decisions")) return null;
-  const row = context.store.database
-    .query<{
-      actor: string; choice: string; provisional?: number; replaces_id: string | null; scope: string; why: string; work_id: string | null;
-    }, [string]>("SELECT * FROM slp_decisions WHERE id = ?")
-    .get(id);
-  if (!row) return null;
-  const store = isRoom(context.store.database) ? "hub" : "project";
-  return {
-    data: { slpDecisions: [{ actor: row.actor, choice: row.choice, id, replaces: row.replaces_id, scope: row.scope, store, why: row.why, workId: row.work_id }] },
-    label: "SLP rulings",
-    text: [
-      `${id} [${row.scope}] by ${row.actor} (${store} store)`,
-      `work: ${row.work_id ?? "none"}`,
-      ...(row.provisional ? ["provisional: yes"] : []),
-      ...(row.replaces_id ? [`replaces: ${row.replaces_id}`] : []),
-      `choice: ${row.choice}`,
-      `why: ${row.why}`,
-      "read-only: the slp plugin that recorded this ruling is retired",
-    ].join("\n"),
-  };
-}
-
-export interface DecisionSection {
-  data: Record<string, unknown>;
-  label: string;
-  text: string;
-}
-
 interface DecisionRow {
   id: string;
   text: string;
   rationale: string | null;
   dissent: string | null;
-  review_at: string | null;
-  needs_owner: number;
-  state: "draft" | "locked" | "superseded";
+  state: DecisionState;
   parent_id: string | null;
   work_id: string | null;
   supersedes_id: string | null;
@@ -83,9 +52,7 @@ function fromRow(row: DecisionRow): DecisionRecord {
     text: row.text,
     rationale: row.rationale,
     dissent: row.dissent,
-    reviewAt: row.review_at,
-    needsOwner: row.needs_owner === 1,
-    state: row.withdrawn_at ? "withdrawn" : row.state,
+    state: row.state,
     withdrawnAt: row.withdrawn_at,
     withdrawReason: row.withdraw_reason,
     parentId: row.parent_id,
@@ -155,8 +122,6 @@ export function formatDecision(decision: DecisionRecord, width: number | null): 
     wrap(`${decision.id} [${decision.state}] ${decision.text}`, width),
     decision.rationale ? wrap(`rationale: ${decision.rationale}`, width) : null,
     decision.dissent ? wrap(`dissent: ${decision.dissent}`, width) : null,
-    decision.reviewAt ? `review at: ${decision.reviewAt}` : null,
-    decision.needsOwner ? "needs owner: yes" : null,
     decision.withdrawReason ? wrap(`withdraw reason: ${decision.withdrawReason}`, width) : null,
     decision.parentId ? `parent: ${decision.parentId}` : null,
     decision.workId ? `work: ${decision.workId}` : null,
@@ -175,53 +140,19 @@ export const decisionPlugin: BuiltInPlugin = {
       CREATE TABLE IF NOT EXISTS decisions (
         id TEXT PRIMARY KEY,
         text TEXT NOT NULL,
-        state TEXT NOT NULL CHECK(state IN ('draft', 'locked', 'superseded')),
+        state TEXT NOT NULL CHECK (state IN ('waiting', 'locked', 'superseded', 'withdrawn')),
         parent_id TEXT REFERENCES decisions(id),
         work_id TEXT REFERENCES work(id),
         supersedes_id TEXT REFERENCES decisions(id),
         superseded_by_id TEXT REFERENCES decisions(id),
+        rationale TEXT,
+        dissent TEXT,
+        withdrawn_at TEXT,
+        withdraw_reason TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
     `);
-    const hasDecisionColumn = (name: string) =>
-      context.store.database
-        .query<{ name: string }, []>("PRAGMA table_info(decisions)")
-        .all()
-        .some((column) => column.name === name);
-    if (!hasDecisionColumn("rationale")) {
-      try {
-        context.store.migrate("ALTER TABLE decisions ADD COLUMN rationale TEXT");
-      } catch (error) {
-        // Concurrent startup can race the same ALTER; losing is fine.
-        if (!hasDecisionColumn("rationale")) throw error;
-      }
-    }
-    context.store.ensureColumn(
-      "decisions",
-      "needs_owner",
-      "ALTER TABLE decisions ADD COLUMN needs_owner INTEGER NOT NULL DEFAULT 0",
-    );
-    context.store.ensureColumn(
-      "decisions",
-      "dissent",
-      "ALTER TABLE decisions ADD COLUMN dissent TEXT",
-    );
-    context.store.ensureColumn(
-      "decisions",
-      "review_at",
-      "ALTER TABLE decisions ADD COLUMN review_at TEXT",
-    );
-    context.store.ensureColumn(
-      "decisions",
-      "withdrawn_at",
-      "ALTER TABLE decisions ADD COLUMN withdrawn_at TEXT",
-    );
-    context.store.ensureColumn(
-      "decisions",
-      "withdraw_reason",
-      "ALTER TABLE decisions ADD COLUMN withdraw_reason TEXT",
-    );
     const service: DecisionService = {
       get: (id) => getDecision(context, id),
       list: () =>
@@ -235,7 +166,7 @@ export const decisionPlugin: BuiltInPlugin = {
         const rows = context.store.database
           .query<DecisionRow, [string]>(
             `SELECT * FROM decisions
-             WHERE work_id = ? AND state = 'locked' AND withdrawn_at IS NULL AND superseded_by_id IS NULL
+             WHERE work_id = ? AND state = 'locked'
              ORDER BY CAST(SUBSTR(id, 2) AS INTEGER) DESC`,
           )
           .all(workId);
@@ -244,7 +175,7 @@ export const decisionPlugin: BuiltInPlugin = {
     };
     context.effect(() => context.provide("decision", service));
 
-    const insertDraft = (invocation: CliInvocation, needsOwner: boolean): DecisionRecord => {
+    const insertDraft = (invocation: CliInvocation): DecisionRecord => {
       const text = requiredPosition(invocation, 0, "decision text");
       // A one-positional invocation naming an existing decision reads as an
       // edit that forgot its replacement text, and the create path cannot
@@ -252,7 +183,7 @@ export const decisionPlugin: BuiltInPlugin = {
       // one titled d727 beside the decision it meant to edit (w562).
       const named = getDecision(context, text);
       if (named) {
-        const retire = named.state === "draft"
+        const retire = named.state === "waiting"
           ? `maestro decision withdraw ${named.id} --reason "<why>" to drop it`
           : `maestro decision draft "<text>" --supersedes ${named.id} to retire it`;
         throw new CliError(
@@ -275,19 +206,18 @@ export const decisionPlugin: BuiltInPlugin = {
         requireSupersessionTarget(context, supersedesId);
       }
       const now = new Date().toISOString();
-      const id = context.store.nextCountedId("d", ["decisions", "slp_decisions"]);
+      const id = context.store.nextCountedId("d", ["decisions"]);
       context.store.database
         .query(
           `INSERT INTO decisions
-            (id, text, rationale, dissent, needs_owner, state, parent_id, work_id, supersedes_id, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?)`,
+            (id, text, rationale, dissent, state, parent_id, work_id, supersedes_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
           text,
           rationale,
           dissent,
-          needsOwner ? 1 : 0,
           parentId,
           workId,
           supersedesId,
@@ -310,7 +240,7 @@ export const decisionPlugin: BuiltInPlugin = {
 
     const lockDraft = (id: string, suppliedDissent: string | null): DecisionRecord => {
       const decision = requireDecision(context, id);
-      if (decision.state !== "draft") {
+      if (decision.state !== "waiting") {
         throw new CliError("INVALID_STATE", `${id} is ${decision.state}`);
       }
       const updatedAt = new Date().toISOString();
@@ -355,7 +285,7 @@ export const decisionPlugin: BuiltInPlugin = {
       }
       const locked = context.store.database
         .query(
-          "UPDATE decisions SET state = 'locked', dissent = ?, updated_at = ? WHERE id = ? AND state = 'draft'",
+          "UPDATE decisions SET state = 'locked', dissent = ?, updated_at = ? WHERE id = ? AND state = 'waiting'",
         )
         .run(
           suppliedDissent ?? decision.dissent,
@@ -376,16 +306,9 @@ export const decisionPlugin: BuiltInPlugin = {
 
     context.effect(() =>
       context.cli.register("decision add", (invocation): CliResult => {
-        if (invocation.options["needs-owner"] === true) {
-          const command = 'maestro decision draft "<text>" --needs-owner';
-          throw new CliError(
-            "INVALID_ARGUMENT",
-            `decision add locks at once, and a decision that waits on the owner stays a draft; run: ${command}`,
-            { command },
-          );
-        }
+        if (invocation.options["needs-owner"] !== undefined) throw retired("decision add --needs-owner", needsOwnerReply);
         const added = context.store.database
-          .transaction(() => lockDraft(insertDraft(invocation, false).id, null))
+          .transaction(() => lockDraft(insertDraft(invocation).id, null))
           .immediate();
         return { data: { decision: added }, text: format(added) };
       }, {
@@ -406,19 +329,19 @@ export const decisionPlugin: BuiltInPlugin = {
       context.cli.register(
         "decision draft",
         (invocation): CliResult => {
+          if (invocation.options["needs-owner"] !== undefined) throw retired("decision draft --needs-owner", needsOwnerReply);
           const first = requiredPosition(invocation, 0, "decision text");
           const second = invocation.positionals[1];
-          const needsOwner = invocation.options["needs-owner"] === true;
           const suppliedDissent = option(invocation, "dissent");
           const suppliedRationale = option(invocation, "rationale");
           // One positional naming an existing decision plus an edit field is an
           // edit that keeps the text; the same shape with no field is the
           // forgotten-replacement case below (w562, w587).
           const fieldEdit = second === undefined &&
-            (suppliedRationale !== null || suppliedDissent !== null || needsOwner) &&
+            (suppliedRationale !== null || suppliedDissent !== null) &&
             getDecision(context, first) !== null;
           if (second !== undefined || fieldEdit) {
-            // The edit UPDATE sets text, rationale, dissent and needs_owner;
+            // The edit UPDATE sets text, rationale and dissent;
             // these three were parsed and dropped in silence, so a supersession
             // could be typed, accepted and lost (w562).
             const links = ["supersedes", "parent", "work"].filter((name) =>
@@ -428,7 +351,7 @@ export const decisionPlugin: BuiltInPlugin = {
               const named = links.map((name) => `--${name}`).join(", ");
               throw new CliError(
                 "INVALID_ARGUMENT",
-                `${named} ${links.length === 1 ? "belongs" : "belong"} to a new draft, not to an edit of ${first}; an edit changes text, rationale, dissent and owner requirement only. Withdraw ${first} and draft the replacement with its links, or edit the text alone`,
+                `${named} ${links.length === 1 ? "belongs" : "belong"} to a new draft, not to an edit of ${first}; an edit changes text, rationale and dissent only. Withdraw ${first} and draft the replacement with its links, or edit the text alone`,
                 { id: first, options: links },
               );
             }
@@ -451,7 +374,7 @@ export const decisionPlugin: BuiltInPlugin = {
                   state: existing.state,
                 });
               }
-              if (existing.state !== "draft") {
+              if (existing.state !== "waiting") {
                 throw new CliError(
                   "LOCKED_DECISION",
                   `${existing.id} is ${existing.state}; create a draft with --supersedes instead`,
@@ -464,15 +387,14 @@ export const decisionPlugin: BuiltInPlugin = {
               const updated = context.store.database
                 .query(
                   `UPDATE decisions
-                   SET text = ?, rationale = ?, dissent = ?, needs_owner = ?, updated_at = ?
-                   WHERE id = ? AND state = 'draft' AND withdrawn_at IS NULL
+                   SET text = ?, rationale = ?, dissent = ?, updated_at = ?
+                   WHERE id = ? AND state = 'waiting'
                    RETURNING id`,
                 )
                 .get(
                   text,
                   rationale,
                   dissent,
-                  needsOwner || existing.needsOwner ? 1 : 0,
                   updatedAt,
                   existing.id,
                 ) as { id: string } | null;
@@ -505,19 +427,19 @@ export const decisionPlugin: BuiltInPlugin = {
           }
 
           const created = context.store.database
-            .transaction(() => insertDraft(invocation, needsOwner))
+            .transaction(() => insertDraft(invocation))
             .immediate();
           return { data: { decision: created }, text: format(created) };
         },
         {
-          description: "Create or edit a draft that waits on the owner; the usual decision is recorded and locked in one step by decision add.",
+          description: "Create or edit a decision that waits on the owner; the usual decision is recorded and locked in one step by decision add.",
           flags: {
             "--rationale": { description: "Record why this decision was made.", value: true },
             "--dissent": { description: "Record the dissenting view.", value: true },
-            "--needs-owner": { description: "Mark this draft as requiring an owner decision." },
-            "--parent": { description: "Attach this draft beneath a parent decision.", value: true },
-            "--work": { description: "Link this draft to a work item.", value: true },
-            "--supersedes": { description: "Supersede a locked decision with this draft.", value: true },
+            "--needs-owner": { hidden: true },
+            "--parent": { description: "Attach this decision beneath a parent decision.", value: true },
+            "--work": { description: "Link this decision to a work item.", value: true },
+            "--supersedes": { description: "Supersede a locked decision with this one.", value: true },
           },
           positionals: [
             { name: "text-or-id", required: true },
@@ -541,7 +463,7 @@ export const decisionPlugin: BuiltInPlugin = {
         }
         const withdraw = context.store.database.transaction(() => {
           const decision = requireDecision(context, id);
-          if (decision.state !== "draft") {
+          if (decision.state !== "waiting") {
             if (decision.state === "locked") {
               const command = `maestro decision add "<replacement>" --supersedes ${id}`;
               throw new CliError(
@@ -575,8 +497,8 @@ export const decisionPlugin: BuiltInPlugin = {
           context.store.database
             .query(
               `UPDATE decisions
-               SET withdrawn_at = ?, withdraw_reason = ?, updated_at = ?
-               WHERE id = ? AND state = 'draft' AND withdrawn_at IS NULL`,
+               SET state = 'withdrawn', withdrawn_at = ?, withdraw_reason = ?, updated_at = ?
+               WHERE id = ? AND state = 'waiting'`,
             )
             .run(withdrawnAt, reason, withdrawnAt, id);
           context.log.append({
@@ -590,9 +512,9 @@ export const decisionPlugin: BuiltInPlugin = {
         const withdrawn = withdraw.immediate();
         return { data: { decision: withdrawn }, text: format(withdrawn) };
       }, {
-        description: "Withdraw a draft decision that will not be locked.",
+        description: "Withdraw a waiting decision that will not be locked.",
         flags: {
-          "--reason": { description: "Record why the draft was withdrawn.", value: true },
+          "--reason": { description: "Record why the decision was withdrawn.", value: true },
         },
         positionals: [{ name: "id", required: true }],
       }),
@@ -607,7 +529,7 @@ export const decisionPlugin: BuiltInPlugin = {
           .immediate();
         return { data: { decision: locked }, text: format(locked) };
       }, {
-        description: "Lock a draft decision against further edits.",
+        description: "Lock a waiting decision against further edits.",
         flags: {
           "--dissent": { description: "Record the dissenting view.", value: true },
         },
@@ -617,32 +539,17 @@ export const decisionPlugin: BuiltInPlugin = {
 
     context.effect(() =>
       context.cli.register("decision show", async (invocation): Promise<CliResult> => {
-        const id = requiredPosition(invocation, 0, "decision id");
-        const decision = getDecision(context, id);
-        const stored = storedSlpRuling(context, id);
-        const sections = stored ? [stored] : [];
-        if (!decision && sections.length === 0) {
-          throw new CliError("NOT_FOUND", `decision not found: ${id}`, { id });
-        }
+        const named = requiredPosition(invocation, 0, "decision id");
         const width = invocation.options.wide === true || !process.stdout.isTTY
           ? null
           : process.stdout.columns || 80;
-        // w743 F5: the store label alone cannot separate two spaces that live in
-        // the same store, and the ledger's own render carries no space at all. So
-        // when this one id answers in both, each block is headed with the space
-        // that answered. One space answering prints exactly what it printed
-        // before: a heading on a single answer would be noise about a collision
-        // that is not happening.
-        const collided = (decision ? 1 : 0) + sections.length > 1;
-        return {
-          data: Object.assign({ decision }, ...sections.map((section) => section.data)),
-          text: [
-            ...(decision
-              ? [`${collided ? `${id} in the decision ledger:\n` : ""}${formatDecision(decision, width)}`]
-              : []),
-            ...sections.map((section) => `${collided ? `${id} in the ${section.label}:\n` : ""}${section.text}`),
-          ].join("\n\n"),
-        };
+        const hub = hubId(named);
+        if (hub !== null && !isHubStore(context.store.path)) {
+          const data = await forwardToHub<{ decision: DecisionRecord }>("decision show", [hub], { MAESTRO_READ_ONLY: "1" });
+          return { data, text: formatDecision(data.decision, width) };
+        }
+        const decision = requireDecision(context, hub ?? named);
+        return { data: { decision }, text: formatDecision(decision, width) };
       }, {
         description: "Show one decision and its links; long fields wrap for a terminal.",
         flags: { "--wide": { description: "Print every field on one raw line even in a terminal." } },
@@ -663,24 +570,35 @@ export const decisionPlugin: BuiltInPlugin = {
               id: workId,
             });
           }
+          const state = option(invocation, "state");
+          if (state !== null && !states.includes(state as DecisionState)) {
+            throw new CliError("INVALID_VALUE", "--state takes waiting, locked, superseded or withdrawn", { state });
+          }
           const total = database.query<{ count: number }, []>("SELECT COUNT(*) AS count FROM decisions")
             .get()?.count ?? 0;
           const order = "ORDER BY CAST(SUBSTR(id, 2) AS INTEGER)";
-          const rows = workId
-            ? database.query<DecisionRow, [string]>(`SELECT * FROM decisions WHERE work_id = ? ${order}`).all(workId)
-            : invocation.options.all === true
-            ? database.query<DecisionRow, []>(`SELECT * FROM decisions ${order}`).all()
-            : database
+          const filters = [
+            ...(workId ? [{ sql: "work_id = ?", value: workId }] : []),
+            ...(state ? [{ sql: "state = ?", value: state }] : []),
+          ];
+          const windowed = filters.length === 0 && invocation.options.all !== true;
+          const rows = windowed
+            ? database
                 .query<DecisionRow, []>(
                   "SELECT * FROM decisions ORDER BY updated_at DESC, CAST(SUBSTR(id, 2) AS INTEGER) DESC LIMIT 20",
                 )
-                .all();
+                .all()
+            : database
+                .query<DecisionRow, string[]>(
+                  `SELECT * FROM decisions ${filters.length > 0 ? `WHERE ${filters.map((filter) => filter.sql).join(" AND ")}` : ""} ${order}`,
+                )
+                .all(...filters.map((filter) => filter.value));
           const decisions = rows.map(fromRow);
           const lines = decisions.map((decision) =>
             `${decision.id} [${decision.state}] ${decision.text}` +
             (decision.withdrawReason ? ` | withdraw reason: ${decision.withdrawReason}` : "")
           );
-          if (!workId && invocation.options.all !== true && total > decisions.length) {
+          if (windowed && total > decisions.length) {
             lines.push(`showing ${decisions.length} of ${total}; maestro decision list --all`);
           }
           return { data: { decisions, total }, text: lines.join("\n") };
@@ -690,6 +608,7 @@ export const decisionPlugin: BuiltInPlugin = {
           flags: {
             "--all": { description: "List every decision in id order." },
             "--work": { description: "List the decisions linked to one work ID.", value: true },
+            "--state": { description: "List every decision in one state (waiting, locked, superseded or withdrawn) in id order.", value: true },
           },
           mutates: false,
         },

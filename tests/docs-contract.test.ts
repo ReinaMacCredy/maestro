@@ -64,13 +64,13 @@ test("311 [lint] no team plugin is registered or shipped, slp included", async (
   }
 });
 
-test("312 [lint] shipped text names slp or herdr only in the old ruling reader and the install retire list, and the prompts name no team role or pane", async () => {
+test("312 [lint] shipped text names slp or herdr only in the install retire list, and the prompts name no team role or pane", async () => {
   const plugins = join(import.meta.dir, "..", "src", "plugins");
   const named: string[] = [];
   for await (const path of new Bun.Glob("**/*").scan({ cwd: plugins })) {
     if (/herdr|\bslp\b/i.test(await Bun.file(join(plugins, path)).text())) named.push(path);
   }
-  expect(named.sort()).toEqual(["decision.ts", "install.ts", "observability.ts"]);
+  expect(named.sort()).toEqual(["install.ts"]);
   for (const path of [
     "resources/WORKFLOW.md",
     "resources/ANTI_PATTERN.md",

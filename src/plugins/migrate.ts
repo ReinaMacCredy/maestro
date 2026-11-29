@@ -9,6 +9,7 @@ import { olderStorePath, resolveStoreLocation, Store } from "../kernel/store.ts"
 import { resolveHubRoom, samePath } from "./home.ts";
 import { refreshManagedIgnore } from "./install.ts";
 import { readInstallStamp } from "./install-stamp.ts";
+import { decisionCarry } from "./decision/carry.ts";
 import { workCarry } from "./work/carry.ts";
 
 interface Skipped {
@@ -22,7 +23,21 @@ export interface RecordRule {
   fill(database: Database, skip: (entries: Skipped[]) => void): Record<string, number>;
 }
 
-const recordRules: RecordRule[] = [workCarry];
+const recordRules: RecordRule[] = [workCarry, decisionCarry];
+
+export function mismatches(database: Database, left: string, right: string): number {
+  return database.query<{ count: number }, []>(
+    `SELECT (SELECT count(*) FROM (${left} EXCEPT ${right})) + (SELECT count(*) FROM (${right} EXCEPT ${left})) AS count`,
+  ).get()?.count ?? 0;
+}
+
+export function skippedIds(table: string, column?: string): string {
+  const named = column === undefined
+    ? ""
+    : ` AND substr(json_extract(value, '$.reason'), 1, ${column.length + 1}) = '${column} '`;
+  return `SELECT json_extract(value, '$.id') FROM json_each(COALESCE((SELECT value FROM main.meta WHERE key = 'migration.skipped'), '[]'))
+       WHERE json_extract(value, '$.table') = '${table}'${named}`;
+}
 
 function skip(database: Database, entries: Skipped[]): void {
   if (entries.length === 0) return;

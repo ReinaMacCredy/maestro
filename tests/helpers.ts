@@ -206,7 +206,16 @@ export async function runOlderCli(
   args: string[],
   env: Record<string, string | undefined> = {},
 ): Promise<CliResult> {
-  return spawnCli(fixture, [process.execPath, join(await olderMaestroTree(), "bin", "maestro.ts"), ...args], fixture.repo, env);
+  return runOlderCliAt(fixture, fixture.repo, args, env);
+}
+
+export async function runOlderCliAt(
+  fixture: Fixture,
+  cwd: string,
+  args: string[],
+  env: Record<string, string | undefined> = {},
+): Promise<CliResult> {
+  return spawnCli(fixture, [process.execPath, join(await olderMaestroTree(), "bin", "maestro.ts"), ...args], cwd, env);
 }
 
 export async function prepareInstallFixture(

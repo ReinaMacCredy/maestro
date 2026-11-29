@@ -154,10 +154,10 @@ test("decision list prints the 20 most recently updated with the total; --all an
     expect(listed.exitCode).toBe(0);
     const lines = listed.stdout.trimEnd().split("\n");
     expect(lines).toHaveLength(21);
-    expect(lines[0]).toBe("d2 [draft] choice 2 revised");
-    expect(lines[1]).toBe(`${linked} [draft] linked choice`);
-    expect(lines[2]).toBe("d22 [draft] choice 22");
-    expect(lines[19]).toBe("d5 [draft] choice 5");
+    expect(lines[0]).toBe("d2 [waiting] choice 2 revised");
+    expect(lines[1]).toBe(`${linked} [waiting] linked choice`);
+    expect(lines[2]).toBe("d22 [waiting] choice 22");
+    expect(lines[19]).toBe("d5 [waiting] choice 5");
     expect(lines[20]).toBe("showing 20 of 23; maestro decision list --all");
 
     const json = JSON.parse((await runCli(fixture, ["decision", "list", "--json"])).stdout) as {
@@ -169,11 +169,11 @@ test("decision list prints the 20 most recently updated with the total; --all an
     const all = await runCli(fixture, ["decision", "list", "--all"]);
     const allLines = all.stdout.trimEnd().split("\n");
     expect(allLines).toHaveLength(23);
-    expect(allLines[0]).toBe("d1 [draft] choice 1");
-    expect(allLines[22]).toBe(`${linked} [draft] linked choice`);
+    expect(allLines[0]).toBe("d1 [waiting] choice 1");
+    expect(allLines[22]).toBe(`${linked} [waiting] linked choice`);
 
     const byWork = await runCli(fixture, ["decision", "list", "--work", work]);
-    expect(byWork.stdout).toBe(`${linked} [draft] linked choice\n`);
+    expect(byWork.stdout).toBe(`${linked} [waiting] linked choice\n`);
     const unknown = await runCli(fixture, ["decision", "list", "--work", "w99"]);
     expect(unknown.stderr).toContain("NOT_FOUND");
   });

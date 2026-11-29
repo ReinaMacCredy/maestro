@@ -10,6 +10,7 @@ const start = "an open item is worked on directly; read it with maestro work sho
 const kind = "work has no kind; drop --kind";
 const closeForms = 'close with --check "<command>" or --proof "<text>"';
 const candidate = "name the commit in the --proof text";
+const needsOwner = "a drafted decision always waits on the owner; drop --needs-owner";
 
 const cases: Array<[string, string[], string]> = [
   ["lesson", ["lesson"], lesson],
@@ -31,9 +32,14 @@ const cases: Array<[string, string[], string]> = [
   ["work done --evidence", ["work", "done", "w1", "--evidence", "bun test: 3 pass"], closeForms],
   ["work done --claim", ["work", "done", "w1", "--claim", "split", "--proof", "bun test: 3 pass"], closeForms],
   ["work done --candidate", ["work", "done", "w1", "--proof", "bun test", "--candidate", "abc1234"], candidate],
+  ["decision draft --needs-owner", ["decision", "draft", "ask the owner", "--needs-owner"], needsOwner],
+  ["decision add --needs-owner", ["decision", "add", "ask the owner", "--needs-owner"], needsOwner],
 ];
 
-const writes = new Set(["work add --blocked-by", "work add --start", "work add --kind", "work done --evidence", "work done --claim", "work done --candidate"]);
+const writes = new Set([
+  "work add --blocked-by", "work add --start", "work add --kind", "work done --evidence", "work done --claim", "work done --candidate",
+  "decision draft --needs-owner", "decision add --needs-owner",
+]);
 
 test("d925 every retired verb and flag answers RETIRED with the rule that replaced it", async () => {
   await withFixture(async (fixture) => {
@@ -46,6 +52,8 @@ test("d925 every retired verb and flag answers RETIRED with the rule that replac
     }
     const listed = await runCli(fixture, ["work", "list", "--all", "--json"]);
     expect(JSON.parse(listed.stdout).data.works).toEqual([]);
+    const decisions = await runCli(fixture, ["decision", "list", "--json"]);
+    expect(JSON.parse(decisions.stdout).data.decisions).toEqual([]);
   });
 });
 
@@ -65,6 +73,7 @@ test("d925 retired verbs and the retired flag are absent from help", async () =>
     for (const flag of ["--blocked-by", "--start", "--kind", "--mode"]) expect(add).not.toContain(flag);
     const done = (await runCli(fixture, ["work", "done", "--help"])).stdout;
     for (const flag of ["--evidence", "--claim", "--candidate"]) expect(done).not.toContain(flag);
+    for (const verb of ["draft", "add"]) expect((await runCli(fixture, ["decision", verb, "--help"])).stdout).not.toContain("--needs-owner");
     expect((await runCli(fixture, ["work", "start", "--help"])).stdout).not.toMatch(/^  start /m);
   });
 });

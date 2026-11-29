@@ -61,34 +61,8 @@ test("19 locked decisions reject edits while superseding links and child visibil
   });
 });
 
-test("417 decision draft --needs-owner round-trips an explicit owner requirement", async () => {
+test("428 decision dissent round-trips through draft and lock, and the review date flags are refused (d892)", async () => {
   await withFixture(async (fixture) => {
-    const work = idFrom(await runCli(fixture, ["work", "add", "owner choice"]));
-    const marked = idFrom(
-      await runCli(fixture, [
-        "decision",
-        "draft",
-        "the owner must choose",
-        "--needs-owner",
-        "--work",
-        work,
-      ]),
-    );
-    const ordinary = idFrom(
-      await runCli(fixture, ["decision", "draft", "ordinary technical choice", "--work", work]),
-    );
-
-    for (const [id, needsOwner] of [[marked, true], [ordinary, false]] as const) {
-      const shown = await runCli(fixture, ["decision", "show", id]);
-      expect(shown.exitCode).toBe(0);
-      expect(shown.stdout.includes("needs owner: yes")).toBe(needsOwner);
-    }
-  });
-});
-
-test("428 decision dissent round-trips through draft and lock, and a stored review date stays readable (d892)", async () => {
-  await withFixture(async (fixture) => {
-    const storedReview = "2026-09-01T00:00:00.000Z";
     const decision = idFrom(
       await runCli(fixture, [
         "decision",
@@ -98,17 +72,9 @@ test("428 decision dissent round-trips through draft and lock, and a stored revi
         "prefer the narrower boundary",
       ]),
     );
-    const database = new Database(join(fixture.repo, ".maestro", "store.db"));
-    try {
-      database.query("UPDATE decisions SET review_at = ? WHERE id = ?").run(storedReview, decision);
-    } finally {
-      database.close();
-    }
-
     const drafted = await runCli(fixture, ["decision", "show", decision]);
     expect(drafted.exitCode).toBe(0);
     expect(drafted.stdout).toContain("dissent: prefer the narrower boundary");
-    expect(drafted.stdout).toContain(`review at: ${storedReview}`);
 
     for (const argv of [
       ["decision", "draft", "a scheduled review", "--review-at", "2027-03-01"],
@@ -132,11 +98,10 @@ test("428 decision dissent round-trips through draft and lock, and a stored revi
     const shown = await runCli(fixture, ["decision", "show", decision]);
     expect(shown.exitCode).toBe(0);
     expect(shown.stdout).toContain("dissent: retain the narrower alternative as dissent");
-    expect(shown.stdout).toContain(`review at: ${storedReview}`);
   });
 });
 
-test("451 decision withdraw preserves draft storage while every renderer reports withdrawn", async () => {
+test("451 decision withdraw stores the withdrawn state and every renderer reports it", async () => {
   await withFixture(async (fixture) => {
     const decision = idFrom(
       await runCli(fixture, ["decision", "draft", "duplicate council view"]),
@@ -189,7 +154,7 @@ test("451 decision withdraw preserves draft storage while every renderer reports
       }, [string]>(
         "SELECT state, withdraw_reason, withdrawn_at FROM decisions WHERE id = ?",
       ).get(decision)).toEqual(expect.objectContaining({
-        state: "draft",
+        state: "withdrawn",
         withdraw_reason: "duplicate of the locked reconciliation",
         withdrawn_at: expect.any(String),
       }));
@@ -377,7 +342,7 @@ test("298 a replacement supersedes its predecessor only when the replacement loc
       secondReplacement,
     ]);
     expect(losingDraftResult.exitCode).toBe(0);
-    expect(losingDraftResult.stdout).toContain(`${secondReplacement} [draft]`);
+    expect(losingDraftResult.stdout).toContain(`${secondReplacement} [waiting]`);
   });
 });
 
@@ -441,7 +406,7 @@ test("567 decision draft edits a field on an existing draft id and refuses a bar
 
     const onDraft = await runCli(fixture, ["decision", "draft", open, "--rationale", "a reason"]);
     expect(onDraft.exitCode).toBe(0);
-    expect(onDraft.stdout).toContain(`${open} [draft] the draft still open`);
+    expect(onDraft.stdout).toContain(`${open} [waiting] the draft still open`);
     expect(onDraft.stdout).toContain("rationale: a reason");
     const shown = await runCli(fixture, ["decision", "show", open]);
     expect(shown.stdout).toContain("the draft still open");
@@ -464,7 +429,7 @@ test("568 decision draft refuses the links an edit would drop (w562)", async () 
     );
     const open = idFrom(await runCli(fixture, ["decision", "draft", "the draft still open"]));
 
-    // The edit UPDATE sets text, rationale, dissent and needs_owner
+    // The edit UPDATE sets text, rationale and dissent
     // and nothing else, so these three were parsed and discarded in silence.
     for (const flag of [["--supersedes", target], ["--parent", parent], ["--work", work]]) {
       const refused = await runCli(fixture, [
@@ -487,7 +452,7 @@ test("568 decision draft refuses the links an edit would drop (w562)", async () 
   });
 });
 
-test("d884 decision add records and locks in one command; a draft for the owner stays on draft", async () => {
+test("d884 decision add records and locks in one command; --needs-owner is retired", async () => {
   await withFixture(async (fixture) => {
     const work = idFrom(await runCli(fixture, ["work", "add", "the card"]));
     const first = await runCli(fixture, ["decision", "add", "keep the store in one file"]);
@@ -525,7 +490,7 @@ test("d884 decision add records and locks in one command; a draft for the owner 
 
     const forOwner = await runCli(fixture, ["decision", "add", "ask about retention", "--needs-owner"]);
     expect(forOwner.exitCode).not.toBe(0);
-    expect(forOwner.stderr).toContain("decision draft");
+    expect(JSON.parse(forOwner.stderr).error.code).toBe("RETIRED");
     expect(forOwner.stderr).toContain("--needs-owner");
 
     const emptyAdd = await runCli(fixture, ["decision", "add", ""]);

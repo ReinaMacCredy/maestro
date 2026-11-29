@@ -30,7 +30,7 @@ test("182 work list and work show preserve stable work fields while adding decis
     const showAfter = await runCli(fixture, ["work", "show", work]);
 
     expect(listAfter.stdout.split("\n")[0]).toBe(listBefore.stdout.split("\n")[0]);
-    expect(showAfter.stdout).toContain(`decision: ${decision} [draft] keep decisions attached to work`);
+    expect(showAfter.stdout).toContain(`decision: ${decision} [waiting] keep decisions attached to work`);
 
     const showJson = await runCli(fixture, ["work", "show", work, "--json"]);
     expect(showJson.exitCode).toBe(0);

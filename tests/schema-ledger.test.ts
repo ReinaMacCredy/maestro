@@ -197,48 +197,36 @@ test("d894 ids count 1, 2, 3 in a fresh store", async () => {
   });
 });
 
-test("d894 plain cards and decisions draw above the SLP ledgers, and the counter never goes back", async () => {
+test("d894 plain cards draw above the SLP work ledger, and neither counter goes back", async () => {
   await withFixture(async (fixture) => {
     await addWork(fixture, "plain");
     const path = storePath(fixture);
     withDatabase(path, (database) => {
       database.exec("CREATE TABLE slp_work (id TEXT PRIMARY KEY)");
-      database.exec("CREATE TABLE slp_decisions (id TEXT PRIMARY KEY)");
       database.exec("INSERT INTO slp_work VALUES ('w7')");
-      database.exec("INSERT INTO slp_decisions VALUES ('d9')");
     });
 
     expect(await addWork(fixture, "above slp")).toBe("w8");
-    expect(await draftDecision(fixture, "above slp")).toBe("d10");
+    expect(await draftDecision(fixture, "first")).toBe("d1");
 
     withDatabase(path, (database) => {
       database.exec("DELETE FROM work WHERE id = 'w8'");
       database.exec("DELETE FROM slp_work");
-      database.exec("DELETE FROM decisions WHERE id = 'd10'");
-      database.exec("DELETE FROM slp_decisions");
+      database.exec("DELETE FROM decisions WHERE id = 'd1'");
     });
     expect(await addWork(fixture, "after delete")).toBe("w9");
-    expect(await draftDecision(fixture, "after delete")).toBe("d11");
+    expect(await draftDecision(fixture, "after delete")).toBe("d2");
   });
 });
 
-test("d894 a store whose ledgers already share ids shows them as before, and opens read-only without the counter", async () => {
+test("d894 a store whose work ledgers already share ids shows them as before, and opens read-only without the counter", async () => {
   await withFixture(async (fixture) => {
     const work = await addWork(fixture, "plain card");
     const decision = await draftDecision(fixture, "plain decision");
     const path = storePath(fixture);
     withDatabase(path, (database) => {
       database.exec("CREATE TABLE slp_work (id TEXT PRIMARY KEY)");
-      database.exec(
-        `CREATE TABLE slp_decisions (id TEXT PRIMARY KEY, team_id TEXT, generation INTEGER, choice TEXT,
-          why TEXT, scope TEXT, work_id TEXT, replaces_id TEXT, actor TEXT, created_at TEXT)`,
-      );
       database.query("INSERT INTO slp_work VALUES (?)").run(work);
-      database
-        .query(
-          "INSERT INTO slp_decisions VALUES (?, 't', 1, 'slp ruling', 'why', 'team', NULL, NULL, 'lead', '2026-01-01T00:00:00Z')",
-        )
-        .run(decision);
       database.exec("DROP TABLE IF EXISTS id_counters");
     });
 
@@ -247,20 +235,12 @@ test("d894 a store whose ledgers already share ids shows them as before, and ope
     expect(observedWork.stdout).toContain("plain card");
     const pluginOff = await runCli(fixture, ["decision", "show", decision], { MAESTRO_READ_ONLY: "1" });
     expect(pluginOff.exitCode).toBe(0);
-    expect(pluginOff.stdout).toContain("plain decision");
-    expect(pluginOff.stdout).toContain(`${decision} [team] by lead (project store)\nwork: none\nchoice: slp ruling\nwhy: why`);
-    expect(pluginOff.stdout).toContain("read-only: the slp plugin that recorded this ruling is retired");
-    expect(pluginOff.stdout).not.toContain("plugin enable");
+    expect(pluginOff.stdout).toBe(`${decision} [waiting] plain decision\n`);
     withDatabase(path, (database) => {
       expect(database.query("SELECT name FROM sqlite_master WHERE name = 'id_counters'").get()).toBeNull();
     });
 
     expect(await addWork(fixture, "next")).toBe("w2");
     expect(await draftDecision(fixture, "next")).toBe("d2");
-
-    const found = await runCli(fixture, ["search", "ruling"]);
-    expect(found.exitCode).toBe(0);
-    expect(found.stdout).toContain(decision);
-    expect(found.stdout).toContain("slp ruling");
   });
 });

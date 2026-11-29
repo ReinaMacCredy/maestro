@@ -143,7 +143,7 @@ test("636 --json is honored by every verb, decision draft and lock included", as
       ok: boolean;
     };
     expect(drafted.ok).toBe(true);
-    expect(drafted.data.decision.state).toBe("draft");
+    expect(drafted.data.decision.state).toBe("waiting");
 
     const lock = await runCli(fixture, ["decision", "lock", drafted.data.decision.id, "--json"]);
     expect(lock.exitCode).toBe(0);

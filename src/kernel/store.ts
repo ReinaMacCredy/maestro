@@ -110,6 +110,40 @@ function assertSqliteIdentifier(identifier: string): void {
   }
 }
 
+export function openReadOnly(path: string): Database {
+  // The probe runs before the caller's busy timeout, so it carries its
+  // own: a reader opening while the last writer checkpoints the WAL on
+  // close (a stop helper exiting after team stop returned) would otherwise
+  // fail at once with SQLITE_BUSY.
+  try {
+    const readonly = new Database(path, { create: false, readonly: true, strict: true });
+    try {
+      readonly.exec("PRAGMA busy_timeout = 5000");
+      readonly.query("SELECT count(*) FROM sqlite_master").get();
+      return readonly;
+    } catch (error) {
+      readonly.close();
+      throw error;
+    }
+  } catch (error) {
+    // A WAL database is unreadable without its -shm, and a read-only handle
+    // cannot create one, so a cleanly closed store would otherwise report
+    // itself unreadable and unload every store-backed verb. Reopen writable
+    // and let SQLite refuse the writes instead: the sidecars reappear, the
+    // content does not change (d706). A store that fails both ways keeps its
+    // original diagnosis.
+    try {
+      const observer = new Database(path, { create: false, strict: true });
+      observer.exec("PRAGMA busy_timeout = 5000");
+      observer.exec("PRAGMA query_only = 1");
+      observer.query("SELECT count(*) FROM sqlite_master").get();
+      return observer;
+    } catch {
+      throw error;
+    }
+  }
+}
+
 export class Store {
   readonly database: Database;
   readonly ephemeral: boolean;
@@ -168,37 +202,7 @@ export class Store {
   private openDatabase(path: string): Database {
     if (this.ephemeral) return new Database(":memory:", { create: true, strict: true });
     if (!this.readOnly) return new Database(path, { create: true, strict: true });
-    // The probe runs before the constructor's busy timeout, so it carries its
-    // own: a reader opening while the last writer checkpoints the WAL on
-    // close (a stop helper exiting after team stop returned) would otherwise
-    // fail at once with SQLITE_BUSY.
-    try {
-      const readonly = new Database(path, { create: false, readonly: true, strict: true });
-      try {
-        readonly.exec("PRAGMA busy_timeout = 5000");
-        readonly.query("SELECT count(*) FROM sqlite_master").get();
-        return readonly;
-      } catch (error) {
-        readonly.close();
-        throw error;
-      }
-    } catch (error) {
-      // A WAL database is unreadable without its -shm, and a read-only handle
-      // cannot create one, so a cleanly closed store would otherwise report
-      // itself unreadable and unload every store-backed verb. Reopen writable
-      // and let SQLite refuse the writes instead: the sidecars reappear, the
-      // content does not change (d706). A store that fails both ways keeps its
-      // original diagnosis.
-      try {
-        const observer = new Database(path, { create: false, strict: true });
-        observer.exec("PRAGMA busy_timeout = 5000");
-        observer.exec("PRAGMA query_only = 1");
-        observer.query("SELECT count(*) FROM sqlite_master").get();
-        return observer;
-      } catch {
-        throw error;
-      }
-    }
+    return openReadOnly(path);
   }
 
   migrate(sql: string): void {

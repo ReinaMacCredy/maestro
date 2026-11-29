@@ -224,7 +224,7 @@ test("572 R4 cross-store search: one maestro search in a project returns a proje
 
     const text = await runCli(fixture, ["search", "Seat"]);
     expect(text.stdout).toContain("w1 (work, open)");
-    expect(text.stdout).toContain("[hub] d1 (decision, draft)");
+    expect(text.stdout).toContain("[hub] d1 (decision, waiting)");
 
     const local = await runCli(fixture, ["search", "Seat", "--json", "--local"]);
     expect(JSON.parse(local.stdout).data.matches.map((match: { id: string }) => match.id)).toEqual(["w1"]);

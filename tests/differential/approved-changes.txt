@@ -156,3 +156,9 @@ output work add "build zq2x" in random-2.seq # d926 R18: w1 was cancelled instea
 output work add "build zq4x" in random-2.seq # d926 R18: w1 was cancelled instead of closed by --evidence, so the refusal names cancelled
 any work add "build zq8x" in random-3.seq # d926 R18: the --evidence close of w2 is refused, so w2 is open and accepts the child
 any work cancel w7 in random-3.seq # d926 R18: the child added at step 18 exists in the new tree, so its cancel succeeds
+
+flag-gone decision draft --needs-owner # d925 R1: a drafted decision always waits on the owner; --needs-owner answers RETIRED and the decision is drafted without it
+output decision draft when /^d\d+ \[draft\] / # d925 R1: a drafted decision is in state waiting, not draft, and prints no needs-owner line
+output decision show when /^d\d+ \[draft\] / # d925 R1: a drafted decision is in state waiting, not draft, and prints no needs-owner line
+output decision show * --json # d925 R1: the decision envelope has no reviewAt or needsOwner
+drop-line decision show /^review at: / # d925 R1: the rebuild does not carry review_at, so a stored review date is not printed

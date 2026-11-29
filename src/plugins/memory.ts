@@ -1,11 +1,12 @@
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { CliError, stringOptions, type CliInvocation, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
-import { resolveStoreLocation, tableExists } from "../kernel/store.ts";
-import { resolveHomeDirectory, resolveHubRoom, samePath } from "./home.ts";
+import { openReadOnly, tableExists } from "../kernel/store.ts";
+import { resolveHomeDirectory, resolveHubRoom } from "./home.ts";
+import { forwardToHub, hubStore, isHubStore } from "./hub.ts";
 import type { BriefService } from "./coordination.ts";
 
 export interface MemoryFact {
@@ -116,45 +117,12 @@ function stringOption(invocation: CliInvocation, name: string): string | null {
 // never holds global facts, and the child keeps a Hub store this binary cannot
 // read honest. Path options travel as absolute paths because the child's cwd
 // is the Hub room.
-function hubStore(): { room: string; storePath: string } {
-  const hub = resolveHubRoom();
-  if (!existsSync(hub.storePath)) {
-    throw new CliError(
-      "HUB_UNAVAILABLE",
-      `the Hub store ${hub.storePath} does not exist; run maestro install once`,
-      { room: hub.room },
-    );
-  }
-  return hub;
-}
-
 function writesHubDirectly(context: PluginContext): boolean {
-  return samePath(context.store.path, resolveHubRoom().storePath);
+  return isHubStore(context.store.path);
 }
 
-// The child must land on the Hub store or it would forward again without end
-// (a git-managed $HOME makes ~/maestro resolve its store to $HOME/.maestro).
-// The parent checks the resolution first; the env mark refuses a second hop.
-const forwardedMark = "MAESTRO_MEMORY_FORWARDED";
-
-async function forwardToHub<T>(invocation: CliInvocation, verb: string): Promise<T> {
-  const hub = hubStore();
-  if (process.env[forwardedMark] === "1") {
-    throw new CliError(
-      "HUB_UNAVAILABLE",
-      `maestro memory ${verb} was forwarded once already and ${process.cwd()} still is not the Hub store ${hub.storePath}`,
-      { room: hub.room },
-    );
-  }
-  const resolved = resolveStoreLocation(hub.room).path;
-  if (!samePath(resolved, hub.storePath)) {
-    throw new CliError(
-      "HUB_UNAVAILABLE",
-      `the Hub room ${hub.room} resolves its store to ${resolved}, not ${hub.storePath}; is ${hub.room} inside another git repository?`,
-      { room: hub.room, resolved },
-    );
-  }
-  const args = ["memory", verb, ...invocation.positionals];
+function forwardMemory<T>(invocation: CliInvocation, verb: string): Promise<T> {
+  const args = [...invocation.positionals];
   for (const [key, value] of Object.entries(invocation.options)) {
     for (const item of Array.isArray(value) ? value : [value]) {
       if (item === false) continue;
@@ -162,43 +130,14 @@ async function forwardToHub<T>(invocation: CliInvocation, verb: string): Promise
       if (typeof item === "string") args.push(key === "from" || key === "out" ? resolve(item) : item);
     }
   }
-  const cli = resolve(process.argv[1] ?? join(import.meta.dir, "..", "..", "bin", "maestro.ts"));
-  const child = Bun.spawn([process.execPath, cli, ...args, "--json"], {
-    cwd: hub.room,
-    env: { ...process.env, [forwardedMark]: "1" },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (exitCode !== 0) {
-    // Plugin-load warnings precede the envelope on stderr; the envelope is the
-    // last JSON line, and failureEnvelope spreads the details flat into error.
-    const envelopeLine = stderr.trim().split("\n").reverse().find((line) => line.startsWith("{"));
-    let failure: { code?: string; message?: string; [detail: string]: unknown } = {};
-    try {
-      failure = (JSON.parse(envelopeLine ?? "") as { error?: typeof failure }).error ?? {};
-    } catch {
-      // stderr carried no envelope; report the exit code
-    }
-    const { code, message, ...details } = failure;
-    throw new CliError(
-      code ?? "HUB_UNAVAILABLE",
-      message ?? `maestro memory ${verb} in ${hub.room} exited ${exitCode}`,
-      { room: hub.room, ...details },
-    );
-  }
-  return (JSON.parse(stdout) as { data: T }).data;
+  return forwardToHub<T>(`memory ${verb}`, args);
 }
 
 // Reads resolve the Hub from any cwd the way search does: the project store's
 // own memory_facts table is always empty and must never answer a read.
 function readHub<T>(context: PluginContext, read: (database: Database) => T): T {
   if (writesHubDirectly(context)) return read(context.store.database);
-  const database = new Database(hubStore().storePath, { readonly: true });
+  const database = openReadOnly(hubStore().storePath);
   try {
     return read(database);
   } finally {
@@ -831,7 +770,7 @@ export function bufferFactsLine(home: string): string {
   const hub = resolveHubRoom(home);
   if (!existsSync(hub.storePath)) return "";
   try {
-    const database = new Database(hub.storePath, { readonly: true });
+    const database = openReadOnly(hub.storePath);
     let facts: MemoryFact[];
     try {
       facts = listFacts(database, true);
@@ -888,7 +827,7 @@ export const memoryPlugin: BuiltInPlugin = {
         "memory ingest",
         async (invocation): Promise<CliResult> => {
           if (!writesHubDirectly(context)) {
-            const data = await forwardToHub<IngestData>(invocation, "ingest");
+            const data = await forwardMemory<IngestData>(invocation, "ingest");
             return { data, text: ingestText(data) };
           }
           const dryRun = invocation.options["dry-run"] === true;
@@ -932,7 +871,7 @@ export const memoryPlugin: BuiltInPlugin = {
         "memory retract",
         async (invocation): Promise<CliResult> => {
           if (!writesHubDirectly(context)) {
-            const data = await forwardToHub<RetractData>(invocation, "retract");
+            const data = await forwardMemory<RetractData>(invocation, "retract");
             return { data, text: retractText(data) };
           }
           const key = required(invocation, 0, "fact id or slug");
@@ -971,7 +910,7 @@ export const memoryPlugin: BuiltInPlugin = {
         "memory kind",
         async (invocation): Promise<CliResult> => {
           if (!writesHubDirectly(context)) {
-            const data = await forwardToHub<KindData>(invocation, "kind");
+            const data = await forwardMemory<KindData>(invocation, "kind");
             return { data, text: kindText(data) };
           }
           const key = required(invocation, 0, "fact id or slug");
@@ -1069,7 +1008,7 @@ export const memoryPlugin: BuiltInPlugin = {
         "memory render",
         async (invocation): Promise<CliResult> => {
           if (!writesHubDirectly(context)) {
-            const data = await forwardToHub<RenderData>(invocation, "render");
+            const data = await forwardMemory<RenderData>(invocation, "render");
             return { data, text: renderText(data) };
           }
           const hub = resolveHubRoom();

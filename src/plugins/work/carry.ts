@@ -1,5 +1,4 @@
-import type { Database } from "bun:sqlite";
-import type { RecordRule } from "../migrate.ts";
+import { mismatches, skippedIds, type RecordRule } from "../migrate.ts";
 import { checkLine, type CheckRecord } from "./done.ts";
 
 const carriedWork = ["id", "title", "parent_id", "acceptance", "created_at", "updated_at", "cancelled_at", "cancel_reason"];
@@ -31,12 +30,6 @@ function newestPerWork<T extends { work_id: string }>(rows: T[]): Map<string, T>
   const newest = new Map<string, T>();
   for (const row of rows) if (!newest.has(row.work_id)) newest.set(row.work_id, row);
   return newest;
-}
-
-function mismatches(database: Database, left: string, right: string): number {
-  return database.query<{ count: number }, []>(
-    `SELECT (SELECT count(*) FROM (${left} EXCEPT ${right})) + (SELECT count(*) FROM (${right} EXCEPT ${left})) AS count`,
-  ).get()?.count ?? 0;
 }
 
 export const workCarry: RecordRule = {
@@ -109,12 +102,9 @@ export const workCarry: RecordRule = {
       setAuthority.run(note.text.replace(authorityLabel, "").trim(), note.work_id);
     }
 
-    const skipped = (table: string) =>
-      `SELECT json_extract(value, '$.id') FROM json_each(COALESCE((SELECT value FROM main.meta WHERE key = 'migration.skipped'), '[]'))
-       WHERE json_extract(value, '$.table') = '${table}'`;
     const workColumns = (schema: string) =>
       carriedWork
-        .map((column) => column === "parent_id" && schema === "older" ? `CASE WHEN id IN (${skipped("work")}) THEN NULL ELSE parent_id END` : column)
+        .map((column) => column === "parent_id" && schema === "older" ? `CASE WHEN id IN (${skippedIds("work")}) THEN NULL ELSE parent_id END` : column)
         .join(", ");
     const counts = {
       work: database.query<{ count: number }, []>("SELECT count(*) AS count FROM main.work").get()?.count ?? 0,
@@ -131,7 +121,7 @@ export const workCarry: RecordRule = {
     const noteList = carriedNotes.join(", ");
     const noteDiff = mismatches(
       database,
-      `SELECT ${noteList} FROM older.work_notes WHERE id NOT IN (${skipped("work_notes")})`,
+      `SELECT ${noteList} FROM older.work_notes WHERE id NOT IN (${skippedIds("work_notes")})`,
       `SELECT ${noteList} FROM main.work_notes`,
     );
     if (noteDiff > 0) throw new Error(`work_notes: ${noteDiff} rows differ from the older store in a carried column`);

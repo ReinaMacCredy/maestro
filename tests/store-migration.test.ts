@@ -18,7 +18,9 @@ const olderPath = (fixture: Fixture) => join(realpathSync(fixture.repo), ".maest
 const storePath = (fixture: Fixture) => join(realpathSync(fixture.repo), ".maestro", storeFile);
 const sha256 = (path: string) => new Bun.CryptoHasher("sha256").update(readFileSync(path)).digest("hex");
 const storeFiles = (fixture: Fixture) =>
-  readdirSync(join(fixture.repo, ".maestro")).filter((name) => name.startsWith(storeFile)).sort();
+  readdirSync(join(fixture.repo, ".maestro"))
+    .filter((name) => name.startsWith(storeFile) && !name.endsWith("-wal") && !name.endsWith("-shm"))
+    .sort();
 
 async function older(fixture: Fixture, args: string[]): Promise<CliResult> {
   const result = await runOlderCli(fixture, args);
@@ -269,5 +271,85 @@ test("534 the rebuild carries work and its notes into the typed record, and name
       .toBe("w9 cancelled: dropped after the rebuild\n");
     expect((await runCli(fixture, ["work", "list", "--all"])).stdout).toContain("w5 [done] In progress\n");
     expect((await runCli(fixture, ["work", "show", "w9"])).stdout).toContain("w9 [cancelled] Also in progress\n");
+  });
+}, 90_000);
+
+
+test("535 the rebuild carries decisions into the four stored states, drops the retired columns, and names every link it could not carry", async () => {
+  await withFixture(async (fixture) => {
+    await older(fixture, ["work", "add", "Pick a format"]);
+    await older(fixture, ["decision", "add", "CSV is the first format", "--rationale", "the owner asked for it", "--work", "w1"]);
+    await older(fixture, ["decision", "add", "JSON is the second format"]);
+    await older(fixture, ["decision", "draft", "Parquet replaces JSON", "--supersedes", "d2", "--dissent", "JSON is simpler"]);
+    await older(fixture, ["decision", "lock", "d3"]);
+    await older(fixture, ["decision", "draft", "Compress the export", "--parent", "d1"]);
+    await older(fixture, ["decision", "draft", "Stream large exports"]);
+    await older(fixture, ["decision", "withdraw", "d5", "--reason", "a duplicate of d4"]);
+    await older(fixture, ["decision", "draft", "Ask about retention", "--needs-owner"]);
+    const hand = new Database(olderPath(fixture));
+    try {
+      hand.exec("PRAGMA foreign_keys = OFF");
+      hand.exec("UPDATE decisions SET review_at = '2027-01-01' WHERE id = 'd4'");
+      hand.exec(
+        `INSERT INTO decisions (id, text, state, parent_id, work_id, created_at, updated_at)
+         VALUES ('d7', 'Linked to a lost card', 'draft', 'd1', 'w99', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+      );
+      hand.exec(
+        `INSERT INTO decisions (id, text, state, supersedes_id, superseded_by_id, created_at, updated_at)
+         VALUES ('d8', 'Replaces a lost ruling', 'superseded', 'd78', 'd79', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+      );
+      hand.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    } finally {
+      hand.close();
+    }
+
+    const updated = await runCli(fixture, ["update"]);
+    expect(updated.stderr).toContain("store rebuilt: ");
+
+    const rebuilt = new Database(storePath(fixture));
+    const before = new Database(olderPath(fixture));
+    try {
+      const columns = rebuilt.query<{ name: string }, []>("PRAGMA table_info(decisions)").all().map((column) => column.name);
+      expect(columns).not.toContain("needs_owner");
+      expect(columns).not.toContain("review_at");
+      expect(
+        rebuilt
+          .query(
+            `SELECT id, state, parent_id, work_id, supersedes_id, superseded_by_id, withdraw_reason, withdrawn_at IS NOT NULL AS withdrawn
+             FROM decisions ORDER BY id`,
+          )
+          .all(),
+      ).toEqual([
+        { id: "d1", state: "locked", parent_id: null, work_id: "w1", supersedes_id: null, superseded_by_id: null, withdraw_reason: null, withdrawn: 0 },
+        { id: "d2", state: "superseded", parent_id: null, work_id: null, supersedes_id: null, superseded_by_id: "d3", withdraw_reason: null, withdrawn: 0 },
+        { id: "d3", state: "locked", parent_id: null, work_id: null, supersedes_id: "d2", superseded_by_id: null, withdraw_reason: null, withdrawn: 0 },
+        { id: "d4", state: "waiting", parent_id: "d1", work_id: null, supersedes_id: null, superseded_by_id: null, withdraw_reason: null, withdrawn: 0 },
+        { id: "d5", state: "withdrawn", parent_id: null, work_id: null, supersedes_id: null, superseded_by_id: null, withdraw_reason: "a duplicate of d4", withdrawn: 1 },
+        { id: "d6", state: "waiting", parent_id: null, work_id: null, supersedes_id: null, superseded_by_id: null, withdraw_reason: null, withdrawn: 0 },
+        { id: "d7", state: "waiting", parent_id: "d1", work_id: null, supersedes_id: null, superseded_by_id: null, withdraw_reason: null, withdrawn: 0 },
+        { id: "d8", state: "superseded", parent_id: null, work_id: null, supersedes_id: null, superseded_by_id: null, withdraw_reason: null, withdrawn: 0 },
+      ]);
+      const carried = "id, text, rationale, dissent, created_at, updated_at, withdrawn_at";
+      expect(rebuilt.query(`SELECT ${carried} FROM decisions ORDER BY id`).all())
+        .toEqual(before.query(`SELECT ${carried} FROM decisions ORDER BY id`).all());
+      const meta = (key: string) => rebuilt.query<{ value: string }, [string]>("SELECT value FROM meta WHERE key = ?").get(key)?.value;
+      expect(JSON.parse(meta("migration.skipped") ?? "null")).toEqual([
+        { table: "decisions", id: "d7", reason: "work_id w99 has no work row; carried as NULL" },
+        { table: "decisions", id: "d8", reason: "supersedes_id d78 has no decision row; carried as NULL" },
+        { table: "decisions", id: "d8", reason: "superseded_by_id d79 has no decision row; carried as NULL" },
+      ]);
+      expect(JSON.parse(meta("migration.counts") ?? "{}")).toMatchObject({ decisions: 8 });
+    } finally {
+      rebuilt.close();
+      before.close();
+    }
+
+    expect((await runCli(fixture, ["decision", "show", "d6"])).stdout).toBe("d6 [waiting] Ask about retention\n");
+    expect((await runCli(fixture, ["decision", "show", "d4"])).stdout).toBe("d4 [waiting] Compress the export\nparent: d1\n");
+    expect((await runCli(fixture, ["decision", "list", "--state", "waiting"])).stdout).toBe(
+      "d4 [waiting] Compress the export\nd6 [waiting] Ask about retention\nd7 [waiting] Linked to a lost card\n",
+    );
+    expect((await runCli(fixture, ["decision", "lock", "d6"])).stdout).toBe("d6 [locked] Ask about retention\n");
+    expect((await runCli(fixture, ["decision", "add", "After the rebuild"])).stdout).toBe("d9 [locked] After the rebuild\n");
   });
 }, 90_000);

@@ -1,4 +1,4 @@
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -8,7 +8,7 @@ import {
   type CliResult,
 } from "../kernel/cli.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
-import { resolveStoreLocation, tableExists } from "../kernel/store.ts";
+import { openReadOnly, resolveStoreLocation, tableExists } from "../kernel/store.ts";
 import { resolveHubRoom, samePath } from "./home.ts";
 import { latestCheckpoints, type WorkRecord, type WorkService } from "./work.ts";
 import { latestAuthority } from "./work/records.ts";
@@ -327,7 +327,7 @@ function hubDecisionsInSpec(
   if (samePath(context.store.path, hub.storePath)) {
     found = lookup(context.store.database);
   } else if (existsSync(hub.storePath)) {
-    const database = new Database(hub.storePath, { readonly: true });
+    const database = openReadOnly(hub.storePath);
     try {
       found = lookup(database);
     } finally {

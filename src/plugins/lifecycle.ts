@@ -1,11 +1,11 @@
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CliError, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin } from "../kernel/loader.ts";
-import { olderStorePath, resolveStoreLocation } from "../kernel/store.ts";
+import { olderStorePath, openReadOnly, resolveStoreLocation } from "../kernel/store.ts";
 import { warnBeforeRuntimeActivation } from "./activation-scan.ts";
 import {
   agentDirectories,
@@ -57,7 +57,7 @@ function cwdIsRoom(cwd: string): boolean {
   try {
     const store = resolveStoreLocation(cwd);
     if (!existsSync(store.path)) return false;
-    database = new Database(store.path, { readonly: true, strict: true });
+    database = openReadOnly(store.path);
     return isRoom(database);
   } catch {
     return false;
@@ -646,7 +646,7 @@ async function doctor(): Promise<CliResult> {
     issues.push({ component: "store", fix: "run maestro install", message: `store is missing: ${storePath}` });
   } else {
     try {
-      const database = new Database(storePath, { readonly: true, strict: true });
+      const database = openReadOnly(storePath);
       const tables = database
         .query<{ count: number }, []>(
           "SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",

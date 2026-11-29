@@ -216,8 +216,6 @@ test("455 read-only brief tolerates pre-decision-lifecycle schemas", async () =>
     expect((await runCli(fixture, ["version"])).exitCode).toBe(0);
     const path = join(fixture.repo, ".maestro", "store.db");
     const database = new Database(path);
-    database.run("ALTER TABLE decisions DROP COLUMN needs_owner");
-    database.run("ALTER TABLE decisions DROP COLUMN review_at");
     database.run("ALTER TABLE decisions DROP COLUMN withdrawn_at");
     database.close();
 
@@ -231,8 +229,6 @@ test("455 read-only brief tolerates pre-decision-lifecycle schemas", async () =>
         .query<{ name: string }, []>("PRAGMA table_info(decisions)")
         .all()
         .map((column) => column.name);
-      expect(columns).not.toContain("needs_owner");
-      expect(columns).not.toContain("review_at");
       expect(columns).not.toContain("withdrawn_at");
     } finally {
       stored.close();

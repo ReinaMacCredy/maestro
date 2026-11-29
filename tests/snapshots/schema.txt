@@ -19,7 +19,7 @@ table bundle_work
 table bundles
   CREATE TABLE bundles ( id TEXT PRIMARY KEY, state TEXT NOT NULL CHECK(state IN ('active', 'archived')), directory TEXT NOT NULL, spec TEXT, notes TEXT, verify TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL , paused_at TEXT)
 table decisions
-  CREATE TABLE decisions ( id TEXT PRIMARY KEY, text TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('draft', 'locked', 'superseded')), parent_id TEXT REFERENCES decisions(id), work_id TEXT REFERENCES work(id), supersedes_id TEXT REFERENCES decisions(id), superseded_by_id TEXT REFERENCES decisions(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL , rationale TEXT, needs_owner INTEGER NOT NULL DEFAULT 0, dissent TEXT, review_at TEXT, withdrawn_at TEXT, withdraw_reason TEXT)
+  CREATE TABLE decisions ( id TEXT PRIMARY KEY, text TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('waiting', 'locked', 'superseded', 'withdrawn')), parent_id TEXT REFERENCES decisions(id), work_id TEXT REFERENCES work(id), supersedes_id TEXT REFERENCES decisions(id), superseded_by_id TEXT REFERENCES decisions(id), rationale TEXT, dissent TEXT, withdrawn_at TEXT, withdraw_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table event_log
   CREATE TABLE event_log ( id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, entity_type TEXT, entity_id TEXT, session_id TEXT, payload TEXT NOT NULL, created_at TEXT NOT NULL )
 table id_counters
