@@ -24,22 +24,9 @@ async function noPsEnvironment(fixture: Fixture): Promise<Record<string, string>
   };
 }
 
-function sessionEnvironment(id: string, pid = ""): Record<string, string> {
-  return {
-    MAESTRO_SESSION_ID: id,
-    MAESTRO_SESSION_PID: pid,
-    CODEX_SESSION_ID: "",
-    CODEX_THREAD_ID: "",
-    CLAUDE_CODE_SESSION_ID: "",
-    CLAUDE_SESSION_ID: "",
-    CURSOR_SESSION_ID: "",
-    CODEX_CI: "1",
-  };
-}
-
 test("54 sandboxed processes without an identity close the card another started (d704)", async () => {
   await withFixture(async (fixture) => {
-    const id = idFrom(await runCli(fixture, ["work", "add", "sandbox bridge", "--kind", "idea"]));
+    const id = idFrom(await runCli(fixture, ["work", "add", "sandbox bridge"]));
     const environment = await noPsEnvironment(fixture);
 
     for (let hook = 0; hook < 2; hook += 1) {
@@ -47,11 +34,9 @@ test("54 sandboxed processes without an identity close the card another started 
         .toBe(0);
     }
 
-    const started = await runCli(fixture, ["work", "start", id], environment);
-    expect(started.stdout).toBe(`${id} started\nclose: maestro work done ${id} --check "<command>"\n`);
     const completed = await runCli(
       fixture,
-      ["work", "done", id, "--claim", "test: sandbox bridge", "--proof", "three processes"],
+      ["work", "done", id, "--proof", "three processes"],
       environment,
     );
     expect(completed.exitCode).toBe(0);
@@ -60,24 +45,13 @@ test("54 sandboxed processes without an identity close the card another started 
 });
 
 
-test("56 work done closes an open card and a card whose starter died, naming no holder (w548/d720)", async () => {
+test("56 work done closes an open card (w548/d720)", async () => {
   await withFixture(async (fixture) => {
-    const openId = idFrom(await runCli(fixture, ["work", "add", "never started", "--kind", "idea"]));
-    const open = await runCli(fixture, ["work", "done", openId, "--evidence", "none"]);
-
-    const startedId = idFrom(await runCli(fixture, ["work", "add", "starter died", "--kind", "idea"]));
-    expect((await runCli(fixture, ["work", "start", startedId], sessionEnvironment("dead-starter", "99999999"))).exitCode).toBe(0);
-    const closed = await runCli(
-      fixture,
-      ["work", "done", startedId, "--evidence", "retry"],
-      sessionEnvironment("replacement", String(process.pid)),
-    );
+    const openId = idFrom(await runCli(fixture, ["work", "add", "never started"]));
+    const open = await runCli(fixture, ["work", "done", openId, "--proof", "none"]);
 
     expect(open.exitCode).toBe(0);
     expect(open.stdout).toStartWith(`${openId} done`);
-    expect(closed.exitCode).toBe(0);
-    expect(closed.stdout).toStartWith(`${startedId} done`);
-    expect(closed.stdout).not.toContain("dead-starter");
   });
 });
 
@@ -98,17 +72,17 @@ test("59 native search bounds entities, collapses logs, and keeps JSON summaries
   await withFixture(async (fixture) => {
     for (let index = 0; index < 25; index += 1) {
       expect(
-        (await runCli(fixture, ["work", "add", `nativebound ${index}`, "--kind", "idea"])).exitCode,
+        (await runCli(fixture, ["work", "add", `nativebound ${index}`])).exitCode,
       ).toBe(0);
     }
 
     const result = await runCli(fixture, ["search", "nativebound"]);
     const lines = result.stdout.trim().split("\n");
-    const hits = lines.filter((line) => /^w\d+ \(idea, open\): nativebound/.test(line));
+    const hits = lines.filter((line) => /^w\d+ \(work, open\): nativebound/.test(line));
     const limited = await runCli(fixture, ["search", "nativebound", "--limit", "7"]);
     const limitedLines = limited.stdout.trim().split("\n");
     const limitedHits = limitedLines.filter((line) =>
-      /^w\d+ \(idea, open\): nativebound/.test(line)
+      /^w\d+ \(work, open\): nativebound/.test(line)
     );
     const dense = await runCli(fixture, ["search", "nativebound", "--limit", "7", "--json"]);
     const envelope = JSON.parse(dense.stdout) as {
@@ -179,7 +153,7 @@ test("636 --json is honored by every verb, decision draft and lock included", as
     const help = await runCli(fixture, ["help", "decision", "lock"]);
     expect(help.stdout).toContain("--json");
 
-    const work = idFrom(await runCli(fixture, ["work", "add", "cancel me", "--kind", "idea"]));
+    const work = idFrom(await runCli(fixture, ["work", "add", "cancel me"]));
     const cancel = await runCli(fixture, ["work", "cancel", work, "--reason", "no", "--json"]);
     expect(cancel.exitCode).toBe(0);
     expect((JSON.parse(cancel.stdout) as { ok: boolean }).ok).toBe(true);
@@ -189,22 +163,20 @@ test("636 --json is honored by every verb, decision draft and lock included", as
 test("638 work list names the gate that refuses an open item", async () => {
   await withFixture(async (fixture) => {
     const parent = idFrom(
-      await runCli(fixture, ["work", "add", "parent feature", "--kind", "feature"]),
+      await runCli(fixture, ["work", "add", "parent feature"]),
     );
     const tests = idFrom(
-      await runCli(fixture, ["work", "add", "red tests", "--kind", "task", "--parent", parent]),
+      await runCli(fixture, ["work", "add", "red tests", "--parent", parent]),
     );
     const implementation = idFrom(
-      await runCli(fixture, [
-        "work", "add", "implementation", "--kind", "implement", "--parent", parent,
-      ]),
+      await runCli(fixture, ["work", "add", "implementation", "--parent", parent]),
     );
 
     const listed = await runCli(fixture, ["work", "list"]);
     expect(listed.exitCode).toBe(0);
     expect(listed.stdout.split("\n")).toEqual([
       `${parent} [open] parent feature`,
-      `  gated by policy-breakdown: ${parent} has open children: ${tests}, ${implementation}; finish them first: maestro work start ${tests}`,
+      `  gated by policy-breakdown: ${parent} has open children: ${tests}, ${implementation}; it closes when every child is done or cancelled: maestro work show ${tests}`,
       `  ${tests} [open] red tests`,
       `  ${implementation} [open] implementation`,
       "",
@@ -221,13 +193,12 @@ test("638 work list names the gate that refuses an open item", async () => {
     const byId = new Map(json.data.works.map((work) => [work.id, work]));
     expect(byId.get(implementation)?.gate).toBeNull();
     expect(byId.get(parent)?.gate).toEqual({
-      command: `maestro work start ${tests}`,
+      command: `maestro work show ${tests}`,
       origin: "policy-breakdown",
-      reason: `${parent} has open children: ${tests}, ${implementation}; finish them first: maestro work start ${tests}`,
+      reason: `${parent} has open children: ${tests}, ${implementation}; it closes when every child is done or cancelled: maestro work show ${tests}`,
     });
 
-    expect((await runCli(fixture, ["work", "start", tests])).exitCode).toBe(0);
-    expect((await runCli(fixture, ["work", "done", tests, "--evidence", "red"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "done", tests, "--proof", "red"])).exitCode).toBe(0);
     const after = await runCli(fixture, ["work", "list"]);
     expect(after.stdout).toContain(`${implementation} [open] implementation\n`);
     expect(after.stdout).toContain("1 done not shown; maestro work list --all");

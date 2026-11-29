@@ -86,11 +86,11 @@ test("602 work show states what done will require while the work is open", async
     const added = await runCli(fixture, ["work", "add", "Gate preview", "--json"], session);
     const id = idFrom(added);
     const open = await runCli(fixture, ["work", "show", id]);
-    expect(open.stdout).toContain('gate: policy-proof gates work done: requires --check "<command>", --evidence "<evidence>" or paired --claim "<claim>" --proof "<proof>"');
-    expect(open.stdout).toContain("gate: policy-breakdown gates work start/list/done");
-    expect((await runCli(fixture, ["work", "done", id, "--evidence", "checked"], session)).exitCode).toBe(0);
+    expect(open.stdout).toContain(`close:\n  maestro work done ${id} --check "<command>"`);
+    expect(open.stdout).toContain(`  maestro work done ${id} --proof "<text>"`);
+    expect((await runCli(fixture, ["work", "done", id, "--proof", "checked"], session)).exitCode).toBe(0);
     const done = await runCli(fixture, ["work", "show", id]);
-    expect(done.stdout).not.toContain("gate:");
+    expect(done.stdout).not.toContain("close:");
   });
 });
 
@@ -111,16 +111,16 @@ test("604 help marks the verbs observer mode admits", async () => {
   });
 });
 
-test("605 work done warns when tracked files are modified and the evidence names no commit", async () => {
+test("605 work done warns when tracked files are modified and the proof names no commit", async () => {
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
     await writeFile(join(fixture.repo, ".maestro", "config"), `${JSON.stringify({ plugins: [] })}\n\n`);
     const first = idFrom(await runCli(fixture, ["work", "add", "Dirty tree", "--json"], session));
-    const unlanded = await runCli(fixture, ["work", "done", first, "--evidence", "suite 12/0/0 on 2026-09-05"], session);
+    const unlanded = await runCli(fixture, ["work", "done", first, "--proof", "suite 12/0/0 on 2026-09-05"], session);
     expect(unlanded.exitCode).toBe(0);
-    expect(unlanded.stdout).toContain("warning: 1 tracked files are modified and the evidence names no commit");
+    expect(unlanded.stdout).toContain("warning: 1 tracked files are modified and the proof names no commit");
     const second = idFrom(await runCli(fixture, ["work", "add", "Landed", "--json"], session));
-    const landed = await runCli(fixture, ["work", "done", second, "--evidence", "landed as 4842209b on main"], session);
+    const landed = await runCli(fixture, ["work", "done", second, "--proof", "landed as 4842209b on main"], session);
     expect(landed.exitCode).toBe(0);
     expect(landed.stdout).not.toContain("warning:");
   });

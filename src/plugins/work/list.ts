@@ -18,20 +18,13 @@ interface ListedWork extends WorkRecord {
   gate: { command: string | null; origin: string; reason: string } | null;
 }
 
-function age(at: string, now: number): string {
-  const minutes = Math.max(0, Math.floor((now - Date.parse(at)) / 60_000));
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)}h`;
-  return `${Math.floor(minutes / (24 * 60))}d`;
-}
-
 export function registerWorkList(context: PluginContext): void {
   context.effect(() =>
     context.cli.register(
       "work list",
       (invocation) => listWorkItems(context, invocation),
       {
-        description: "List open and active work with gates and the age of each active item's last event; done and cancelled work is counted.",
+        description: "List open work with the gate that holds each parent; done and cancelled work is counted.",
         flags: {
           "--all": { description: "List every item, done and cancelled included." },
           "--parent": { description: "List the children of one work ID in every state.", value: true },
@@ -59,23 +52,19 @@ async function listWorkItems(context: PluginContext, invocation: CliInvocation):
     ? database.query<WorkRow, []>(`SELECT * FROM work ${order}`).all()
     : database
         .query<WorkRow, []>(
-          `SELECT * FROM work WHERE state IN ('open', 'active') AND cancelled_at IS NULL ${order}`,
+          `SELECT * FROM work WHERE state = 'open' ${order}`,
         )
         .all();
-  const counts = { open: 0, active: 0, done: 0, cancelled: 0 };
+  const counts = { open: 0, done: 0, cancelled: 0 };
   for (const row of database
-    .query<{ count: number; state: keyof typeof counts }, []>(
-      `SELECT CASE WHEN cancelled_at IS NOT NULL THEN 'cancelled' ELSE state END AS state,
-                      COUNT(*) AS count
-               FROM work GROUP BY 1`,
-    )
+    .query<{ count: number; state: keyof typeof counts }, []>("SELECT state, COUNT(*) AS count FROM work GROUP BY state")
     .all()) counts[row.state] = row.count;
 
   const childrenOf = new Map<string, WorkRecord[]>();
   for (const child of database
     .query<WorkRow, []>(
       `SELECT * FROM work WHERE parent_id IN (
-                 SELECT id FROM work WHERE state = 'open' AND cancelled_at IS NULL
+                 SELECT id FROM work WHERE state = 'open'
                ) ${order}`,
     )
     .all()
@@ -99,21 +88,6 @@ async function listWorkItems(context: PluginContext, invocation: CliInvocation):
     });
   }
 
-  const activeIds = works.filter((work) => work.state === "active").map((work) => work.id);
-  const lastEvents = new Map(
-    activeIds.length === 0
-      ? []
-      : database
-          .query<{ at: string; id: string }, string[]>(
-            `SELECT entity_id AS id, MAX(created_at) AS at FROM event_log
-             WHERE entity_type = 'work' AND entity_id IN (${activeIds.map(() => "?").join(", ")})
-             GROUP BY entity_id`,
-          )
-          .all(...activeIds)
-          .map((row) => [row.id, row.at]),
-  );
-  const now = Date.now();
-
   const shown = new Set(works.map((work) => work.id));
   const childrenByParent = new Map<string, ListedWork[]>();
   for (const work of works) {
@@ -122,10 +96,9 @@ async function listWorkItems(context: PluginContext, invocation: CliInvocation):
   }
   const render = (work: ListedWork, depth: number): string[] => {
     const indent = "  ".repeat(depth);
-    const lastEvent = work.state === "active" ? lastEvents.get(work.id) : undefined;
-    const aged = lastEvent ? `  last event ${age(lastEvent, now)} ago` : "";
+    const stamp = work.proofKind === "text-after-failed-check" ? `${work.state}, text after a failed check` : work.state;
     return [
-      `${indent}${work.id} [${work.state}] ${work.title}${aged}`,
+      `${indent}${work.id} [${stamp}] ${work.title}`,
       ...(work.gate ? [`${indent}  gated by ${work.gate.origin}: ${work.gate.reason}`] : []),
       ...(childrenByParent.get(work.id) ?? []).flatMap((child) => render(child, depth + 1)),
     ];

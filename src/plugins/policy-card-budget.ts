@@ -19,7 +19,7 @@ export const policyCardBudgetPlugin: BuiltInPlugin = {
     const work = context.work as WorkService;
     context.effect(() =>
       context.events.on<WorkAddGateInput>("work.add", async (_input, next) => {
-        const unfinished = work.list().filter((record) => record.state === "open" || record.state === "active");
+        const unfinished = work.list().filter((record) => record.state === "open");
         if (unfinished.length < limit) return next();
         return {
           blocked: true,

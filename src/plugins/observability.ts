@@ -27,7 +27,6 @@ interface SearchHit {
 
 interface WorkSummary {
   id: string;
-  kind: string;
   state: string;
   title: string;
 }
@@ -75,7 +74,7 @@ function resultLimit(invocation: CliInvocation): number {
 
 function workHit(context: PluginContext, id: string, snippet: string): SearchHit | null {
   const work = context.store.database
-    .query<WorkSummary, [string]>("SELECT id, kind, state, title FROM work WHERE id = ?")
+    .query<WorkSummary, [string]>("SELECT id, state, title FROM work WHERE id = ?")
     .get(id);
   return work
     ? {
@@ -83,7 +82,7 @@ function workHit(context: PluginContext, id: string, snippet: string): SearchHit
         snippets: snippet ? [snippet] : [],
         summary: {
           id: work.id,
-          kind: work.kind,
+          kind: "work",
           source: "native",
           state: work.state,
           title: work.title,
@@ -319,13 +318,13 @@ export const observabilityPlugin: BuiltInPlugin = {
       CREATE TRIGGER IF NOT EXISTS search_work_insert
       AFTER INSERT ON work BEGIN
         INSERT INTO search_index(surface, entity_id, text)
-        VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.evidence, ''));
+        VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.proof, ''));
       END;
       CREATE TRIGGER IF NOT EXISTS search_work_update
-      AFTER UPDATE OF title, acceptance, evidence ON work BEGIN
+      AFTER UPDATE OF title, acceptance, proof ON work BEGIN
         DELETE FROM search_index WHERE surface = 'work' AND entity_id = old.id;
         INSERT INTO search_index(surface, entity_id, text)
-        VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.evidence, ''));
+        VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.proof, ''));
       END;
       CREATE TRIGGER IF NOT EXISTS search_note_insert
       AFTER INSERT ON work_notes BEGIN
@@ -359,7 +358,7 @@ export const observabilityPlugin: BuiltInPlugin = {
           );
           context.store.database.run(`
             INSERT INTO search_index(surface, entity_id, text)
-            SELECT 'work', id, title || ' ' || COALESCE(acceptance, '') || ' ' || COALESCE(evidence, '') FROM work
+            SELECT 'work', id, title || ' ' || COALESCE(acceptance, '') || ' ' || COALESCE(proof, '') FROM work
           `);
           context.store.database.run(
             "INSERT INTO search_index(surface, entity_id, text) SELECT 'note', CAST(id AS TEXT), text FROM work_notes",

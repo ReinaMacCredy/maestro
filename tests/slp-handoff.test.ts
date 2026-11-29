@@ -21,20 +21,24 @@ test("168 handoff renders every store-provable NOTES section", async () => {
     const open = idFrom(
       await runCli(fixture, ["work", "add", "open packet work"]),
     );
-    expect((await runCli(fixture, ["work", "start", done])).exitCode).toBe(0);
     expect(
-      (await runCli(fixture, ["work", "done", done, "--evidence", "tests 2/2"])).exitCode,
+      (await runCli(fixture, ["work", "done", done, "--proof", "tests 2/2"])).exitCode,
     ).toBe(0);
-    expect((await runCli(fixture, ["work", "note", done, "failed: first path"])).exitCode)
+    expect((await runCli(fixture, ["work", "note", done, "--failed", "first path"])).exitCode)
       .toBe(0);
-    expect((await runCli(fixture, ["work", "note", open, "failed: second path"])).exitCode)
+    expect((await runCli(fixture, ["work", "note", open, "--failed", "second path"])).exitCode)
       .toBe(0);
     expect(
       (await runCli(fixture, [
         "work",
         "note",
         open,
-        "checkpoint:\nstate: stale first pass\nnext: stale next\navoid: stale avoid",
+        "--state",
+        "stale first pass",
+        "--next",
+        "stale next",
+        "--avoid",
+        "stale avoid",
       ])).exitCode,
     ).toBe(0);
     expect(
@@ -42,7 +46,12 @@ test("168 handoff renders every store-provable NOTES section", async () => {
         "work",
         "note",
         open,
-        "checkpoint:\nstate: parser green, renderer untested\nnext: run the renderer fixture\navoid: re-reading the whole transcript",
+        "--state",
+        "parser green, renderer untested",
+        "--next",
+        "run the renderer fixture",
+        "--avoid",
+        "re-reading the whole transcript",
       ])).exitCode,
     ).toBe(0);
     const decision = idFrom(
@@ -116,11 +125,11 @@ test("168 handoff renders every store-provable NOTES section", async () => {
     ).text();
     expect(notes).toContain(`Base: ${baseHead} (main)`);
     expect(notes).not.toContain(`Base: ${head} (main)`);
-    expect(notes).toContain(`- ${done} [done] completed packet work\n  evidence: tests 2/2`);
-    expect(notes).toContain(`- ${open} [open] open packet work\n  evidence: none recorded`);
+    expect(notes).toContain(`- ${done} [done] completed packet work\n  proof: tests 2/2`);
+    expect(notes).toContain(`- ${open} [open] open packet work\n  proof: none recorded`);
     expect(notes).toContain(`- ${decision} [locked] keep the packet factual`);
-    expect(notes.indexOf(`${done}: failed: first path`)).toBeLessThan(
-      notes.indexOf(`${open}: failed: second path`),
+    expect(notes.indexOf(`${done}: first path`)).toBeLessThan(
+      notes.indexOf(`${open}: second path`),
     );
     expect(notes).toContain(`Checkpoint:\n- ${open}: parser green, renderer untested`);
     expect(notes).toContain(`## Next Action\n\n- ${open}: run the renderer fixture`);
@@ -167,7 +176,7 @@ test("682 a second handoff refreshes the sections it rendered and leaves a hand-
     await initializeGitRepository(fixture.repo);
     const work = idFrom(await runCli(fixture, ["work", "add", "refresh packet work"]));
     expect(
-      (await runCli(fixture, ["work", "note", work, "checkpoint:\nstate: first state\nnext: first next"]))
+      (await runCli(fixture, ["work", "note", work, "--state", "first state", "--next", "first next"]))
         .exitCode,
     ).toBe(0);
     expect((await runCli(fixture, ["bundle", "open", "handoff-refresh", "--work", work])).exitCode)
@@ -182,10 +191,10 @@ test("682 a second handoff refreshes the sections it rendered and leaves a hand-
     );
 
     expect(
-      (await runCli(fixture, ["work", "note", work, "checkpoint:\nstate: second state\nnext: second next"]))
+      (await runCli(fixture, ["work", "note", work, "--state", "second state", "--next", "second next"]))
         .exitCode,
     ).toBe(0);
-    expect((await runCli(fixture, ["work", "note", work, "failed: the first path"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "note", work, "--failed", "the first path"])).exitCode).toBe(0);
     const second = await runCli(fixture, ["handoff", "handoff-refresh"]);
     expect(second.exitCode).toBe(0);
     expect(second.stdout).toContain(
@@ -196,7 +205,7 @@ test("682 a second handoff refreshes the sections it rendered and leaves a hand-
     expect(notes).not.toContain("first state");
     expect(notes).toContain("## Next Action\n\nRun the release audit.");
     expect(notes).not.toContain("second next");
-    expect(notes).toContain(`## Failed approaches\n\n- ${work}: failed: the first path`);
+    expect(notes).toContain(`## Failed approaches\n\n- ${work}: the first path`);
   });
 });
 
@@ -210,21 +219,21 @@ test("683 handoff fills Authority from the newest grant note and keeps a hand-fi
         .exitCode,
     ).toBe(0);
     const notesPath = join(fixture.repo, ".maestro", "bundle", "handoff-grant", "NOTES.md");
-    expect((await runCli(fixture, ["work", "note", first, "grant: older quote"])).exitCode).toBe(0);
-    expect((await runCli(fixture, ["work", "note", second, "grant: \"push it\" (owner)"])).exitCode)
+    expect((await runCli(fixture, ["work", "note", first, "--authority", "older quote"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "note", second, "--authority", "\"push it\" (owner)"])).exitCode)
       .toBe(0);
     expect((await runCli(fixture, ["work", "note", first, "not a grant: decoy"])).exitCode).toBe(0);
 
     expect((await runCli(fixture, ["handoff", "handoff-grant"])).exitCode).toBe(0);
     const granted = await Bun.file(notesPath).text();
-    expect(granted).toContain(`## Authority\n\n- ${second}: grant: "push it" (owner)\n\n## Failed approaches`);
+    expect(granted).toContain(`## Authority\n\n- ${second}: "push it" (owner)\n\n## Failed approaches`);
     expect(granted).not.toContain("older quote");
 
     await writeFile(
       notesPath,
-      granted.replace(`- ${second}: grant: "push it" (owner)`, "Transferred: the release step"),
+      granted.replace(`- ${second}: "push it" (owner)`, "Transferred: the release step"),
     );
-    expect((await runCli(fixture, ["work", "note", first, "grant: newest quote"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "note", first, "--authority", "newest quote"])).exitCode).toBe(0);
     const again = await runCli(fixture, ["handoff", "handoff-grant"]);
     expect(again.exitCode).toBe(0);
     expect(again.stdout).toContain("left alone: Base, Authority");
@@ -258,7 +267,7 @@ test("U33 handoff refreshes the sections it rendered after an editor trims the f
     await initializeGitRepository(fixture.repo);
     const work = idFrom(await runCli(fixture, ["work", "add", "trimmed packet work"]));
     expect(
-      (await runCli(fixture, ["work", "note", work, "checkpoint:\nstate: first state\nnext: first next\navoid: first avoid"]))
+      (await runCli(fixture, ["work", "note", work, "--state", "first state", "--next", "first next", "--avoid", "first avoid"]))
         .exitCode,
     ).toBe(0);
     expect((await runCli(fixture, ["bundle", "open", "handoff-trim", "--work", work])).exitCode).toBe(0);
@@ -269,7 +278,7 @@ test("U33 handoff refreshes the sections it rendered after an editor trims the f
     await writeFile(notesPath, `${first.trimEnd()}\n`);
 
     expect(
-      (await runCli(fixture, ["work", "note", work, "checkpoint:\nstate: second state\nnext: second next\navoid: second avoid"]))
+      (await runCli(fixture, ["work", "note", work, "--state", "second state", "--next", "second next", "--avoid", "second avoid"]))
         .exitCode,
     ).toBe(0);
     const second = await runCli(fixture, ["handoff", "handoff-trim"]);

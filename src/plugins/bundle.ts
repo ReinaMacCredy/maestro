@@ -11,7 +11,7 @@ import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
 import { resolveStoreLocation, tableExists } from "../kernel/store.ts";
 import { resolveHubRoom, samePath } from "./home.ts";
 import { latestCheckpoints, type WorkRecord, type WorkService } from "./work.ts";
-import { latestGrant } from "./work/records.ts";
+import { latestAuthority } from "./work/records.ts";
 
 export interface BundleRecord {
   id: string;
@@ -346,7 +346,7 @@ function failedNotesForWork(
   return context.store.database
     .query<{ text: string; work_id: string }, string[]>(
       `SELECT work_id, text FROM work_notes
-       WHERE work_id IN (${placeholders}) AND SUBSTR(text, 1, 8) = 'failed: '
+       WHERE work_id IN (${placeholders}) AND type = 'failed'
        ORDER BY id`,
     )
     .all(...workIds)
@@ -498,7 +498,7 @@ function handoffContent(
     return record
       ? [
           `- ${record.id} [${record.state}] ${record.title}`,
-          `  evidence: ${record.evidence || "none recorded"}`,
+          `  proof: ${record.proof || "none recorded"}`,
         ]
       : [];
   });
@@ -513,7 +513,7 @@ function handoffContent(
   const failed = failedNotesForWork(context, workIds).map(
     (note) => `- ${note.workId}: ${note.text}`,
   );
-  const grant = latestGrant(context.store.database, workIds);
+  const grant = latestAuthority(context.store.database, workIds);
   const checkpoints = latestCheckpoints(context.store.database, workIds);
   const checkpointLines = (field: "avoid" | "next" | "state") =>
     workIds.flatMap((workId) => {

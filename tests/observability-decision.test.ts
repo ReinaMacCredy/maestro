@@ -6,7 +6,7 @@ import { idFrom, runCli, withFixture } from "./helpers.ts";
 test("16 search JSON binds unique work, decision, and note tokens to explicit results", async () => {
   await withFixture(async (fixture) => {
     const work = idFrom(
-      await runCli(fixture, ["work", "add", "work-surface-ember", "--kind", "idea"]),
+      await runCli(fixture, ["work", "add", "work-surface-ember"]),
     );
     const decision = idFrom(
       await runCli(fixture, ["decision", "draft", "decision-surface-cobalt"]),
@@ -15,9 +15,9 @@ test("16 search JSON binds unique work, decision, and note tokens to explicit re
       .toBe(0);
 
     for (const [token, expected] of [
-      ["work-surface-ember", { id: work, kind: "idea" }],
+      ["work-surface-ember", { id: work, kind: "work" }],
       ["decision-surface-cobalt", { id: decision, kind: "decision" }],
-      ["note-surface-violet", { id: work, kind: "idea" }],
+      ["note-surface-violet", { id: work, kind: "work" }],
     ] satisfies Array<[string, { id: string; kind: string }]>) {
       const result = await runCli(fixture, ["search", token, "--json"]);
       expect(result.exitCode).toBe(0);
@@ -63,7 +63,7 @@ test("19 locked decisions reject edits while superseding links and child visibil
 
 test("417 decision draft --needs-owner round-trips an explicit owner requirement", async () => {
   await withFixture(async (fixture) => {
-    const work = idFrom(await runCli(fixture, ["work", "add", "owner choice", "--kind", "idea"]));
+    const work = idFrom(await runCli(fixture, ["work", "add", "owner choice"]));
     const marked = idFrom(
       await runCli(fixture, [
         "decision",
@@ -383,10 +383,9 @@ test("298 a replacement supersedes its predecessor only when the replacement loc
 
 test("20 gate blocks return nonzero with a structured reason on stderr", async () => {
   await withFixture(async (fixture) => {
-    const work = idFrom(await runCli(fixture, ["work", "add", "gate", "--kind", "idea"]));
-    expect((await runCli(fixture, ["work", "start", work])).exitCode).toBe(0);
+    const work = idFrom(await runCli(fixture, ["work", "add", "gate"]));
 
-    const result = await runCli(fixture, ["work", "done", work, "--claim", "verified"]);
+    const result = await runCli(fixture, ["work", "done", work]);
     const error = JSON.parse(result.stderr.trim());
 
     expect(result.exitCode).not.toBe(0);
@@ -400,7 +399,7 @@ test("20 gate blocks return nonzero with a structured reason on stderr", async (
 
 test("21 --json list output is one compact single-line envelope", async () => {
   await withFixture(async (fixture) => {
-    expect((await runCli(fixture, ["work", "add", "dense", "--kind", "idea"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "add", "dense"])).exitCode).toBe(0);
 
     const result = await runCli(fixture, ["work", "list", "--json"]);
 
@@ -490,7 +489,7 @@ test("568 decision draft refuses the links an edit would drop (w562)", async () 
 
 test("d884 decision add records and locks in one command; a draft for the owner stays on draft", async () => {
   await withFixture(async (fixture) => {
-    const work = idFrom(await runCli(fixture, ["work", "add", "the card", "--kind", "idea"]));
+    const work = idFrom(await runCli(fixture, ["work", "add", "the card"]));
     const first = await runCli(fixture, ["decision", "add", "keep the store in one file"]);
     expect(first.exitCode).toBe(0);
     const predecessor = idFrom(first);

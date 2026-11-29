@@ -6,6 +6,10 @@ const lessonReply =
 const termReply = "the glossary is retired; define a word where it is used";
 const legacyReply = "imported legacy records stay in the older store file .maestro/maestro.db";
 export const blockerReply = "blockers are retired; order work with --parent or with the next line of a checkpoint";
+export const startReply = "an open item is worked on directly; read it with maestro work show <id>";
+export const kindReply = "work has no kind; drop --kind";
+export const closeFormsReply = 'close with --check "<command>" or --proof "<text>"';
+export const candidateReply = "name the commit in the --proof text";
 
 const retiredVerbs: ReadonlyArray<{ command: string; reply: string }> = [
   { command: "lesson", reply: lessonReply },
@@ -22,6 +26,7 @@ const retiredVerbs: ReadonlyArray<{ command: string; reply: string }> = [
   },
   { command: "work block", reply: blockerReply },
   { command: "work unblock", reply: blockerReply },
+  { command: "work start", reply: startReply },
 ];
 
 export function retired(command: string, reply: string): CliError {

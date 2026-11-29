@@ -140,3 +140,134 @@ test("533 a store that is being written is not rebuilt, and update can be run ag
     expect(storeFiles(fixture)).toEqual([storeFile]);
   });
 }, 60_000);
+
+
+test("534 the rebuild carries work and its notes into the typed record, and names every link it could not carry", async () => {
+  await withFixture(async (fixture) => {
+    await older(fixture, ["work", "add", "Build the exporter", "--kind", "feature", "--acceptance", "export runs"]);
+    await older(fixture, ["work", "add", "Write the encoder", "--parent", "w1"]);
+    await older(fixture, ["work", "note", "w1", "the encoder comes first"]);
+    await older(fixture, ["work", "note", "w1", "checkpoint:\nstate: encoder half done\nnext: write the header\navoid: the old CSV lib"]);
+    await older(fixture, ["work", "add", "Speed it up"]);
+    await older(fixture, ["work", "note", "w3", "checkpoint: state: profiled\\nnext: cache rows"]);
+    await older(fixture, ["work", "note", "w3", "failed: streaming rows broke the PDF"]);
+    await older(fixture, ["work", "note", "w3", "Grant: edit src/export only (owner)"]);
+    await older(fixture, ["work", "add", "Dropped idea"]);
+    await older(fixture, ["work", "cancel", "w4", "--reason", "not needed"]);
+    await older(fixture, ["work", "add", "In progress"]);
+    await older(fixture, ["work", "start", "w5"]);
+    await older(fixture, ["work", "done", "w2", "--check", "true"]);
+    await older(fixture, ["work", "add", "Text close"]);
+    await older(fixture, ["work", "done", "w6", "--evidence", "read the diff"]);
+    await older(fixture, ["work", "add", "Checked with no evidence"]);
+    await older(fixture, ["work", "done", "w7", "--check", "true"]);
+    await older(fixture, ["work", "add", "Unlabelled checkpoint"]);
+    await older(fixture, ["work", "note", "w8", "checkpoint: just a sentence"]);
+    await older(fixture, ["work", "add", "Also in progress"]);
+    await older(fixture, ["work", "start", "w9"]);
+    const hand = new Database(olderPath(fixture));
+    let orphanNote = 0;
+    try {
+      hand.exec("PRAGMA foreign_keys = OFF");
+      hand.exec("UPDATE work SET evidence = '' WHERE id = 'w7'");
+      hand.exec(
+        "INSERT INTO work (id, title, kind, state, parent_id, created_at, updated_at) VALUES ('w10', 'Orphan child', 'task', 'open', 'w42', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+      );
+      orphanNote = Number(
+        hand.query("INSERT INTO work_notes (work_id, text, created_at) VALUES ('w77', 'a note with no work', '2026-01-01T00:00:00.000Z')").run().lastInsertRowid,
+      );
+      hand.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    } finally {
+      hand.close();
+    }
+
+    const updated = await runCli(fixture, ["update"]);
+    expect(updated.stderr).toContain("store rebuilt: ");
+
+    const rebuilt = new Database(storePath(fixture));
+    const before = new Database(olderPath(fixture));
+    try {
+      const work = Object.fromEntries(
+        rebuilt.query<Record<string, string | null>, []>("SELECT * FROM work ORDER BY id").all().map((row) => [row.id, row]),
+      );
+      const pick = (id: string, keys: string[]) => Object.fromEntries(keys.map((key) => [key, work[id]?.[key] ?? null]));
+      const shape = ["state", "parent_id", "proof", "proof_kind", "authority", "checkpoint_state", "checkpoint_next", "checkpoint_avoid"];
+      expect(pick("w1", shape)).toEqual({
+        state: "open", parent_id: null, proof: null, proof_kind: null, authority: null,
+        checkpoint_state: "encoder half done", checkpoint_next: "write the header", checkpoint_avoid: "the old CSV lib",
+      });
+      expect(pick("w2", shape)).toEqual({
+        state: "done", parent_id: "w1", proof: "check: true exited 0", proof_kind: "check", authority: null,
+        checkpoint_state: null, checkpoint_next: null, checkpoint_avoid: null,
+      });
+      expect(pick("w3", shape)).toEqual({
+        state: "open", parent_id: null, proof: null, proof_kind: null, authority: "edit src/export only (owner)",
+        checkpoint_state: "profiled", checkpoint_next: "cache rows", checkpoint_avoid: null,
+      });
+      expect(pick("w4", ["state", "cancel_reason"])).toEqual({ state: "cancelled", cancel_reason: "not needed" });
+      expect(work.w4?.cancelled_at).toBeTruthy();
+      expect(pick("w5", ["state"])).toEqual({ state: "open" });
+      expect(pick("w9", ["state"])).toEqual({ state: "open" });
+      expect(pick("w6", ["state", "proof", "proof_kind"])).toEqual({ state: "done", proof: "read the diff", proof_kind: "text" });
+      expect(pick("w7", ["state", "proof_kind"])).toEqual({ state: "done", proof_kind: "check" });
+      expect(work.w7?.proof).toMatch(/^check: true \(exit 0, \d+ ms, commit none, no tree\)$/);
+      expect(pick("w8", ["checkpoint_state", "checkpoint_next"])).toEqual({ checkpoint_state: "just a sentence", checkpoint_next: null });
+      const checkpointAt = before
+        .query<{ created_at: string }, []>("SELECT created_at FROM work_notes WHERE work_id = 'w1' AND text LIKE 'checkpoint:%'")
+        .get()?.created_at;
+      expect(work.w1?.checkpoint_at).toBe(checkpointAt ?? "missing");
+      expect(pick("w10", ["parent_id", "title"])).toEqual({ parent_id: null, title: "Orphan child" });
+
+      const notes = rebuilt.query<{ id: number; type: string; text: string }, []>("SELECT id, type, text FROM work_notes ORDER BY id").all();
+      expect(notes.map((note) => note.type)).toEqual(["plain", "checkpoint", "checkpoint", "failed", "authority", "checkpoint"]);
+      const olderNotes = before
+        .query<{ id: number; text: string }, [number]>("SELECT id, text FROM work_notes WHERE id != ? ORDER BY id")
+        .all(orphanNote);
+      expect(notes.map(({ id, text }) => ({ id, text }))).toEqual(olderNotes);
+
+      const meta = (key: string) => rebuilt.query<{ value: string }, [string]>("SELECT value FROM meta WHERE key = ?").get(key)?.value;
+      expect(JSON.parse(meta("migration.skipped") ?? "null")).toEqual([
+        { table: "work", id: "w10", reason: "parent_id w42 has no work row; carried as NULL" },
+        { table: "work_notes", id: orphanNote, reason: "work_id w77 has no work row; not carried" },
+      ]);
+      expect(JSON.parse(meta("migration.counts") ?? "{}")).toMatchObject({ work: 10, work_notes: 6 });
+    } finally {
+      rebuilt.close();
+      before.close();
+    }
+
+    expect((await runCli(fixture, ["work", "show", "w3"])).stdout).toBe([
+      "w3 [open] Speed it up",
+      "acceptance: none recorded",
+      "authority: edit src/export only (owner)",
+      "checkpoint:",
+      "  state: profiled",
+      "  next: cache rows",
+      "  avoid: none recorded",
+      "failed checks: 1",
+      "  1. failed: streaming rows broke the PDF",
+      "close:",
+      '  maestro work done w3 --check "<command>"   runs the command and records it; a check that fails leaves the work open',
+      '  maestro work done w3 --proof "<text>"   records text when no command can show it',
+    ].join("\n") + "\n");
+    expect((await runCli(fixture, ["work", "show", "w2"])).stdout).toBe([
+      "w2 [done] Write the encoder",
+      "acceptance: none recorded",
+      "authority: none recorded: ask before editing",
+      "proof: check: true exited 0",
+      "checkpoint: none recorded",
+      "parent: w1",
+    ].join("\n") + "\n");
+    const listed = (await runCli(fixture, ["work", "list"])).stdout;
+    expect(listed).toContain("w1 [open] Build the exporter");
+    expect(listed).toContain("w5 [open] In progress");
+    expect(listed).not.toContain("w4");
+    expect(listed).toContain("w9 [open] Also in progress");
+
+    expect((await runCli(fixture, ["work", "done", "w5", "--proof", "finished after the rebuild"])).stdout).toBe("w5 done\n");
+    expect((await runCli(fixture, ["work", "cancel", "w9", "--reason", "dropped after the rebuild"])).stdout)
+      .toBe("w9 cancelled: dropped after the rebuild\n");
+    expect((await runCli(fixture, ["work", "list", "--all"])).stdout).toContain("w5 [done] In progress\n");
+    expect((await runCli(fixture, ["work", "show", "w9"])).stdout).toContain("w9 [cancelled] Also in progress\n");
+  });
+}, 90_000);

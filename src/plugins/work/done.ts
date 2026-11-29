@@ -2,7 +2,6 @@ import {
   CliError,
   requiredPosition,
   stringOption,
-  stringOptions,
   type CliInvocation,
   type CliResult,
 } from "../../kernel/cli.ts";
@@ -11,20 +10,29 @@ import type { PluginContext } from "../../kernel/loader.ts";
 import { resolveStoreLocation } from "../../kernel/store.ts";
 import { modifiedTrackedFiles, namesCommit } from "../git-status.ts";
 import { oneLine } from "../observability.ts";
+import { candidateReply, closeFormsReply, retired } from "../retired.ts";
 import {
   blockIfNeeded,
   requireWork,
   type GateResult,
+  type ProofKind,
   type WorkRecord,
   type WorkService,
 } from "./records.ts";
 
-interface CheckRecord {
+export interface CheckRecord {
   command: string;
   exitCode: number;
   durationMs: number;
   commit: string | null;
   clean: boolean | null;
+}
+
+export interface WorkDoneGateInput {
+  check: string | null;
+  children: WorkRecord[];
+  proof: string | null;
+  work: WorkRecord;
 }
 
 function gitOutput(root: string, args: string[]): string | null {
@@ -47,7 +55,16 @@ function runCheck(command: string, root: string): CheckRecord {
   };
 }
 
+export function checkLine(check: CheckRecord): string {
+  const tree = check.clean === null ? "no tree" : check.clean ? "clean tree" : "dirty tree";
+  return `check: ${oneLine(check.command, 160)} (exit ${check.exitCode}, ${check.durationMs} ms, commit ${check.commit ?? "none"}, ${tree})`;
+}
+
 export type ProofRecord = { kind: "text" } | ({ kind: "check" } & CheckRecord);
+
+function ordinal(count: number): string {
+  return count === 3 ? "third failed check" : `failed check ${count}`;
+}
 
 export function registerWorkDone(context: PluginContext, service: WorkService): void {
   context.effect(() =>
@@ -55,20 +72,19 @@ export function registerWorkDone(context: PluginContext, service: WorkService): 
       "work done",
       (invocation) => completeWork(context, service, invocation),
       {
-        description: "Complete open or active work with policy-checked evidence.",
+        description: 'Close open work with --check "<command>" or --proof "<text>"; a failing check leaves it open.',
         flags: {
-          "--evidence": {
-            description: "Record opaque completion evidence.",
-            value: true,
-          },
-          "--candidate": {
-            description: "Record an opaque commit or digest.",
-            value: true,
-          },
           "--check": {
-            description: "Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check is recorded and the card still closes.",
+            description: "Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check leaves the work open.",
             value: true,
           },
+          "--proof": {
+            description: "Record text as the proof when no command can show it.",
+            value: true,
+          },
+          "--evidence": { hidden: true, value: true },
+          "--claim": { hidden: true, value: true, multiple: true },
+          "--candidate": { hidden: true, value: true },
         },
         positionals: [{ name: "id", required: true }],
       },
@@ -81,7 +97,53 @@ async function completeWork(
   service: WorkService,
   invocation: CliInvocation,
 ): Promise<CliResult> {
+  if (invocation.options.evidence !== undefined) throw retired("work done --evidence", closeFormsReply);
+  if (invocation.options.claim !== undefined) throw retired("work done --claim", closeFormsReply);
+  if (invocation.options.candidate !== undefined) throw retired("work done --candidate", candidateReply);
   const id = requiredPosition(invocation, 0, "work id");
+  const check = stringOption(invocation, "check") ?? null;
+  const proofText = stringOption(invocation, "proof") ?? null;
+  if (check !== null && proofText !== null) {
+    throw new CliError("INVALID_OPTION", `give one of --check or --proof: maestro work done ${id} --check "<command>" | --proof "<text>"`);
+  }
+  const work = requireOpen(context, id);
+  if (check !== null && check.trim() === "") {
+    throw new CliError("INVALID_VALUE", "--check needs a command to run");
+  }
+  blockIfNeeded(
+    await context.events.waterfall<WorkDoneGateInput, GateResult>(
+      "work.done",
+      { work, check, children: service.children(id), proof: proofText },
+      async () => ({ blocked: false }),
+    ),
+  );
+  let proof: ProofRecord = { kind: "text" };
+  let text = proofText;
+  let proofKind: ProofKind | null = proofText === null ? null : "text";
+  if (check !== null) {
+    const record = runCheck(check, resolveStoreLocation(process.cwd()).root);
+    if (record.exitCode !== 0) failCheck(context, id, record);
+    proof = { kind: "check", ...record };
+    text = checkLine(record);
+    proofKind = "check";
+  } else if (proofText !== null && context.log.list("work", id).some((event) => event.type === "work.check-failed")) {
+    proofKind = "text-after-failed-check";
+  }
+  const completed = writeCompletion(context, service, { id, proof, proofKind, text });
+  const modified = namesCommit((check ?? text) ?? "") ? 0 : await modifiedTrackedFiles(process.cwd());
+  const unlanded = modified > 0
+    ? `\nwarning: ${modified} tracked files are modified and the proof names no commit; a deliverable that only lives in the working tree is not landed`
+    : "";
+  const checked = proof.kind === "check"
+    ? `\ncheck passed: ${proof.command} exited 0 in ${proof.durationMs} ms`
+    : proofKind === "text-after-failed-check"
+    ? " (text after a failed check)"
+    : "";
+  const reactions = (await context.events.serial("work.completed", completed)).filter((line) => typeof line === "string");
+  return { data: { work: completed, proof }, text: [`${id} done${checked}${unlanded}`, ...reactions].join("\n") };
+}
+
+function requireOpen(context: PluginContext, id: string): WorkRecord {
   const work = requireWork(context, id);
   if (work.state === "cancelled") {
     throw new CliError(
@@ -92,96 +154,43 @@ async function completeWork(
   if (work.state === "done") {
     throw new CliError("INVALID_STATE", `${id} is already done; nothing to complete`);
   }
-  const evidence = stringOption(invocation, "evidence") ?? "";
-  const candidate = stringOption(invocation, "candidate") ?? null;
-  const claims = stringOptions(invocation, "claim");
-  const proofs = stringOptions(invocation, "proof");
-  const check = stringOption(invocation, "check") ?? null;
-  if (check !== null && check.trim() === "") {
-    throw new CliError("INVALID_VALUE", "--check needs a command to run");
-  }
-  const result = await context.events.waterfall<
-    {
-      check: string | null;
-      children: WorkRecord[];
-      claims: string[];
-      evidence: string;
-      proofs: string[];
-      work: WorkRecord;
-    },
-    GateResult
-  >(
-    "work.done",
-    {
-      work,
-      check,
-      children: service.children(id),
-      evidence,
-      claims,
-      proofs,
-    },
-    async (completion) => ({ blocked: false, evidence: completion.evidence }),
+  return work;
+}
+
+function failCheck(context: PluginContext, id: string, check: CheckRecord): never {
+  const failures = context.store.database.transaction(() => {
+    requireOpen(context, id);
+    context.store.database
+      .query("INSERT INTO work_notes (work_id, type, text, created_at) VALUES (?, 'failed', ?, ?)")
+      .run(id, `check: ${oneLine(check.command, 160)} exited ${check.exitCode}`, new Date().toISOString());
+    context.log.append({ type: "work.check-failed", entityType: "work", entityId: id, payload: check });
+    return context.store.database
+      .query<{ count: number }, [string]>("SELECT count(*) AS count FROM work_notes WHERE work_id = ? AND type = 'failed'")
+      .get(id)?.count ?? 0;
+  }).immediate();
+  const stop = failures >= 3 ? ` | ${ordinal(failures)} on ${id}: stop and report to the owner before another attempt` : "";
+  throw new CliError(
+    "CHECK_FAILED",
+    `${id} stays open: check exited ${check.exitCode}: ${oneLine(check.command, 160)}; fix it and run the check again, or close with maestro work done ${id} --proof "<text>" when no command can show it${stop}`,
+    { check, failures, id },
   );
-  blockIfNeeded(result);
-  const recordedEvidence = result.evidence ?? evidence;
-  const proof: ProofRecord = check === null
-    ? { kind: "text" }
-    : { kind: "check", ...runCheck(check, resolveStoreLocation(process.cwd()).root) };
-  const completed = writeCompletion(context, service, {
-    candidate,
-    claims,
-    id,
-    proof,
-    proofs,
-    recordedEvidence: recordedEvidence === "" && proof.kind === "check"
-      ? `check: ${oneLine(proof.command, 160)} exited ${proof.exitCode}`
-      : recordedEvidence,
-  });
-  const modified = candidate || namesCommit([recordedEvidence, ...claims, ...proofs].join(" "))
-    ? 0
-    : await modifiedTrackedFiles(process.cwd());
-  const unlanded = modified > 0
-    ? `\nwarning: ${modified} tracked files are modified and the evidence names no commit; a deliverable that only lives in the working tree is not landed`
-    : "";
-  const checked = proof.kind === "check"
-    ? `\ncheck ${proof.exitCode === 0 ? "passed" : "failed"}: ${proof.command} exited ${proof.exitCode} in ${proof.durationMs} ms` +
-      (proof.exitCode === 0 ? "" : "; recorded, and the card closed (observe mode)")
-    : "";
-  const reactions = (await context.events.serial("work.completed", completed)).filter((line) => typeof line === "string");
-  return { data: { work: completed, proof }, text: [`${id} done${checked}${unlanded}`, ...reactions].join("\n") };
 }
 
 function writeCompletion(
   context: PluginContext,
   service: WorkService,
-  completion: {
-    candidate: string | null;
-    claims: string[];
-    id: string;
-    proof: ProofRecord;
-    proofs: string[];
-    recordedEvidence: string;
-  },
+  completion: { id: string; proof: ProofRecord; proofKind: ProofKind | null; text: string | null },
 ): WorkRecord | null {
-  const { candidate, claims, id, proof, proofs, recordedEvidence } = completion;
+  const { id, proof, proofKind, text } = completion;
   const complete = context.store.database.transaction(() => {
-    const current = requireWork(context, id);
-    if (current.state === "cancelled") {
-      throw new CliError(
-        "INVALID_STATE",
-        `${id} is cancelled (${current.cancelReason ?? "no reason recorded"}); add a new work item instead`,
-      );
-    }
-    if (current.state === "done") {
-      throw new CliError("INVALID_STATE", `${id} is already done; nothing to complete`);
-    }
+    requireOpen(context, id);
     const completed = context.store.database
       .query(
         `UPDATE work
-                 SET state = 'done', evidence = ?, candidate = ?, updated_at = ?
-                 WHERE id = ? AND state IN ('open', 'active') AND cancelled_at IS NULL`,
+                 SET state = 'done', proof = ?, proof_kind = ?, updated_at = ?
+                 WHERE id = ? AND state = 'open'`,
       )
-      .run(recordedEvidence, candidate, new Date().toISOString(), id);
+      .run(text, proofKind, new Date().toISOString(), id);
     if (completed.changes === 0) {
       throw new CliError("INVALID_STATE", `${id} changed while completion was pending`);
     }
@@ -189,13 +198,7 @@ function writeCompletion(
       type: "work.done",
       entityType: "work",
       entityId: id,
-      payload: {
-        candidate,
-        evidence: recordedEvidence,
-        claims,
-        proofs,
-        proof,
-      },
+      payload: { proof, proofKind, text },
     });
     return service.get(id);
   });

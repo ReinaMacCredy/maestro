@@ -22,16 +22,6 @@ async function addWork(fixture: Fixture, title: string, parent?: string): Promis
   return idFrom(await runCli(fixture, args));
 }
 
-async function startWork(
-  fixture: Fixture,
-  id: string,
-  holder: string,
-  pid = process.pid,
-): Promise<void> {
-  const started = await runCli(fixture, ["work", "start", id], session(holder, pid));
-  expect(started.exitCode).toBe(0);
-}
-
 function openDatabase(fixture: Fixture): Database {
   return new Database(join(fixture.repo, ".maestro", "store.db"));
 }
@@ -253,7 +243,6 @@ test("148 install retires maestro's Claude PreToolUse group and keeps foreign on
 test("pstack-port: a stale PreToolUse hook from an older install records nothing and prints nothing (d875)", async () => {
   await withFixture(async (fixture) => {
     const work = await addWork(fixture, "held while a sub-agent spawns");
-    await startWork(fixture, work, "stale-hook-holder");
     const fired = await runCli(
       fixture,
       ["hook", "record", "--event", "PreToolUse", "--harness", "claude"],
@@ -270,9 +259,8 @@ test("150 install stays inert and preserves work and decisions", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     const work = await addWork(fixture, "immutable attention subject");
-    await startWork(fixture, work, "worker-session");
-    for (const text of ["failed: first", "failed: second", "failed: third"]) {
-      await runCli(fixture, ["work", "note", work, text], session("worker-session"));
+    for (const text of ["first", "second", "third"]) {
+      await runCli(fixture, ["work", "note", work, "--failed", text], session("worker-session"));
     }
     await runCli(fixture, ["decision", "draft", "unchanged draft", "--work", work]);
     const snapshot = () => {

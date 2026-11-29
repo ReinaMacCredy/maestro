@@ -1,0 +1,277 @@
+import { Database } from "bun:sqlite";
+import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { runCli, withFixture, type CliResult, type Fixture } from "./helpers.ts";
+
+const close = (id: string) => [
+  "close:",
+  `  maestro work done ${id} --check "<command>"   runs the command and records it; a check that fails leaves the work open`,
+  `  maestro work done ${id} --proof "<text>"   records text when no command can show it`,
+];
+
+async function ok(fixture: Fixture, args: string[]): Promise<CliResult> {
+  const result = await runCli(fixture, args);
+  expect({ args, code: result.exitCode, stderr: result.stderr }).toEqual({ args, code: 0, stderr: "" });
+  return result;
+}
+
+function failure(result: CliResult): { code: string; message: string } {
+  return JSON.parse(result.stderr.trim().split("\n").at(-1) ?? "").error as { code: string; message: string };
+}
+
+function rows<T>(fixture: Fixture, sql: string): T[] {
+  const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
+  try {
+    return database.query<T, []>(sql).all();
+  } finally {
+    database.close();
+  }
+}
+
+test("d926 work show is the one view a session resumes from", async () => {
+  await withFixture(async (fixture) => {
+    await ok(fixture, ["work", "add", "Add CSV export for invoices", "--acceptance", "a CSV downloads", "--authority", "edit src/export only"]);
+    await ok(fixture, ["work", "note", "w1", "--state", "encoder written", "--next", "wire the route"]);
+    await ok(fixture, ["work", "note", "w1", "the encoder lives in src/export"]);
+    expect((await ok(fixture, ["work", "show", "w1"])).stdout).toBe([
+      "w1 [open] Add CSV export for invoices",
+      "acceptance: a CSV downloads",
+      "authority: edit src/export only",
+      "checkpoint:",
+      "  state: encoder written",
+      "  next: wire the route",
+      "  avoid: none recorded",
+      "note: the encoder lives in src/export",
+      ...close("w1"),
+    ].join("\n") + "\n");
+
+    await ok(fixture, ["work", "add", "Currency support"]);
+    await ok(fixture, ["work", "add", "Store a currency code per invoice", "--parent", "w2"]);
+    await ok(fixture, ["work", "add", "Currency formatting in the PDF", "--parent", "w2"]);
+    await ok(fixture, ["work", "done", "w4", "--proof", "bun test pdf: 4 pass"]);
+    expect((await ok(fixture, ["work", "show", "w2"])).stdout).toBe([
+      "w2 [open] Currency support",
+      "acceptance: none recorded",
+      "authority: none recorded: ask before editing",
+      "checkpoint: none recorded",
+      "children:",
+      "  w3 [open] Store a currency code per invoice",
+      "  w4 [done] Currency formatting in the PDF",
+      "closes when every child is done or cancelled",
+      ...close("w2"),
+    ].join("\n") + "\n");
+    expect((await ok(fixture, ["work", "show", "w4"])).stdout).toBe([
+      "w4 [done] Currency formatting in the PDF",
+      "acceptance: none recorded",
+      "authority: none recorded: ask before editing",
+      "proof: bun test pdf: 4 pass",
+      "checkpoint: none recorded",
+      "parent: w2",
+    ].join("\n") + "\n");
+
+    await ok(fixture, ["work", "add", "Speed up the export"]);
+    await ok(fixture, ["work", "note", "w5", "--failed", "streaming rows: the PDF writer needs the whole table"]);
+    expect((await runCli(fixture, ["work", "done", "w5", "--check", "exit 3"])).exitCode).toBe(1);
+    expect((await ok(fixture, ["work", "show", "w5"])).stdout).toBe([
+      "w5 [open] Speed up the export",
+      "acceptance: none recorded",
+      "authority: none recorded: ask before editing",
+      "checkpoint: none recorded",
+      "failed checks: 2",
+      "  1. streaming rows: the PDF writer needs the whole table",
+      "  2. check: exit 3 exited 3",
+      ...close("w5"),
+    ].join("\n") + "\n");
+
+    expect((await ok(fixture, ["work", "done", "w5", "--proof", "timed by hand: 2 s"])).stdout).toBe("w5 done (text after a failed check)\n");
+    expect((await ok(fixture, ["work", "show", "w5"])).stdout).toBe([
+      "w5 [done] Speed up the export",
+      "acceptance: none recorded",
+      "authority: none recorded: ask before editing",
+      "proof (text after a failed check): timed by hand: 2 s",
+      "checkpoint: none recorded",
+      "failed checks: 2",
+      "  1. streaming rows: the PDF writer needs the whole table",
+      "  2. check: exit 3 exited 3",
+    ].join("\n") + "\n");
+
+    await ok(fixture, ["work", "cancel", "w3", "--reason", "the owner dropped currencies"]);
+    expect((await ok(fixture, ["work", "show", "w3"])).stdout).toBe([
+      "w3 [cancelled] Store a currency code per invoice",
+      "acceptance: none recorded",
+      "authority: none recorded: ask before editing",
+      "cancel reason: the owner dropped currencies",
+      "checkpoint: none recorded",
+      "parent: w2",
+    ].join("\n") + "\n");
+
+    const json = JSON.parse((await ok(fixture, ["work", "show", "w1", "--json"])).stdout).data;
+    expect(json.work).toMatchObject({
+      id: "w1",
+      state: "open",
+      authority: "edit src/export only",
+      proof: null,
+      proofKind: null,
+      checkpoint: { state: "encoder written", next: "wire the route", avoid: null },
+    });
+    expect(typeof json.work.checkpoint.at).toBe("string");
+    expect(json).toMatchObject({ parent: null, children: [], failed: [], noteCount: 1, decisions: [] });
+    expect(json.notes.map((note: { text: string }) => note.text)).toEqual(["the encoder lives in src/export"]);
+    for (const key of ["kind", "evidence", "candidate", "atomicReason", "gates"]) {
+      expect(Object.keys(json.work)).not.toContain(key);
+      expect(Object.keys(json)).not.toContain(key);
+    }
+  });
+}, 60_000);
+
+test("d926 R17 work note takes a plain note, a checkpoint, a failed attempt or an authority, one per call", async () => {
+  await withFixture(async (fixture) => {
+    await ok(fixture, ["work", "add", "Typed notes"]);
+    await ok(fixture, ["work", "note", "w1", "a plain note"]);
+    await ok(fixture, ["work", "note", "w1", "--state", "half done", "--next", "the other half", "--avoid", "the old parser"]);
+    await ok(fixture, ["work", "note", "w1", "--failed", "a regex: too slow"]);
+    await ok(fixture, ["work", "note", "w1", "--authority", "the owner allows edits under src/"]);
+    expect(rows<{ type: string; text: string }>(fixture, "SELECT type, text FROM work_notes ORDER BY id")).toEqual([
+      { type: "plain", text: "a plain note" },
+      { type: "checkpoint", text: "state: half done\nnext: the other half\navoid: the old parser" },
+      { type: "failed", text: "a regex: too slow" },
+      { type: "authority", text: "the owner allows edits under src/" },
+    ]);
+    const [row] = rows<Record<string, string | null>>(
+      fixture,
+      "SELECT authority, checkpoint_state, checkpoint_next, checkpoint_avoid, checkpoint_at FROM work WHERE id = 'w1'",
+    );
+    expect(row).toMatchObject({
+      authority: "the owner allows edits under src/",
+      checkpoint_state: "half done",
+      checkpoint_next: "the other half",
+      checkpoint_avoid: "the old parser",
+    });
+    expect(row?.checkpoint_at).toBeTruthy();
+    await ok(fixture, ["work", "note", "w1", "--state", "all done", "--next", "close it"]);
+    expect(rows<{ text: string }>(fixture, "SELECT text FROM work_notes WHERE type = 'checkpoint' ORDER BY id DESC LIMIT 1")[0]?.text)
+      .toBe("state: all done\nnext: close it");
+    expect(rows<{ checkpoint_avoid: string | null }>(fixture, "SELECT checkpoint_avoid FROM work WHERE id = 'w1'")[0]?.checkpoint_avoid).toBeNull();
+
+    const refusals: Array<[string[], string]> = [
+      [["work", "note", "w1", "--state", "only the state"], "MISSING_ARGUMENT"],
+      [["work", "note", "w1", "--next", "only the next"], "MISSING_ARGUMENT"],
+      [["work", "note", "w1", "--avoid", "only the avoid"], "MISSING_ARGUMENT"],
+      [["work", "note", "w1", "text", "--failed", "and a failure"], "INVALID_OPTION"],
+      [["work", "note", "w1", "--failed", "one", "--authority", "two"], "INVALID_OPTION"],
+      [["work", "note", "w1", "--state", "s", "--next", "n", "--failed", "f"], "INVALID_OPTION"],
+    ];
+    for (const [args, code] of refusals) {
+      const result = await runCli(fixture, args);
+      expect({ args, exit: result.exitCode, code: failure(result).code }).toEqual({ args, exit: 1, code });
+    }
+
+    const checkpointForm = 'maestro work note w1 --state "<text>" --next "<text>" [--avoid "<text>"]';
+    const prefixes: Array<[string, string]> = [
+      ["checkpoint: state: x", checkpointForm],
+      ["Checkpoint: state: x", checkpointForm],
+      ["failed: a regex", 'maestro work note w1 --failed "<text>"'],
+      ["FAILED: a regex", 'maestro work note w1 --failed "<text>"'],
+      ["grant: edit src", 'maestro work note w1 --authority "<text>"'],
+      ["Authority: edit src", 'maestro work note w1 --authority "<text>"'],
+      ["authorization: edit src", 'maestro work note w1 --authority "<text>"'],
+    ];
+    for (const [text, form] of prefixes) {
+      const result = await runCli(fixture, ["work", "note", "w1", text]);
+      expect({ text, exit: result.exitCode, stdout: result.stdout }).toEqual({ text, exit: 1, stdout: "" });
+      const error = failure(result);
+      expect(error.code).toBe("RETIRED");
+      expect(error.message).toContain(form);
+      expect(error.message).not.toContain("\n");
+    }
+    expect(rows<{ count: number }>(fixture, "SELECT count(*) AS count FROM work_notes")[0]?.count).toBe(5);
+  });
+}, 60_000);
+
+test("d926 R18 R19 work done closes with --check or --proof, and a failing check leaves the work open", async () => {
+  await withFixture(async (fixture) => {
+    await ok(fixture, ["work", "add", "Checked close"]);
+    const neither = await runCli(fixture, ["work", "done", "w1"]);
+    expect(neither.exitCode).toBe(1);
+    expect(failure(neither).code).toBe("GATE_BLOCKED");
+    expect(failure(neither).message).toContain('--check "<command>"');
+    expect(failure(neither).message).toContain('--proof "<text>"');
+    expect(failure(neither).message).not.toMatch(/evidence|claim/);
+    const both = await runCli(fixture, ["work", "done", "w1", "--check", "true", "--proof", "text"]);
+    expect({ exit: both.exitCode, code: failure(both).code }).toEqual({ exit: 1, code: "INVALID_OPTION" });
+    const empty = await runCli(fixture, ["work", "done", "w1", "--proof", ""]);
+    expect({ exit: empty.exitCode, code: failure(empty).code }).toEqual({ exit: 1, code: "GATE_BLOCKED" });
+
+    for (const attempt of [1, 2, 3, 4]) {
+      const failed = await runCli(fixture, ["work", "done", "w1", "--check", "exit 2"]);
+      expect(failed.exitCode).toBe(1);
+      const error = failure(failed);
+      expect(error.code).toBe("CHECK_FAILED");
+      const head =
+        'w1 stays open: check exited 2: exit 2; fix it and run the check again, or close with maestro work done w1 --proof "<text>" when no command can show it';
+      const tail = attempt === 3
+        ? " | third failed check on w1: stop and report to the owner before another attempt"
+        : attempt === 4
+        ? " | failed check 4 on w1: stop and report to the owner before another attempt"
+        : "";
+      expect(error.message).toBe(head + tail);
+    }
+    expect(rows<{ state: string }>(fixture, "SELECT state FROM work WHERE id = 'w1'")[0]?.state).toBe("open");
+    expect(rows<{ type: string; text: string }>(fixture, "SELECT type, text FROM work_notes WHERE work_id = 'w1'")).toEqual(
+      Array.from({ length: 4 }, () => ({ type: "failed", text: "check: exit 2 exited 2" })),
+    );
+    const events = rows<{ type: string; payload: string }>(
+      fixture,
+      "SELECT type, payload FROM event_log WHERE entity_id = 'w1' AND type = 'work.check-failed'",
+    );
+    expect(events).toHaveLength(4);
+    expect(JSON.parse(events[0]?.payload ?? "{}")).toMatchObject({ command: "exit 2", exitCode: 2 });
+
+    const passed = await ok(fixture, ["work", "done", "w1", "--check", "true"]);
+    expect(passed.stdout).toMatch(/^w1 done\ncheck passed: true exited 0 in \d+ ms\n$/);
+    const [closed] = rows<{ state: string; proof: string; proof_kind: string }>(fixture, "SELECT state, proof, proof_kind FROM work WHERE id = 'w1'");
+    expect(closed).toMatchObject({ state: "done", proof_kind: "check" });
+    expect(closed?.proof).toMatch(/^check: true \(exit 0, \d+ ms, commit none, no tree\)$/);
+    const done = rows<{ payload: string }>(fixture, "SELECT payload FROM event_log WHERE entity_id = 'w1' AND type = 'work.done'");
+    expect(JSON.parse(done[0]?.payload ?? "{}").proof).toMatchObject({ kind: "check", command: "true", exitCode: 0 });
+    expect((await ok(fixture, ["work", "show", "w1"])).stdout).toMatch(/\nproof: check: true \(exit 0, \d+ ms, commit none, no tree\)\n/);
+
+    await ok(fixture, ["work", "add", "Text close"]);
+    expect((await ok(fixture, ["work", "done", "w2", "--proof", "read the diff"])).stdout).toBe("w2 done\n");
+    expect(rows<{ proof: string; proof_kind: string }>(fixture, "SELECT proof, proof_kind FROM work WHERE id = 'w2'")[0])
+      .toEqual({ proof: "read the diff", proof_kind: "text" });
+  });
+}, 60_000);
+
+test("d926 work list stamps a close by text after a failed check", async () => {
+  await withFixture(async (fixture) => {
+    await ok(fixture, ["work", "add", "Plain close"]);
+    await ok(fixture, ["work", "add", "Close after a failure"]);
+    await ok(fixture, ["work", "done", "w1", "--proof", "read it"]);
+    await runCli(fixture, ["work", "done", "w2", "--check", "false"]);
+    await ok(fixture, ["work", "done", "w2", "--proof", "checked by hand"]);
+    expect((await ok(fixture, ["work", "list", "--all"])).stdout).toBe(
+      "w1 [done] Plain close\nw2 [done, text after a failed check] Close after a failure\n",
+    );
+    expect((await ok(fixture, ["work", "list"])).stdout).toBe("2 done not shown; maestro work list --all\n");
+  });
+}, 60_000);
+
+test("d925 R5 every open child holds its parent until each child is done or cancelled", async () => {
+  await withFixture(async (fixture) => {
+    await ok(fixture, ["work", "add", "Parent"]);
+    await ok(fixture, ["work", "add", "First child", "--parent", "w1"]);
+    await ok(fixture, ["work", "add", "Second child", "--parent", "w1"]);
+    const held = await runCli(fixture, ["work", "done", "w1", "--proof", "too early"]);
+    expect(held.exitCode).toBe(1);
+    const error = JSON.parse(held.stderr).error;
+    expect(error.code).toBe("GATE_BLOCKED");
+    expect(error.message).toContain("w2, w3");
+    expect(error.message).toContain("maestro work show w2");
+    expect(error.command).toBe("maestro work show w2");
+    expect((await ok(fixture, ["work", "list"])).stdout).toContain("  gated by policy-breakdown: ");
+    await ok(fixture, ["work", "done", "w2", "--proof", "done"]);
+    await ok(fixture, ["work", "cancel", "w3", "--reason", "dropped"]);
+    expect((await ok(fixture, ["work", "done", "w1", "--proof", "children closed"])).stdout).toBe("w1 done\n");
+  });
+}, 60_000);

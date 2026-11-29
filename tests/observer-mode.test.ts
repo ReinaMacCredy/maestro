@@ -15,14 +15,13 @@ test("208 a sessionless shell runs the write doors and the event log records no 
     await initializeGitRepository(fixture.repo);
     const work = idFrom(await runCli(fixture, ["work", "add", "sessionless"], withoutSession));
     const steps = [
-      ["work", "start", work],
       ["work", "note", work, "sessionless note"],
       ["decision", "draft", "sessionless choice", "--work", work],
       ["bundle", "open", "sessionless", "--work", work],
       ["handoff", "sessionless"],
       ["plugin", "disable", "policy-auto-pr"],
       ["plugin", "enable", "policy-auto-pr"],
-      ["work", "done", work, "--evidence", "sessionless"],
+      ["work", "done", work, "--proof", "sessionless"],
     ];
     for (const step of steps) {
       const result = await runCli(fixture, step, withoutSession);
@@ -54,39 +53,6 @@ test("210 root help documents the read-only observer flag", async () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("MAESTRO_READ_ONLY=1");
-  });
-});
-
-test("212 read-only work show reads a card an older store holds as active, names no holder, and writes nothing", async () => {
-  await withFixture(async (fixture) => {
-    const work = idFrom(await runCli(fixture, ["work", "add", "observer lease"]));
-    const path = join(fixture.repo, ".maestro", "store.db");
-    const database = new Database(path);
-    database
-      .query("UPDATE work SET state = 'active', held_by = 'dead-holder' WHERE id = ?")
-      .run(work);
-    database.close();
-
-    const result = await runCli(fixture, ["work", "show", work], readOnly);
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain(`${work} [active]`);
-    expect(result.stdout).not.toContain("held by");
-
-    const stored = new Database(path, { readonly: true });
-    try {
-      expect(
-        stored.query<{ held_by: string | null; state: string }, [string]>(
-          "SELECT state, held_by FROM work WHERE id = ?",
-        ).get(work),
-      ).toEqual({ state: "active", held_by: "dead-holder" });
-      expect(
-        stored.query<{ count: number }, []>(
-          "SELECT count(*) AS count FROM event_log WHERE type = 'work.lease.expire'",
-        ).get()?.count,
-      ).toBe(0);
-    } finally {
-      stored.close();
-    }
   });
 });
 

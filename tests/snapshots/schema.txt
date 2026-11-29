@@ -45,9 +45,9 @@ table search_index_state
 table sqlite_sequence
   CREATE TABLE sqlite_sequence(name,seq)
 table work
-  CREATE TABLE work ( id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('open', 'active', 'done')), parent_id TEXT REFERENCES work(id), acceptance TEXT, atomic_reason TEXT, evidence TEXT, held_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL , cancelled_at TEXT, cancel_reason TEXT, reclaimed_from TEXT, reclaimed_by TEXT, reclaim_reason TEXT, candidate TEXT)
+  CREATE TABLE work ( id TEXT PRIMARY KEY, title TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('open', 'done', 'cancelled')), parent_id TEXT REFERENCES work(id), acceptance TEXT, proof TEXT, proof_kind TEXT CHECK (proof_kind IN ('check', 'text', 'text-after-failed-check')), authority TEXT, checkpoint_state TEXT, checkpoint_next TEXT, checkpoint_avoid TEXT, checkpoint_at TEXT, cancelled_at TEXT, cancel_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table work_notes
-  CREATE TABLE work_notes ( id INTEGER PRIMARY KEY AUTOINCREMENT, work_id TEXT NOT NULL REFERENCES work(id), text TEXT NOT NULL, created_at TEXT NOT NULL )
+  CREATE TABLE work_notes ( id INTEGER PRIMARY KEY AUTOINCREMENT, work_id TEXT NOT NULL REFERENCES work(id), type TEXT NOT NULL CHECK (type IN ('plain', 'checkpoint', 'failed', 'authority')), text TEXT NOT NULL, created_at TEXT NOT NULL )
 trigger event_log_no_delete
   CREATE TRIGGER event_log_no_delete BEFORE DELETE ON event_log BEGIN SELECT RAISE(ABORT, 'event log is append-only'); END
 trigger event_log_no_replace
@@ -63,6 +63,6 @@ trigger search_log_insert
 trigger search_note_insert
   CREATE TRIGGER search_note_insert AFTER INSERT ON work_notes BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('note', CAST(new.id AS TEXT), new.text); END
 trigger search_work_insert
-  CREATE TRIGGER search_work_insert AFTER INSERT ON work BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.evidence, '')); END
+  CREATE TRIGGER search_work_insert AFTER INSERT ON work BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.proof, '')); END
 trigger search_work_update
-  CREATE TRIGGER search_work_update AFTER UPDATE OF title, acceptance, evidence ON work BEGIN DELETE FROM search_index WHERE surface = 'work' AND entity_id = old.id; INSERT INTO search_index(surface, entity_id, text) VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.evidence, '')); END
+  CREATE TRIGGER search_work_update AFTER UPDATE OF title, acceptance, proof ON work BEGIN DELETE FROM search_index WHERE surface = 'work' AND entity_id = old.id; INSERT INTO search_index(surface, entity_id, text) VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.proof, '')); END

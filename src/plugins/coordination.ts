@@ -61,8 +61,8 @@ export const coordinationPlugin: BuiltInPlugin = {
     context.effect(() =>
       brief.register(
         () => {
-          const active = work.list().filter((item) => item.state === "active").map((item) => item.id);
-          const checkpoints = [...latestCheckpoints(context.store.database, active)];
+          const open = work.list().filter((item) => item.state === "open").map((item) => item.id);
+          const checkpoints = [...latestCheckpoints(context.store.database, open)];
           if (checkpoints.length === 0) return "";
           const rest = checkpoints.length - briefCheckpoints;
           return [

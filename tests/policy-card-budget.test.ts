@@ -48,11 +48,10 @@ test("464 the fourth open card is refused and the error names the two exits", as
   });
 });
 
-test("465 a start, a rotated session id, and --parent do not free a slot", async () => {
+test("465 a rotated session id and --parent do not free a slot", async () => {
   await withFixture(async (fixture) => {
     await setPlugin(fixture, "policy-card-budget", false);
     const first = idFrom(await add(fixture, "finding 1"));
-    expect((await runCli(fixture, ["work", "start", first])).exitCode).toBe(0);
     expect((await add(fixture, "finding 2")).exitCode).toBe(0);
     expect((await add(fixture, "finding 3")).exitCode).toBe(0);
 
@@ -66,11 +65,10 @@ test("465 a start, a rotated session id, and --parent do not free a slot", async
   });
 });
 
-test("466 an active card counts against the budget, and a cancelled or done card frees a slot", async () => {
+test("466 an open card counts against the budget, and a cancelled or done card frees a slot", async () => {
   await withFixture(async (fixture) => {
     await setPlugin(fixture, "policy-card-budget", false);
     const active = idFrom(await add(fixture, "being worked"));
-    expect((await runCli(fixture, ["work", "start", active])).exitCode).toBe(0);
     const second = idFrom(await add(fixture, "open 1"));
     const third = idFrom(await add(fixture, "open 2"));
     const refused = await add(fixture, "open 3");
@@ -81,7 +79,7 @@ test("466 an active card counts against the budget, and a cancelled or done card
     expect((await runCli(fixture, ["work", "cancel", third, "--reason", "fixture"])).exitCode).toBe(0);
     expect((await add(fixture, "open 3")).exitCode).toBe(0);
     expect((await add(fixture, "open 4")).exitCode).not.toBe(0);
-    expect((await runCli(fixture, ["work", "done", second, "--evidence", "fixture"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "done", second, "--proof", "fixture"])).exitCode).toBe(0);
     expect((await add(fixture, "open 4")).exitCode).toBe(0);
   });
 });
@@ -89,16 +87,14 @@ test("466 an active card counts against the budget, and a cancelled or done card
 test("467 breakdown proceeds interleaved: the third child is refused until a sibling is done", async () => {
   await withFixture(async (fixture) => {
     await setPlugin(fixture, "policy-card-budget", false);
-    const parent = idFrom(await add(fixture, "feature", ["--kind", "feature"]));
+    const parent = idFrom(await add(fixture, "feature"));
     const first = idFrom(await add(fixture, "child 1", ["--parent", parent]));
     expect((await add(fixture, "child 2", ["--parent", parent])).exitCode).toBe(0);
     const refused = await add(fixture, "child 3", ["--parent", parent]);
     expect(refused.exitCode).not.toBe(0);
     expect(refused.stderr).toContain("policy-card-budget");
 
-    expect((await runCli(fixture, ["work", "start", first])).exitCode).toBe(0);
-    expect((await add(fixture, "child 3", ["--parent", parent])).exitCode).not.toBe(0);
-    expect((await runCli(fixture, ["work", "done", first, "--evidence", "fixture"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "done", first, "--proof", "fixture"])).exitCode).toBe(0);
     expect((await add(fixture, "child 3", ["--parent", parent])).exitCode).toBe(0);
   });
 });
@@ -126,16 +122,14 @@ test("479 cancelling a parent cascades through mutable descendants and frees the
     );
     const doneSession = { MAESTRO_SESSION_ID: "done-child", MAESTRO_SESSION_PID: String(process.pid) };
 
-    expect((await runCli(fixture, ["work", "start", activeChild])).exitCode).toBe(0);
     const openGrandchild = idFrom(
       await add(fixture, "open grandchild", ["--parent", activeChild]),
     );
-    expect((await runCli(fixture, ["work", "start", doneChild], doneSession)).exitCode).toBe(0);
     expect(
       (
         await runCli(
           fixture,
-          ["work", "done", doneChild, "--claim", "finished", "--proof", "fixture"],
+          ["work", "done", doneChild, "--proof", "finished: fixture"],
           doneSession,
         )
       ).exitCode,

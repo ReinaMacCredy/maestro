@@ -6,6 +6,10 @@ const term = "the glossary is retired; define a word where it is used";
 const legacy = "imported legacy records stay in the older store file .maestro/maestro.db";
 const attention = "attention signals are printed where they apply: the session brief and maestro work done";
 const blockers = "blockers are retired; order work with --parent or with the next line of a checkpoint";
+const start = "an open item is worked on directly; read it with maestro work show <id>";
+const kind = "work has no kind; drop --kind";
+const closeForms = 'close with --check "<command>" or --proof "<text>"';
+const candidate = "name the commit in the --proof text";
 
 const cases: Array<[string, string[], string]> = [
   ["lesson", ["lesson"], lesson],
@@ -21,13 +25,20 @@ const cases: Array<[string, string[], string]> = [
   ["work block", ["work", "block", "w1", "--by", "w2"], blockers],
   ["work unblock", ["work", "unblock", "w1", "--by", "w2"], blockers],
   ["work add --blocked-by", ["work", "add", "waits", "--blocked-by", "w1"], blockers],
+  ["work start", ["work", "start", "w1"], start],
+  ["work add --start", ["work", "add", "started", "--start"], start],
+  ["work add --kind", ["work", "add", "kinded", "--kind", "feature"], kind],
+  ["work done --evidence", ["work", "done", "w1", "--evidence", "bun test: 3 pass"], closeForms],
+  ["work done --claim", ["work", "done", "w1", "--claim", "split", "--proof", "bun test: 3 pass"], closeForms],
+  ["work done --candidate", ["work", "done", "w1", "--proof", "bun test", "--candidate", "abc1234"], candidate],
 ];
+
+const writes = new Set(["work add --blocked-by", "work add --start", "work add --kind", "work done --evidence", "work done --claim", "work done --candidate"]);
 
 test("d925 every retired verb and flag answers RETIRED with the rule that replaced it", async () => {
   await withFixture(async (fixture) => {
     for (const [command, argv, reply] of cases) {
-      const writes = command === "work add --blocked-by";
-      for (const env of writes ? [{}] : [{}, { MAESTRO_READ_ONLY: "1" }]) {
+      for (const env of writes.has(command) ? [{}] : [{}, { MAESTRO_READ_ONLY: "1" }]) {
         const result = await runCli(fixture, argv, env);
         expect({ argv, exitCode: result.exitCode, stdout: result.stdout }).toEqual({ argv, exitCode: 1, stdout: "" });
         expect(JSON.parse(result.stderr).error).toEqual({ code: "RETIRED", message: `${command} is retired: ${reply}` });
@@ -48,8 +59,12 @@ test("d925 retired verbs and the retired flag are absent from help", async () =>
       expect(JSON.parse(help.stderr).error.code).toBe("UNKNOWN_VERB");
     }
     const work = (await runCli(fixture, ["work", "--help"])).stdout;
-    expect(work).not.toMatch(/^  (block|unblock) /m);
+    expect(work).not.toMatch(/^  (block|unblock|start) /m);
     expect(work).not.toContain("--blocked-by");
-    expect((await runCli(fixture, ["work", "add", "--help"])).stdout).not.toContain("--blocked-by");
+    const add = (await runCli(fixture, ["work", "add", "--help"])).stdout;
+    for (const flag of ["--blocked-by", "--start", "--kind", "--mode"]) expect(add).not.toContain(flag);
+    const done = (await runCli(fixture, ["work", "done", "--help"])).stdout;
+    for (const flag of ["--evidence", "--claim", "--candidate"]) expect(done).not.toContain(flag);
+    expect((await runCli(fixture, ["work", "start", "--help"])).stdout).not.toMatch(/^  start /m);
   });
 });

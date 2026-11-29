@@ -55,13 +55,9 @@ test("62 work cancel is terminal and evidenced", async () => {
     const openWork = await listed();
     expect(startable(openWork)).not.toContain("orphan stub");
 
-    const startCancelled = await runCli(fixture, ["work", "start", "w1"], PEER);
-    expect(startCancelled.exitCode).not.toBe(0);
-    expect(startCancelled.stderr + startCancelled.stdout).toContain("cancel");
-
     const doneCancelled = await runCli(
       fixture,
-      ["work", "done", "w1", "--claim", "x", "--proof", "y"],
+      ["work", "done", "w1", "--proof", "y"],
       PEER,
     );
     expect(doneCancelled.exitCode).not.toBe(0);
@@ -78,10 +74,9 @@ test("62 work cancel is terminal and evidenced", async () => {
     expect(shown.stdout).toContain("duplicate of w6");
 
     // A done item refuses cancel.
-    expect((await runCli(fixture, ["work", "start", "w4"], PEER)).exitCode).toBe(0);
     const doneOk = await runCli(
       fixture,
-      ["work", "done", "w4", "--claim", "c", "--proof", "p"],
+      ["work", "done", "w4", "--proof", "p"],
       PEER,
     );
     expect(doneOk.exitCode).toBe(0);
@@ -91,19 +86,6 @@ test("62 work cancel is terminal and evidenced", async () => {
       PEER,
     );
     expect(cancelDone.exitCode).not.toBe(0);
-
-    // The current holder can abandon active work without recording a false completion.
-    expect((await add("held item")).exitCode).toBe(0); // w5
-    expect((await runCli(fixture, ["work", "start", "w5"], PEER)).exitCode).toBe(0);
-    const cancelHeld = await runCli(
-      fixture,
-      ["work", "cancel", "w5", "--reason", "mid-flight"],
-      PEER,
-    );
-    expect(cancelHeld.exitCode).toBe(0);
-    const shownHeld = await runCli(fixture, ["work", "show", "w5"], PEER);
-    expect(shownHeld.stdout).toContain("[cancelled] held item");
-    expect(shownHeld.stdout).not.toContain("held by:");
   });
 });
 

@@ -40,7 +40,7 @@ test("282 first install needs no rollback binary and leaves every shell startup 
   }
 }, 30_000);
 
-test("439 install completes with active work in a registered repository and names no holder", async () => {
+test("439 install completes with open work in a registered repository and names no holder", async () => {
   await withFixture(async (fixture) => {
     const peer = {
       MAESTRO_SESSION_ID: "activation-install-peer",
@@ -60,7 +60,6 @@ test("439 install completes with active work in a registered repository and name
     );
     expect(added.exitCode).toBe(0);
     const work = idFrom(added);
-    expect((await runCli(fixture, ["work", "start", work], peer)).exitCode).toBe(0);
     await mkdir(join(fixture.home, "maestro"), { recursive: true });
     await writeFile(join(fixture.home, "maestro", "registry"), `${fixture.repo}\n`);
     const { path } = await prepareInstallFixture(fixture);

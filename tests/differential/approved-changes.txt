@@ -144,3 +144,15 @@ output work list # d925 R6: an open card prints no blocked-by tail and the envel
 output work show * --json # d925 R6: the envelope has no blockers list
 drop-line plugin list /^(attention|legacy|lesson|term|retired)\t/ # d925 R1, R7, R15: the lesson, term, legacy and attention plugins leave the list and the retired plugin joins it
 output doctor # d925 R1, R6, R7, R8, R15: a new store no longer creates the lessons, terms, legacy, attention, prompts and work_blockers tables, so the table count drops
+
+flag-gone work add --kind value # d925 R5: work has no kind; --kind answers RETIRED and the item is added without it
+gone work start # d925 R13 with ruling 20: there is no active state and no start step; work start answers RETIRED
+flag-gone work done --claim value # d926 R18: work done closes with --check or --proof; --claim answers RETIRED and the --proof text closes the item
+gone work done * --evidence # d926 R18: work done closes with --check or --proof; --evidence answers RETIRED and the item stays open
+output work show # d925 R5, d925 R13 with ruling 20, d926 R17, d926 R18: work show prints acceptance, authority, proof, checkpoint, children and the close forms, and no kind, gate or evidence line
+output search when /w\d+ \((feature|task|bug|chore|implement|idea|research), |"kind":"(feature|task|bug|chore|implement|idea|research)"/ # d925 R5: work has no kind, so a work hit is labelled work
+any work cancel w1 in random-2.seq # d926 R18: the --evidence close at step 3 is refused, so w1 is still open and the cancel succeeds
+output work add "build zq2x" in random-2.seq # d926 R18: w1 was cancelled instead of closed by --evidence, so the refusal names cancelled
+output work add "build zq4x" in random-2.seq # d926 R18: w1 was cancelled instead of closed by --evidence, so the refusal names cancelled
+any work add "build zq8x" in random-3.seq # d926 R18: the --evidence close of w2 is refused, so w2 is open and accepts the child
+any work cancel w7 in random-3.seq # d926 R18: the child added at step 18 exists in the new tree, so its cancel succeeds

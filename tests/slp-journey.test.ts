@@ -19,16 +19,16 @@ async function addWork(fixture: Fixture, title: string, extra: string[] = []): P
   return idFrom(await runCli(fixture, ["work", "add", title, ...extra]));
 }
 
-test("162 work start on a parent with an open child is refused by the open-children gate", async () => {
+test("162 work done on a parent with an open child is refused by the open-children gate", async () => {
   await withFixture(async (fixture) => {
     const parent = await addWork(fixture, "parent scope");
     const child = idFrom(
-      await runCli(fixture, ["work", "add", "child scope", "--parent", parent, "--kind", "task"]),
+      await runCli(fixture, ["work", "add", "child scope", "--parent", parent]),
     );
 
     const blocked = await runCli(
       fixture,
-      ["work", "start", parent],
+      ["work", "done", parent, "--proof", "parent finished"],
       session("lead"),
     );
     expect(blocked.exitCode).not.toBe(0);

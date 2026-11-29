@@ -2,7 +2,6 @@ import type { BuiltInPlugin } from "../kernel/loader.ts";
 import { registerWorkAdd } from "./work/add.ts";
 import { registerWorkCancel } from "./work/cancel.ts";
 import { registerWorkDone } from "./work/done.ts";
-import { registerWorkStart } from "./work/lease.ts";
 import { registerWorkList } from "./work/list.ts";
 import { registerWorkNote } from "./work/note.ts";
 import { createWorkService } from "./work/service.ts";
@@ -18,39 +17,34 @@ export const workPlugin: BuiltInPlugin = {
       CREATE TABLE IF NOT EXISTS work (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL,
-        kind TEXT NOT NULL,
-        state TEXT NOT NULL CHECK(state IN ('open', 'active', 'done')),
+        state TEXT NOT NULL CHECK (state IN ('open', 'done', 'cancelled')),
         parent_id TEXT REFERENCES work(id),
         acceptance TEXT,
-        atomic_reason TEXT,
-        evidence TEXT,
-        held_by TEXT,
+        proof TEXT,
+        proof_kind TEXT CHECK (proof_kind IN ('check', 'text', 'text-after-failed-check')),
+        authority TEXT,
+        checkpoint_state TEXT,
+        checkpoint_next TEXT,
+        checkpoint_avoid TEXT,
+        checkpoint_at TEXT,
+        cancelled_at TEXT,
+        cancel_reason TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS work_notes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         work_id TEXT NOT NULL REFERENCES work(id),
+        type TEXT NOT NULL CHECK (type IN ('plain', 'checkpoint', 'failed', 'authority')),
         text TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
     `);
-    for (const [name, migration] of [
-      ["cancelled_at", "ALTER TABLE work ADD COLUMN cancelled_at TEXT"],
-      ["cancel_reason", "ALTER TABLE work ADD COLUMN cancel_reason TEXT"],
-      ["reclaimed_from", "ALTER TABLE work ADD COLUMN reclaimed_from TEXT"],
-      ["reclaimed_by", "ALTER TABLE work ADD COLUMN reclaimed_by TEXT"],
-      ["reclaim_reason", "ALTER TABLE work ADD COLUMN reclaim_reason TEXT"],
-      ["candidate", "ALTER TABLE work ADD COLUMN candidate TEXT"],
-    ] as const) {
-      context.store.ensureColumn("work", name, migration);
-    }
 
     const service = createWorkService(context);
     context.effect(() => context.provide("work", service));
 
     registerWorkAdd(context, service);
-    registerWorkStart(context, service);
     registerWorkNote(context);
     registerWorkDone(context, service);
     registerWorkCancel(context, service);

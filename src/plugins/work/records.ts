@@ -2,16 +2,28 @@ import type { Database } from "bun:sqlite";
 import { CliError } from "../../kernel/cli.ts";
 import type { PluginContext } from "../../kernel/loader.ts";
 
+type WorkState = "open" | "done" | "cancelled";
+export type ProofKind = "check" | "text" | "text-after-failed-check";
+export type NoteType = "plain" | "checkpoint" | "failed" | "authority";
+
+export interface Checkpoint {
+  at: string;
+  avoid: string | null;
+  next: string | null;
+  state: string | null;
+}
+
 export interface WorkRecord {
   id: string;
   title: string;
-  kind: string;
-  state: "open" | "active" | "done" | "cancelled";
+  state: WorkState;
   parentId: string | null;
   acceptance: string | null;
-  atomicReason: string | null;
-  evidence: string | null;
-  candidate: string | null;
+  proof: string | null;
+  proofKind: ProofKind | null;
+  authority: string | null;
+  checkpoint: Checkpoint | null;
+  cancelledAt: string | null;
   cancelReason: string | null;
   createdAt: string;
   updatedAt: string;
@@ -20,27 +32,22 @@ export interface WorkRecord {
 export interface WorkRow {
   id: string;
   title: string;
-  kind: string;
-  state: "open" | "active" | "done";
+  state: WorkState;
   parent_id: string | null;
   acceptance: string | null;
-  atomic_reason: string | null;
-  evidence: string | null;
-  candidate: string | null;
+  proof: string | null;
+  proof_kind: ProofKind | null;
+  authority: string | null;
+  checkpoint_state: string | null;
+  checkpoint_next: string | null;
+  checkpoint_avoid: string | null;
+  checkpoint_at: string | null;
   cancelled_at: string | null;
   cancel_reason: string | null;
   created_at: string;
   updated_at: string;
 }
 
-export interface Checkpoint {
-  avoid: string;
-  next: string;
-  state: string;
-}
-
-// The latest `checkpoint:` note per work item (Hub d105/d106): three lines,
-// state / next / avoid, written incrementally so a compaction never loses them.
 export function latestCheckpoints(
   database: Database,
   workIds: string[],
@@ -48,44 +55,28 @@ export function latestCheckpoints(
   if (workIds.length === 0) return new Map();
   const placeholders = workIds.map(() => "?").join(", ");
   const rows = database
-    .query<{ text: string; work_id: string }, string[]>(
-      `SELECT work_id, text FROM work_notes
-       WHERE work_id IN (${placeholders}) AND SUBSTR(text, 1, 11) = 'checkpoint:'
-       ORDER BY id DESC`,
+    .query<WorkRow, string[]>(
+      `SELECT * FROM work WHERE id IN (${placeholders}) AND checkpoint_at IS NOT NULL
+       ORDER BY (SELECT MAX(id) FROM work_notes WHERE work_id = work.id AND type = 'checkpoint') DESC`,
     )
     .all(...workIds);
-  const checkpoints = new Map<string, Checkpoint>();
-  for (const row of rows) {
-    if (checkpoints.has(row.work_id)) continue;
-    checkpoints.set(row.work_id, parseCheckpoint(row.text));
-  }
-  return checkpoints;
+  return new Map(rows.map((row) => [row.id, toWork(row).checkpoint as Checkpoint]));
 }
 
-export function latestGrant(
+export function latestAuthority(
   database: Database,
   workIds: string[],
 ): { text: string; workId: string } | null {
   if (workIds.length === 0) return null;
   const placeholders = workIds.map(() => "?").join(", ");
   const row = database
-    .query<{ text: string; work_id: string }, string[]>(
-      `SELECT work_id, text FROM work_notes
-       WHERE work_id IN (${placeholders}) AND SUBSTR(text, 1, 6) = 'grant:'
-       ORDER BY id DESC LIMIT 1`,
+    .query<{ authority: string; work_id: string }, string[]>(
+      `SELECT work_notes.work_id, work.authority FROM work_notes JOIN work ON work.id = work_notes.work_id
+       WHERE work_notes.work_id IN (${placeholders}) AND work_notes.type = 'authority' AND work.authority IS NOT NULL
+       ORDER BY work_notes.id DESC LIMIT 1`,
     )
     .get(...workIds);
-  return row ? { text: row.text, workId: row.work_id } : null;
-}
-
-function parseCheckpoint(text: string): Checkpoint {
-  const fields: Checkpoint = { avoid: "", next: "", state: "" };
-  // Agents typing the doc example in a shell send a literal backslash-n; accept both.
-  for (const line of text.slice("checkpoint:".length).split(/\n|\\n/)) {
-    const match = line.match(/^\s*(state|next|avoid):\s*(.*)$/);
-    if (match) fields[match[1] as keyof Checkpoint] = (match[2] ?? "").trim();
-  }
-  return fields;
+  return row ? { text: row.authority, workId: row.work_id } : null;
 }
 
 export interface WorkService {
@@ -101,7 +92,6 @@ export interface WorkGateInput {
 }
 
 export interface WorkAddGateInput {
-  kind: string;
   parentId: string | null;
   title: string;
 }
@@ -110,7 +100,6 @@ export interface GateResult {
   blocked: boolean;
   blockers?: Array<{ id: string; state: string }>;
   command?: string;
-  evidence?: string;
   origin?: string;
   reason?: string;
 }
@@ -119,13 +108,16 @@ export function toWork(row: WorkRow): WorkRecord {
   return {
     id: row.id,
     title: row.title,
-    kind: row.kind,
-    state: row.cancelled_at ? "cancelled" : row.state,
+    state: row.state,
     parentId: row.parent_id,
     acceptance: row.acceptance,
-    atomicReason: row.atomic_reason,
-    evidence: row.evidence,
-    candidate: row.candidate ?? null,
+    proof: row.proof,
+    proofKind: row.proof_kind,
+    authority: row.authority,
+    checkpoint: row.checkpoint_at === null
+      ? null
+      : { state: row.checkpoint_state, next: row.checkpoint_next, avoid: row.checkpoint_avoid, at: row.checkpoint_at },
+    cancelledAt: row.cancelled_at,
     cancelReason: row.cancel_reason,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

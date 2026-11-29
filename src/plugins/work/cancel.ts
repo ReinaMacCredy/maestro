@@ -35,7 +35,7 @@ export function registerWorkCancel(context: PluginContext, service: WorkService)
              SELECT work.id
              FROM work
              JOIN descendants ON work.id = descendants.id
-             WHERE work.state IN ('open', 'active') AND work.cancelled_at IS NULL
+             WHERE work.state = 'open'
              ORDER BY descendants.depth, CAST(SUBSTR(work.id, 2) AS INTEGER)`,
         );
         const descendantIds = mutableDescendantsQuery.all(id).map((descendant) => descendant.id);
@@ -81,8 +81,8 @@ export function registerWorkCancel(context: PluginContext, service: WorkService)
           const cancelWork = context.store.database
             .query(
               `UPDATE work
-                 SET cancelled_at = ?, cancel_reason = ?, updated_at = ?
-                 WHERE id = ? AND state IN ('open', 'active') AND cancelled_at IS NULL`,
+                 SET state = 'cancelled', cancelled_at = ?, cancel_reason = ?, updated_at = ?
+                 WHERE id = ? AND state = 'open'`,
             );
           for (const cancellation of cancellations) {
             const cancelled = cancelWork.run(
@@ -113,7 +113,7 @@ export function registerWorkCancel(context: PluginContext, service: WorkService)
       },
       {
         description:
-          "Cancel open or active work and its open or active descendants with a recorded reason.",
+          "Cancel open work and its open descendants with a recorded reason.",
         flags: {
           "--reason": { description: "Record why this work is cancelled.", value: true },
         },

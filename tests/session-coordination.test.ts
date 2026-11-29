@@ -15,17 +15,9 @@ test("13 work add, work list and hook record leave a fresh store with no session
   });
 });
 
-test("14 SessionStart brief prints no held work after a start, and no enabled-policies or next line (d911)", async () => {
+test("14 SessionStart brief prints no held work for open work, and no enabled-policies or next line (d911)", async () => {
   await withFixture(async (fixture) => {
-    const id = idFrom(await runCli(fixture, ["work", "add", "held item", "--kind", "idea"]));
-    expect(
-      (
-        await runCli(fixture, ["work", "start", id], {
-          MAESTRO_SESSION_ID: "brief-session",
-          MAESTRO_SESSION_PID: String(process.pid),
-        })
-      ).exitCode,
-    ).toBe(0);
+    const id = idFrom(await runCli(fixture, ["work", "add", "held item"]));
     const brief = await runCli(fixture, ["hook", "record", "--event", "SessionStart"], {
       MAESTRO_SESSION_ID: "brief-session",
       MAESTRO_SESSION_PID: String(process.pid),

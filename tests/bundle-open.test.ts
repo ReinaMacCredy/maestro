@@ -198,7 +198,7 @@ test("a bundle stored as paused still appears in bundle list and bundle show (d8
 
 test("work done on the last open linked card archives the bundle; a cancelled card does not count (d895)", async () => {
   await withFixture(async (fixture) => {
-    const parent = idFrom(await runCli(fixture, ["work", "add", "feature", "--kind", "feature"]));
+    const parent = idFrom(await runCli(fixture, ["work", "add", "feature"]));
     const ids: string[] = [];
     for (const title of ["first", "second", "dropped"]) {
       const added = await runCli(fixture, ["work", "add", title, "--parent", parent]);
@@ -209,12 +209,12 @@ test("work done on the last open linked card archives the bundle; a cancelled ca
     expect((await runCli(fixture, ["bundle", "open", "plan", "--work", w1, "--work", w2, "--work", w3])).exitCode).toBe(0);
     expect((await runCli(fixture, ["work", "cancel", w3, "--reason", "not needed"])).exitCode).toBe(0);
 
-    const one = await runCli(fixture, ["work", "done", w1, "--evidence", "first done"]);
+    const one = await runCli(fixture, ["work", "done", w1, "--proof", "first done"]);
     expect(one.exitCode).toBe(0);
     expect(one.stdout).toBe(`${w1} done\n`);
     expect((await runCli(fixture, ["bundle", "list"])).stdout).toContain("plan [active]");
 
-    const last = await runCli(fixture, ["work", "done", w2, "--evidence", "second done"]);
+    const last = await runCli(fixture, ["work", "done", w2, "--proof", "second done"]);
     expect(last.stderr).toBe("");
     expect(last.stdout).toBe(`${w2} done\nbundle plan archived; 1 VERIFY row has no result\n`);
     const shown = await runCli(fixture, ["bundle", "show", "plan"]);
@@ -227,12 +227,12 @@ test("work done on the last open linked card archives the bundle; a cancelled ca
 
 test("a filled VERIFY table archives without a count, and bundle close stays the manual path (d895)", async () => {
   await withFixture(async (fixture) => {
-    const parent = idFrom(await runCli(fixture, ["work", "add", "feature", "--kind", "feature"]));
+    const parent = idFrom(await runCli(fixture, ["work", "add", "feature"]));
     const workId = idFrom(await runCli(fixture, ["work", "add", "only", "--parent", parent]));
     const opened = await runCli(fixture, ["bundle", "open", "plan", "--work", workId, "--json"]);
     const directory = envelope<{ bundle: { directory: string } }>(opened.stdout).bundle.directory;
     await writeFile(join(directory, "VERIFY.md"), planVerify);
-    const done = await runCli(fixture, ["work", "done", workId, "--evidence", "done"]);
+    const done = await runCli(fixture, ["work", "done", workId, "--proof", "done"]);
     expect(done.stdout).toBe(`${workId} done\nbundle plan archived\n`);
     expect((await runCli(fixture, ["bundle", "show", "plan"])).stdout).not.toContain("had no result");
 
@@ -245,7 +245,7 @@ test("a filled VERIFY table archives without a count, and bundle close stays the
 
 test("a linked id absent from the work table, such as a finished slp card, does not hold a bundle open", async () => {
   await withFixture(async (fixture) => {
-    const parent = idFrom(await runCli(fixture, ["work", "add", "feature", "--kind", "feature"]));
+    const parent = idFrom(await runCli(fixture, ["work", "add", "feature"]));
     const workId = idFrom(await runCli(fixture, ["work", "add", "only", "--parent", parent]));
     expect((await runCli(fixture, ["bundle", "open", "plan", "--work", workId])).exitCode).toBe(0);
     const database = new Database(join(fixture.repo, ".maestro", "store.db"));
@@ -257,7 +257,7 @@ test("a linked id absent from the work table, such as a finished slp card, does 
       database.close();
     }
 
-    const done = await runCli(fixture, ["work", "done", workId, "--evidence", "done"]);
+    const done = await runCli(fixture, ["work", "done", workId, "--proof", "done"]);
     expect(done.stderr).toBe("");
     expect(done.stdout).toBe(`${workId} done\nbundle plan archived; 1 VERIFY row has no result\n`);
     expect((await runCli(fixture, ["bundle", "show", "plan"])).stdout).toStartWith("plan [archived] ");

@@ -381,7 +381,7 @@ test("retire-slp-files: update and uninstall retire the seat dirs, the seat toke
   });
 }, 120_000);
 
-test("438 update completes with active work in a registered repository and names no holder", async () => {
+test("438 update completes with open work in a registered repository and names no holder", async () => {
   await withFixture(async (fixture) => {
     const { source } = await createSourceCheckout(fixture);
     const runtime = await installSource(fixture, source);
@@ -400,7 +400,6 @@ test("438 update completes with active work in a registered repository and names
         holder,
       ),
     );
-    expect((await runCli(fixture, ["work", "start", work], holder)).exitCode).toBe(0);
     const callerWork = idFrom(
       await runCli(
         fixture,
@@ -408,7 +407,6 @@ test("438 update completes with active work in a registered repository and names
         caller,
       ),
     );
-    expect((await runCli(fixture, ["work", "start", callerWork], caller)).exitCode).toBe(0);
     await writeFile(join(fixture.home, "maestro", "registry"), `${source}\n${fixture.repo}\n`);
 
     const updated = await runInstalled(fixture, runtime, source, ["update"]);

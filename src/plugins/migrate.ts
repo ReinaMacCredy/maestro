@@ -9,6 +9,29 @@ import { olderStorePath, resolveStoreLocation, Store } from "../kernel/store.ts"
 import { resolveHubRoom, samePath } from "./home.ts";
 import { refreshManagedIgnore } from "./install.ts";
 import { readInstallStamp } from "./install-stamp.ts";
+import { workCarry } from "./work/carry.ts";
+
+interface Skipped {
+  id: number | string;
+  reason: string;
+  table: string;
+}
+
+export interface RecordRule {
+  tables: string[];
+  fill(database: Database, skip: (entries: Skipped[]) => void): Record<string, number>;
+}
+
+const recordRules: RecordRule[] = [workCarry];
+
+function skip(database: Database, entries: Skipped[]): void {
+  if (entries.length === 0) return;
+  const current = database
+    .query<{ value: string }, []>("SELECT value FROM main.meta WHERE key = 'migration.skipped'")
+    .get()?.value;
+  const skipped = [...(JSON.parse(current ?? "[]") as Skipped[]), ...entries];
+  database.query("INSERT OR REPLACE INTO main.meta (key, value) VALUES ('migration.skipped', ?)").run(JSON.stringify(skipped));
+}
 
 export interface StoreRebuild {
   counts: Record<string, number>;
@@ -99,8 +122,9 @@ function carry(next: Database): Record<string, number> {
   next.exec("BEGIN");
   try {
     next.exec("PRAGMA defer_foreign_keys = ON");
+    const owned = new Set(recordRules.flatMap((rule) => rule.tables));
     for (const table of tableNames(next, "main")) {
-      if (!olderTables.has(table)) continue;
+      if (!olderTables.has(table) || owned.has(table)) continue;
       const shared = columns(next, "main", table).filter((name) => columns(next, "older", table).includes(name));
       const list = shared.map((name) => `"${name}"`).join(", ");
       next.run(`INSERT OR REPLACE INTO main."${table}" (${list}) SELECT ${list} FROM older."${table}"`);
@@ -108,6 +132,11 @@ function carry(next: Database): Record<string, number> {
       if (counts[table] !== count(next, "older", table)) {
         throw new Error(`${table}: ${count(next, "older", table)} rows in the older store, ${counts[table]} carried`);
       }
+    }
+    next.run("INSERT OR REPLACE INTO main.meta (key, value) VALUES ('migration.skipped', '[]')");
+    for (const rule of recordRules) {
+      if (!rule.tables.some((table) => olderTables.has(table))) continue;
+      Object.assign(counts, rule.fill(next, (entries) => skip(next, entries)));
     }
     if (tableExists(next, "older", "search_index")) {
       next.run("DELETE FROM main.search_index");
