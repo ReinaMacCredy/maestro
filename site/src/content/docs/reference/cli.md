@@ -109,8 +109,8 @@ per topic with its file count.
   when a row has no result.
 - A topic closes itself when `work done` closes the last open item linked
   to it; VERIFY rows with no result are reported, not blocking. `close`
-  snapshots `SPEC.md`, `VERIFY.md` and `NOTES.md` into the store and closes
-  the topic by hand; the folder stays.
+  snapshots `SPEC.md`, `VERIFY.md`, `NOTES.md` and `DECISIONS.md` into the
+  store and closes the topic by hand; the folder stays.
 - `show` prints `SPEC.md`, `VERIFY.md` and `DECISIONS.md`, the topic's other
   files, linked work and decisions.
 - `list` prints every topic in slug order with its file count, and the state

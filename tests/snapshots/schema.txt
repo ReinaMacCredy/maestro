@@ -43,7 +43,7 @@ table sqlite_sequence
 table topic_work
   CREATE TABLE topic_work ( slug TEXT NOT NULL REFERENCES topics(slug), work_id TEXT NOT NULL REFERENCES work(id), PRIMARY KEY (slug, work_id) )
 table topics
-  CREATE TABLE topics ( slug TEXT PRIMARY KEY, spec_snapshot TEXT, notes_snapshot TEXT, verify_snapshot TEXT, closed_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
+  CREATE TABLE topics ( slug TEXT PRIMARY KEY, spec_snapshot TEXT, notes_snapshot TEXT, verify_snapshot TEXT, decisions_snapshot TEXT, closed_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table work
   CREATE TABLE work ( id TEXT PRIMARY KEY, title TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('open', 'done', 'cancelled')), parent_id TEXT REFERENCES work(id), acceptance TEXT, proof TEXT, proof_kind TEXT CHECK (proof_kind IN ('check', 'text', 'text-after-failed-check')), authority TEXT, checkpoint_state TEXT, checkpoint_next TEXT, checkpoint_avoid TEXT, checkpoint_at TEXT, cancelled_at TEXT, cancel_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table work_notes

@@ -114,7 +114,7 @@ maestro topic check <slug>
 when a row has no result. When `work done` closes the last open work item
 linked to an open topic, the topic closes itself and reports any VERIFY row
 that has no result. `topic close <slug>` closes a topic by hand and snapshots
-`SPEC.md`, `VERIFY.md` and `NOTES.md` into the store; the folder stays. `topic list` prints every topic
+`SPEC.md`, `VERIFY.md`, `NOTES.md` and `DECISIONS.md` into the store; the folder stays. `topic list` prints every topic
 with its file count, state, and linked work; `--open` lists only the open
 ones.
 

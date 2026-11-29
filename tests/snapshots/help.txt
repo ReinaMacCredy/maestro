@@ -333,7 +333,7 @@ subverbs:
     usage: maestro topic check <slug>
     --final  Also require every VERIFY row's last cell, its result, to be filled.
     --json   Emit one compact JSON success envelope.
-  close  Snapshot SPEC.md, VERIFY.md and NOTES.md into the store and close the topic; the folder stays.
+  close  Snapshot SPEC.md, VERIFY.md, NOTES.md and DECISIONS.md into the store and close the topic; the folder stays.
     usage: maestro topic close <slug>
     --json  Emit one compact JSON success envelope.
   list   List topics under .maestro/topic with their file counts, and the state and work of each recorded topic. *
@@ -359,7 +359,7 @@ usage: maestro topic check <slug>
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro topic close --help
-topic close  Snapshot SPEC.md, VERIFY.md and NOTES.md into the store and close the topic; the folder stays.
+topic close  Snapshot SPEC.md, VERIFY.md, NOTES.md and DECISIONS.md into the store and close the topic; the folder stays.
 usage: maestro topic close <slug>
     --json  Emit one compact JSON success envelope.
 

@@ -225,8 +225,9 @@ test("d925 R1 topic show prints the named files, the other file names, work and 
     ].join("\n") + "\n");
 
     const closed = await runCli(fixture, ["topic", "close", "plan"]);
-    expect(closed.stdout).toBe(`plan [closed] ${plan}\nsnapshot: SPEC.md, VERIFY.md, NOTES.md\n`);
+    expect(closed.stdout).toBe(`plan [closed] ${plan}\nsnapshot: SPEC.md, VERIFY.md, NOTES.md, DECISIONS.md\n`);
     await writeFile(join(plan, "SPEC.md"), "# SPEC edited after the close\n");
+    await writeFile(join(plan, "DECISIONS.md"), "- edited after the close\n");
     const afterClose = await runCli(fixture, ["topic", "show", "plan"]);
     expect(afterClose.stdout).toBe([
       `plan [closed] ${plan}`,
@@ -245,8 +246,12 @@ test("d925 R1 topic show prints the named files, the other file names, work and 
       "--- SPEC.md", "# SPEC plan", "", "- hub:d4",
       "--- NOTES.md", "free notes",
       "--- VERIFY.md", "# VERIFY plan",
+      "--- DECISIONS.md", "- the owner picked CSV",
       ...tail,
     ].join("\n") + "\n");
+    expect(JSON.parse((await runCli(fixture, ["topic", "show", "plan", "--json"])).stdout).data.topic).toMatchObject({
+      decisionsSnapshot: "- the owner picked CSV\n",
+    });
     const again = await runCli(fixture, ["topic", "close", "plan"]);
     expect(failure(again)).toMatchObject({ code: "INVALID_STATE", message: "plan is closed" });
 
@@ -314,17 +319,22 @@ test("d925 R1 the last open linked work item done closes its topic with a snapsh
 
     expect((await runCli(fixture, ["work", "done", w1, "--proof", "first done"])).stdout).toBe(`${w1} done\n`);
     expect((await runCli(fixture, ["topic", "list", "--open"])).stdout).toContain("plan  2 files [open]");
+    const plan = await dirOf(fixture, "plan");
+    await writeFile(join(plan, "DECISIONS.md"), "- picked\n");
     const last = await runCli(fixture, ["work", "done", w2, "--proof", "second done"]);
     expect(last.stderr).toBe("");
     expect(last.stdout).toBe(`${w2} done\ntopic plan closed; 1 VERIFY row has no result\n`);
+    await rm(join(plan, "DECISIONS.md"));
     const shown = await runCli(fixture, ["topic", "show", "plan"]);
     expect(shown.stdout).toStartWith("plan [closed] ");
     expect(shown.stdout).toContain("--- VERIFY.md\n# VERIFY — plan");
+    expect(shown.stdout).toContain("--- DECISIONS.md\n- picked\n");
 
     const filled = await dirOf(fixture, "filled");
     expect((await runCli(fixture, ["topic", "open", "filled", "--work", w4])).exitCode).toBe(0);
     await writeFile(join(filled, "VERIFY.md"), planVerify);
     expect((await runCli(fixture, ["work", "done", w4, "--proof", "done"])).stdout).toBe(`${w4} done\ntopic filled closed\n`);
+    expect(JSON.parse((await runCli(fixture, ["topic", "show", "filled", "--json"])).stdout).data.topic.decisionsSnapshot).toBeNull();
   });
 }, 30_000);
 

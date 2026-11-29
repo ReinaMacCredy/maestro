@@ -84,7 +84,7 @@ export function registerTopicShow(context: PluginContext): void {
               ["SPEC.md", topic.specSnapshot],
               ["NOTES.md", topic.notesSnapshot],
               ["VERIFY.md", topic.verifySnapshot],
-              ["DECISIONS.md", readFolderFile(directory, "DECISIONS.md")],
+              ["DECISIONS.md", topic.decisionsSnapshot],
             ]
           : namedFiles.map((name) => [name, readFolderFile(directory, name)]);
         const shown = texts.filter((entry): entry is [string, string] => entry[1] !== null);

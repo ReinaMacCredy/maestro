@@ -126,12 +126,12 @@ ready. Close procedure:
    earlier ruling, an entry in DECISIONS.md when it is the owner's pick inside
    this feature.
 3. `maestro work done` on the last open linked work item snapshots SPEC.md,
-   VERIFY.md and NOTES.md into the store and closes the topic, so steps 1 and
-   2 come first; `maestro topic close <slug>` does the same for a topic with
-   no linked work.
+   VERIFY.md, NOTES.md and DECISIONS.md into the store and closes the topic,
+   so steps 1 and 2 come first; `maestro topic close <slug>` does the same for
+   a topic with no linked work.
 
-The snapshot of SPEC.md, VERIFY.md and NOTES.md is the durable memory, read
-back with `maestro topic show <slug>`; DECISIONS.md and every other file stay
+The snapshot of SPEC.md, VERIFY.md, NOTES.md and DECISIONS.md is the durable
+memory, read back with `maestro topic show <slug>`; every other file stays
 only in the folder, so after close the directory is not disposable while it
 holds them.
 

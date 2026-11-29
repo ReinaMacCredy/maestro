@@ -23,8 +23,8 @@ maestro topic open <slug> --work <workId>   # scaffold SPEC.md and VERIFY.md, li
 ```
 
 `maestro work done` on the last open work item linked to the topic snapshots
-SPEC.md, VERIFY.md and NOTES.md and closes the topic itself; an unfilled
-VERIFY table does not stop it and is reported. `maestro topic close` stays the manual path.
+SPEC.md, VERIFY.md, NOTES.md and DECISIONS.md and closes the topic itself;
+an unfilled VERIFY table does not stop it and is reported. `maestro topic close` stays the manual path.
 
 ## The topic contract
 
@@ -43,7 +43,7 @@ Never create root `SPEC-*`, `NOTES-*`, or `VERIFY-*` files.
 
 ```
 maestro topic open <slug> [--work <id>]  # scaffold + open row
-maestro topic close <slug>               # snapshot SPEC.md, VERIFY.md, NOTES.md into the store, close
+maestro topic close <slug>               # snapshot SPEC.md, VERIFY.md, NOTES.md, DECISIONS.md into the store, close
 maestro topic list [--open]              # topics with file counts; --open lists only open topics
 maestro topic show <slug>                # SPEC.md, VERIFY.md, DECISIONS.md + linked work + decisions
 maestro search "<term>"                  # recall: hits labeled (work, note, decision, memory)

@@ -198,7 +198,7 @@ function registerTopicClose(context: PluginContext): void {
         };
       },
       {
-        description: "Snapshot SPEC.md, VERIFY.md and NOTES.md into the store and close the topic; the folder stays.",
+        description: "Snapshot SPEC.md, VERIFY.md, NOTES.md and DECISIONS.md into the store and close the topic; the folder stays.",
         positionals: [{ name: "slug", required: true }],
       },
     ),
@@ -265,6 +265,7 @@ export const topicPlugin: BuiltInPlugin = {
         spec_snapshot TEXT,
         notes_snapshot TEXT,
         verify_snapshot TEXT,
+        decisions_snapshot TEXT,
         closed_at TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL

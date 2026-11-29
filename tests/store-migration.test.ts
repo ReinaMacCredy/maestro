@@ -435,8 +435,8 @@ test("536 the rebuild carries bundles into topics, copies their folders beside a
           .query("SELECT id AS slug, CASE WHEN state = 'archived' THEN ? END AS closed_at, created_at, updated_at FROM bundles WHERE id != 'ghost' ORDER BY id")
           .all(closedAt),
       );
-      expect(rebuilt.query("SELECT spec_snapshot, notes_snapshot, verify_snapshot FROM topics WHERE slug = 'exporter'").get()).toEqual(
-        before.query("SELECT spec AS spec_snapshot, notes AS notes_snapshot, verify AS verify_snapshot FROM bundles WHERE id = 'exporter'").get(),
+      expect(rebuilt.query("SELECT spec_snapshot, notes_snapshot, verify_snapshot, decisions_snapshot FROM topics WHERE slug = 'exporter'").get()).toEqual(
+        before.query("SELECT spec AS spec_snapshot, notes AS notes_snapshot, verify AS verify_snapshot, NULL AS decisions_snapshot FROM bundles WHERE id = 'exporter'").get(),
       );
       expect(rebuilt.query("SELECT spec_snapshot FROM topics WHERE slug = 'exporter'").get()).toEqual({ spec_snapshot: "# SPEC exporter\n" });
       expect(rebuilt.query("SELECT slug, work_id FROM topic_work").all()).toEqual([{ slug: "importer", work_id: "w1" }]);

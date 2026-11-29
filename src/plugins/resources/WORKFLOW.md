@@ -216,8 +216,8 @@ other discovery becomes a finding for the user.
   with `--final` when a row has no result.
 
 A topic closes itself: when `maestro work done` closes the last open work item
-linked to it, maestro snapshots SPEC.md, VERIFY.md and NOTES.md into the
-store, closes the topic, and reports any VERIFY row that has no result.
+linked to it, maestro snapshots SPEC.md, VERIFY.md, NOTES.md and DECISIONS.md
+into the store, closes the topic, and reports any VERIFY row that has no result.
 `maestro topic close <slug>` does the same by hand. Closed topics are never
 reopened; follow-up work gets a new topic that links the old one. Topic
 directories are never staged or committed.

@@ -139,8 +139,8 @@ export const topicCarry: RecordRule = {
     }
     const differ = mismatches(
       database,
-      "SELECT id, spec, notes, verify FROM older.bundles WHERE id IN (SELECT slug FROM main.topics)",
-      "SELECT slug, spec_snapshot, notes_snapshot, verify_snapshot FROM main.topics",
+      "SELECT id, spec, notes, verify, NULL FROM older.bundles WHERE id IN (SELECT slug FROM main.topics)",
+      "SELECT slug, spec_snapshot, notes_snapshot, verify_snapshot, decisions_snapshot FROM main.topics",
     );
     if (differ > 0) throw new Error(`topics: ${differ} rows differ from the older bundles in a snapshot column`);
     return counts;

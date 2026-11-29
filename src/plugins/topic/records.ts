@@ -14,6 +14,7 @@ export interface TopicRecord {
   specSnapshot: string | null;
   notesSnapshot: string | null;
   verifySnapshot: string | null;
+  decisionsSnapshot: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -23,6 +24,7 @@ interface TopicRow {
   spec_snapshot: string | null;
   notes_snapshot: string | null;
   verify_snapshot: string | null;
+  decisions_snapshot: string | null;
   closed_at: string | null;
   created_at: string;
   updated_at: string;
@@ -86,6 +88,7 @@ function fromRow(row: TopicRow): TopicRecord {
     specSnapshot: row.spec_snapshot,
     notesSnapshot: row.notes_snapshot,
     verifySnapshot: row.verify_snapshot,
+    decisionsSnapshot: row.decisions_snapshot,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -126,11 +129,15 @@ export function closeTopic(
   topic: TopicRecord,
   payload: Record<string, unknown> = {},
 ): { snapshot: string[]; topic: TopicRecord; verify: string | null } {
-  const [spec, verify, notes] = ["SPEC.md", "VERIFY.md", "NOTES.md"].map((name) => readFolderFile(topic.directory, name));
+  const [spec, verify, notes, decisions] = ["SPEC.md", "VERIFY.md", "NOTES.md", "DECISIONS.md"].map((name) =>
+    readFolderFile(topic.directory, name)
+  );
   const now = new Date().toISOString();
   context.store.database
-    .query("UPDATE topics SET spec_snapshot = ?, notes_snapshot = ?, verify_snapshot = ?, closed_at = ?, updated_at = ? WHERE slug = ?")
-    .run(spec ?? null, notes ?? null, verify ?? null, now, now, topic.slug);
+    .query(
+      "UPDATE topics SET spec_snapshot = ?, notes_snapshot = ?, verify_snapshot = ?, decisions_snapshot = ?, closed_at = ?, updated_at = ? WHERE slug = ?",
+    )
+    .run(spec ?? null, notes ?? null, verify ?? null, decisions ?? null, now, now, topic.slug);
   context.log.append({
     type: "topic.close",
     entityType: "topic",
@@ -141,6 +148,7 @@ export function closeTopic(
     ...(spec != null ? ["SPEC.md"] : []),
     ...(verify != null ? ["VERIFY.md"] : []),
     ...(notes != null ? ["NOTES.md"] : []),
+    ...(decisions != null ? ["DECISIONS.md"] : []),
   ];
   return { snapshot, topic: getTopic(context, topic.slug) as TopicRecord, verify: verify ?? null };
 }
