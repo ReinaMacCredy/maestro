@@ -70,9 +70,16 @@ test("d925 retired verbs and the retired flag are absent from help", async () =>
     const top = (await runCli(fixture, ["help"])).stdout;
     for (const verb of ["lesson", "term", "legacy", "attention", "bundle", "handoff"]) {
       expect(top).not.toMatch(new RegExp(`^  ${verb} `, "m"));
+    }
+    for (const verb of ["term", "legacy"]) {
       const help = await runCli(fixture, [verb, "--help"]);
       expect(help.exitCode).toBe(2);
       expect(JSON.parse(help.stderr).error.code).toBe("UNKNOWN_VERB");
+    }
+    for (const argv of [["lesson"], ["attention"], ["bundle"], ["handoff"], ["term", "list"], ["work", "start"], ["work", "start", "w1"]]) {
+      const help = await runCli(fixture, [...argv, "--help"]);
+      expect(help.exitCode).toBe(1);
+      expect(JSON.parse(help.stderr).error.code).toBe("RETIRED");
     }
     const work = (await runCli(fixture, ["work", "--help"])).stdout;
     expect(work).not.toMatch(/^  (block|unblock|start) /m);
@@ -82,6 +89,5 @@ test("d925 retired verbs and the retired flag are absent from help", async () =>
     const done = (await runCli(fixture, ["work", "done", "--help"])).stdout;
     for (const flag of ["--evidence", "--claim", "--candidate"]) expect(done).not.toContain(flag);
     for (const verb of ["draft", "add"]) expect((await runCli(fixture, ["decision", verb, "--help"])).stdout).not.toContain("--needs-owner");
-    expect((await runCli(fixture, ["work", "start", "--help"])).stdout).not.toMatch(/^  start /m);
   });
 });

@@ -320,7 +320,7 @@ export class Cli {
       return { result: { data: { help }, text: help }, wantsJson: false };
     }
     const helpIndex = args.indexOf("--help");
-    if (helpIndex >= 0) {
+    if (helpIndex >= 0 && !this.findCommand(args.slice(0, helpIndex))?.definition.hidden) {
       const unexpected = args[helpIndex + 1];
       if (unexpected) {
         throw new CliError("UNKNOWN_ARGUMENT", `unknown argument: ${unexpected}`, {

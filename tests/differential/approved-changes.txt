@@ -162,7 +162,7 @@ gone bundle close # d925 R1: the bundle folds into the topic; bundle close answe
 gone bundle show # d925 R1: the bundle folds into the topic; bundle show answers RETIRED and names topic show
 gone bundle check # d925 R1: the bundle folds into the topic; bundle check answers RETIRED and names topic check
 gone bundle list # d925 R1: the bundle folds into the topic; bundle list answers RETIRED and names topic list
-gone bundle --help # d925 R1: the bundle root is retired and hidden, so its help answers UNKNOWN_VERB
+gone bundle --help # d925 R1: the bundle root is retired and hidden, so its help answers RETIRED like the verb
 gone handoff # d925 R4: NOTES.md is a free file and the checkpoint on work is the resume source; handoff answers RETIRED
 
 output brief --session # d925 R9, R10, d925 R13 with ruling 20, d925 R15: the method lines say work item, topic and SPEC.md, every open item with a checkpoint counts and there is no start step, waiting decisions print from the decision record, and the recipe line says recipes

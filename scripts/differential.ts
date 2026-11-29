@@ -265,6 +265,7 @@ async function compareTrees(options: {
   rules: Rule[];
   scratch: string;
   strict: boolean;
+  oldStores: boolean;
 }): Promise<string[]> {
   const failures: string[] = [];
   const directory = join(options.root, corpusPath);
@@ -278,7 +279,7 @@ async function compareTrees(options: {
         const failure = await compareStep(options.rules, oldSide, newSide, step, options.strict);
         if (failure) failures.push(failure);
       }
-      failures.push(...(await checkOldStore(oldSide, options, name)));
+      if (options.oldStores) failures.push(...(await checkOldStore(oldSide, options, name)));
     }),
   );
   return failures.sort();
@@ -401,17 +402,17 @@ async function materialize(root: string, commit: string, scratch: string): Promi
 async function selfTest(root: string, oldTree: string, rules: Rule[], scratch: string): Promise<string[]> {
   const problems: string[] = [];
   for (const round of [1, 2]) {
-    const same = await compareTrees({ root, oldTree, newTree: oldTree, rules: [], scratch, strict: false });
+    const same = await compareTrees({ root, oldTree, newTree: oldTree, rules: [], scratch, strict: false, oldStores: false });
     if (same.length > 0) problems.push(`self-test round ${round}: the old tree differs from itself in ${same.length} steps:\n${same.slice(0, 5).join("\n")}`);
   }
   const planted = join(scratch, "planted-tree");
   await cp(oldTree, planted, { recursive: true });
   const target = join(planted, "src", "plugins", "work.ts");
   const source = await readFile(target, "utf8");
-  if (!source.includes("started by")) problems.push("self-test: the planted change found nothing to change in work.ts");
-  await writeFile(target, source.split("started by").join("begun by"));
-  const caught = await compareTrees({ root, oldTree, newTree: planted, rules, scratch, strict: false });
-  if (caught.length === 0) problems.push("self-test: a planted change to the work start line went unnoticed");
+  if (!source.includes("} added: ")) problems.push("self-test: the planted change found nothing to change in work.ts");
+  await writeFile(target, source.split("} added: ").join("} recorded: "));
+  const caught = await compareTrees({ root, oldTree, newTree: planted, rules, scratch, strict: false, oldStores: false });
+  if (caught.length === 0) problems.push("self-test: a planted change to the work add line went unnoticed");
   return problems;
 }
 
@@ -433,7 +434,7 @@ try {
     const stores = end < 0 ? rest : rest.slice(0, end);
     failures = await checkRealStores({ stores, oldTree, newTree: root, rules, scratch });
   } else {
-    failures = await compareTrees({ root, oldTree, newTree: root, rules, scratch, strict: argv.includes("--strict") });
+    failures = await compareTrees({ root, oldTree, newTree: root, rules, scratch, strict: argv.includes("--strict"), oldStores: true });
     for (const rule of rules.filter((candidate) => candidate.used === 0)) {
       failures.push(`approved rule matches no corpus step, so nothing exercises it: ${rule.text}`);
     }
