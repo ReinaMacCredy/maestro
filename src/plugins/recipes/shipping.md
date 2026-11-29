@@ -152,7 +152,7 @@ failure mode.
   entry, needs a verifier's proof and then the root's fresh countersign. A
   disabled or soft-failed check always comes out. Never give or bypass an
   approval the forge enforces.
-- Audit the queue on a cadence through `maestro attention` or an external
+- Audit the queue on a cadence through an external
   driver (`maestro recipe show unattended`). Judge each agent
   by its side effects, not its status text. An agent is stuck when it
   errors, cannot start turns, or shows nothing new past its stuck-after

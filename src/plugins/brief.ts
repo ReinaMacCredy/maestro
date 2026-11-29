@@ -1,27 +1,17 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import type { CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin } from "../kernel/loader.ts";
 import type { BriefService } from "./coordination.ts";
-
-interface AttentionEnvelope {
-  data?: {
-    detections?: AttentionSummary[];
-  };
-  ok?: boolean;
-}
-
-interface AttentionSummary {
-  kind: string;
-  packet: string;
-}
+import type { DecisionRecord } from "./decision.ts";
+import { runMaestroIn } from "./hub.ts";
+import { oneLine } from "./observability.ts";
 
 interface RepoBrief {
-  error: boolean;
-  findings: AttentionSummary[];
-  missing: boolean;
   repo: string;
+  status: "missing" | "not-rebuilt" | "ok" | "unreadable";
+  waiting: Array<{ id: string; text: string }>;
 }
 
 async function registeredRepos(home: string): Promise<string[]> {
@@ -31,32 +21,19 @@ async function registeredRepos(home: string): Promise<string[]> {
 }
 
 async function scanRepo(repo: string): Promise<RepoBrief> {
-  if (!existsSync(repo) || !existsSync(join(repo, ".maestro"))) {
-    return { error: false, findings: [], missing: true, repo };
-  }
-  const cli = resolve(process.argv[1] ?? join(import.meta.dir, "..", "..", "bin", "maestro.ts"));
-  const child = Bun.spawn([process.execPath, cli, "attention", "--json"], {
-    cwd: repo,
-    env: { ...process.env, MAESTRO_READ_ONLY: "1" },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, , exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (exitCode !== 0) return { error: true, findings: [], missing: false, repo };
+  if (!existsSync(repo) || !existsSync(join(repo, ".maestro"))) return { repo, status: "missing", waiting: [] };
   try {
-    const envelope = JSON.parse(stdout) as AttentionEnvelope;
-    return {
-      error: false,
-      findings: envelope.data?.detections ?? [],
-      missing: false,
+    const run = await runMaestroIn<{ decisions: DecisionRecord[] }>(
       repo,
-    };
+      ["decision", "list", "--state", "waiting"],
+      { MAESTRO_READ_ONLY: "1" },
+    );
+    if (!run.ok) {
+      return { repo, status: run.failure.code === "STORE_NEEDS_UPDATE" ? "not-rebuilt" : "unreadable", waiting: [] };
+    }
+    return { repo, status: "ok", waiting: run.data.decisions.map(({ id, text }) => ({ id, text })) };
   } catch {
-    return { error: true, findings: [], missing: false, repo };
+    return { repo, status: "unreadable", waiting: [] };
   }
 }
 
@@ -76,26 +53,27 @@ export const briefPlugin: BuiltInPlugin = {
           }
           const repos = await registeredRepos(process.env.HOME ?? process.cwd());
           const results = await Promise.all(repos.map(scanRepo));
-          const findingLines = results.flatMap((result) =>
-            result.findings.map(
-              (finding) => `${result.repo}: ${finding.packet.split("\n")[0] ?? finding.kind}`,
-            )
-          );
-          const unavailableLines = results.flatMap((result) =>
-            result.missing
-              ? [`skipped: ${result.repo} (missing)`]
-              : result.error
-                ? [`Unreadable repository: ${result.repo}`]
-                : []
-          );
-          const attentionLines = [...findingLines, ...unavailableLines];
-          const text = attentionLines.length > 0
-            ? ["Needs attention:", ...attentionLines].join("\n")
-            : "All registered projects are running normally.";
+          const lines = [
+            ...results.flatMap((result) =>
+              result.status === "not-rebuilt"
+                ? [`${result.repo}: store not rebuilt; run maestro update there`]
+                : result.waiting.map((decision) => `${result.repo}: ${decision.id} waits on the owner: ${oneLine(decision.text, 120)}`)
+            ),
+            ...results.flatMap((result) =>
+              result.status === "missing"
+                ? [`skipped: ${result.repo} (missing)`]
+                : result.status === "unreadable"
+                  ? [`Unreadable repository: ${result.repo}`]
+                  : []
+            ),
+          ];
+          const text = lines.length > 0
+            ? ["Needs attention:", ...lines].join("\n")
+            : "No decision waits on the owner in a registered repository.";
           return { data: { results }, text };
         },
         {
-          description: "Summarize registered repository work without changing project stores.",
+          description: "List the decisions that wait on the owner in every registered repository, read-only.",
           flags: {
             "--session": { description: "Print this session's SessionStart brief instead (the hook and MCP text)." },
           },

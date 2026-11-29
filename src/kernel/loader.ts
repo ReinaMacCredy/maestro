@@ -14,6 +14,7 @@ export interface Plugin {
 
 export interface BuiltInPlugin extends Plugin {
   defaultDisabled?: boolean;
+  formerNames?: string[];
 }
 
 export interface PluginRecord {
@@ -177,11 +178,22 @@ export class Loader {
     }
   }
 
+  currentName(name: string): string {
+    return this.builtIns.find((plugin) => plugin.formerNames?.includes(name))?.name ?? name;
+  }
+
+  formerNames(name: string): string[] {
+    return this.builtIns.find((plugin) => plugin.name === name)?.formerNames ?? [];
+  }
+
   private readConfig(): void {
-    const global = this.parseConfig(join(this.home, ".maestro", "config"));
-    const repo = this.parseConfig(join(this.repo, ".maestro", "config"));
-    for (const entry of global.plugins ?? []) this.config.set(entry.name, entry);
-    for (const entry of repo.plugins ?? []) this.config.set(entry.name, entry);
+    for (const path of [join(this.home, ".maestro", "config"), join(this.repo, ".maestro", "config")]) {
+      const entries = this.parseConfig(path).plugins ?? [];
+      for (const entry of entries) {
+        const name = this.currentName(entry.name);
+        if (name === entry.name || !entries.some((other) => other.name === name)) this.config.set(name, entry);
+      }
+    }
   }
 
   private parseConfig(path: string): ConfigFile {

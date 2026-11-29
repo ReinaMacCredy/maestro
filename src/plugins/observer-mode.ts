@@ -2,11 +2,8 @@ import { CliError, type CliOptions } from "../kernel/cli.ts";
 
 const observerPlugins = new Set([
   "brief",
-  "bundle",
   "coordination",
   "decision",
-  "legacy",
-  "lesson",
   "lifecycle",
   "mcp",
   "memory",
@@ -15,8 +12,8 @@ const observerPlugins = new Set([
   "policy-breakdown",
   "policy-proof",
   "recipe",
-  "term",
-  "attention",
+  "retired",
+  "topic",
   "version",
   "work",
 ]);

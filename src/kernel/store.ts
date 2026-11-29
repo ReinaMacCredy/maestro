@@ -1,5 +1,5 @@
 import { Database, SQLiteError } from "bun:sqlite";
-import { existsSync, mkdirSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { CliError } from "./cli.ts";
 
@@ -11,7 +11,7 @@ export interface StoreLocation {
 
 export function resolveStoreLocation(cwd: string): StoreLocation {
   const resolvedCwd = resolve(cwd);
-  const fallback = join(resolvedCwd, ".maestro", "maestro.db");
+  const fallback = join(resolvedCwd, ".maestro", storeFile);
   const assertOutsideStore = (root: string | null): void => {
     let current = resolvedCwd;
     while (true) {
@@ -62,18 +62,64 @@ export function resolveStoreLocation(cwd: string): StoreLocation {
   assertOutsideStore(checkoutRoot);
   const commonDirectory = resolve(cwd, commonDirectoryOutput);
   const commonRoot = basename(commonDirectory) === ".git" ? dirname(commonDirectory) : commonDirectory;
-  const path = join(commonRoot, ".maestro", "maestro.db");
-  const privatePath = join(checkoutRoot, ".maestro", "maestro.db");
+  const path = join(commonRoot, ".maestro", storeFile);
+  const privatePath = join(checkoutRoot, ".maestro", storeFile);
   const orphanPath = privatePath !== path && existsSync(privatePath) ? privatePath : null;
   return { orphanPath, path, root: checkoutRoot };
 }
 
-// The schema generation this binary understands. Every plugin migrates its own
-// tables additively on open, so this is not a migration counter: it exists so a
-// store carries a readable claim about who wrote it, and so an older binary
-// refuses a newer store instead of writing into a shape it does not know.
-// Raise it when a change makes a store unreadable to the previous release.
-export const schemaGeneration = 1;
+// The schema generation this binary writes. A store carries a readable claim
+// about who wrote it, so an older binary refuses a newer store instead of
+// writing into a shape it does not know.
+export const schemaGeneration = 2;
+
+// The rebuilt store gets its own file: renaming the older one under a process that holds it open leaves two databases sharing one -wal.
+export const storeFile = "store.db";
+export const olderStoreFile = "maestro.db";
+
+// A read-only open of a WAL store that has no -wal creates -wal and -shm beside it on Linux, so a settled file is judged by the schema page its header carries.
+function settledFileHoldsSchema(path: string): boolean {
+  const head = Buffer.alloc(108);
+  const descriptor = openSync(path, "r");
+  try {
+    const read = readSync(descriptor, head, 0, head.length, 0);
+    if (read === 0) return false;
+    if (read < head.length || head.toString("latin1", 0, 16) !== "SQLite format 3\u0000") return true;
+    return head[100] !== 0x0d || head.readUInt16BE(103) > 0;
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+export function olderStorePath(storePath: string): string | null {
+  if (basename(storePath) !== storeFile) return null;
+  const older = join(dirname(storePath), olderStoreFile);
+  if (!existsSync(older)) return null;
+  let database: Database | null = null;
+  try {
+    if (!existsSync(`${older}-wal`)) return settledFileHoldsSchema(older) ? older : null;
+    database = new Database(older, { readonly: true, strict: true });
+    const holdsTables = database
+      .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' LIMIT 1")
+      .get() !== null;
+    return holdsTables ? older : null;
+  } catch {
+    return older;
+  } finally {
+    database?.close();
+  }
+}
+
+export function refuseOlderStore(path: string): void {
+  if (existsSync(path)) return;
+  const older = olderStorePath(path);
+  if (!older) return;
+  throw new CliError(
+    "STORE_NEEDS_UPDATE",
+    `${older} was written by an older Maestro and this build keeps its store in ${path}; run maestro update`,
+    { fix: "run maestro update", older },
+  );
+}
 
 export function tableExists(source: Database | Store, name: string): boolean {
   const database = source instanceof Store ? source.database : source;
@@ -90,6 +136,40 @@ function assertSqliteIdentifier(identifier: string): void {
   }
 }
 
+export function openReadOnly(path: string): Database {
+  // The probe runs before the caller's busy timeout, so it carries its
+  // own: a reader opening while the last writer checkpoints the WAL on
+  // close (a stop helper exiting after team stop returned) would otherwise
+  // fail at once with SQLITE_BUSY.
+  try {
+    const readonly = new Database(path, { create: false, readonly: true, strict: true });
+    try {
+      readonly.exec("PRAGMA busy_timeout = 5000");
+      readonly.query("SELECT count(*) FROM sqlite_master").get();
+      return readonly;
+    } catch (error) {
+      readonly.close();
+      throw error;
+    }
+  } catch (error) {
+    // A WAL database is unreadable without its -shm, and a read-only handle
+    // cannot create one, so a cleanly closed store would otherwise report
+    // itself unreadable and unload every store-backed verb. Reopen writable
+    // and let SQLite refuse the writes instead: the sidecars reappear, the
+    // content does not change (d706). A store that fails both ways keeps its
+    // original diagnosis.
+    try {
+      const observer = new Database(path, { create: false, strict: true });
+      observer.exec("PRAGMA busy_timeout = 5000");
+      observer.exec("PRAGMA query_only = 1");
+      observer.query("SELECT count(*) FROM sqlite_master").get();
+      return observer;
+    } catch {
+      throw error;
+    }
+  }
+}
+
 export class Store {
   readonly database: Database;
   readonly ephemeral: boolean;
@@ -97,12 +177,18 @@ export class Store {
 
   constructor(readonly path: string, options: { readonly?: boolean } = {}) {
     this.readOnly = options.readonly ?? false;
+    refuseOlderStore(path);
     this.ephemeral = this.readOnly && !existsSync(path);
     if (!this.readOnly) mkdirSync(dirname(path), { recursive: true });
     this.database = this.openDatabase(path);
     this.database.exec("PRAGMA busy_timeout = 5000");
     this.database.exec("PRAGMA foreign_keys = ON");
-    this.assertSchemaUnderstood();
+    try {
+      this.assertSchemaUnderstood();
+    } catch (error) {
+      this.database.close();
+      throw error;
+    }
     if (this.readOnly) return;
     try {
       this.database.exec("PRAGMA journal_mode = WAL");
@@ -125,8 +211,7 @@ export class Store {
         { fix: "run maestro update", recorded, understood: schemaGeneration },
       );
     }
-    // Stamping is a write, so a reader leaves an older store exactly as it
-    // found it (d706) and simply reads it.
+    // Stamping is a write, so a reader stamps nothing (d706).
     if (this.readOnly || this.ephemeral || recorded === schemaGeneration) return;
     this.database.exec(`PRAGMA user_version = ${schemaGeneration}`);
   }
@@ -134,37 +219,7 @@ export class Store {
   private openDatabase(path: string): Database {
     if (this.ephemeral) return new Database(":memory:", { create: true, strict: true });
     if (!this.readOnly) return new Database(path, { create: true, strict: true });
-    // The probe runs before the constructor's busy timeout, so it carries its
-    // own: a reader opening while the last writer checkpoints the WAL on
-    // close (a stop helper exiting after team stop returned) would otherwise
-    // fail at once with SQLITE_BUSY.
-    try {
-      const readonly = new Database(path, { create: false, readonly: true, strict: true });
-      try {
-        readonly.exec("PRAGMA busy_timeout = 5000");
-        readonly.query("SELECT count(*) FROM sqlite_master").get();
-        return readonly;
-      } catch (error) {
-        readonly.close();
-        throw error;
-      }
-    } catch (error) {
-      // A WAL database is unreadable without its -shm, and a read-only handle
-      // cannot create one, so a cleanly closed store would otherwise report
-      // itself unreadable and unload every store-backed verb. Reopen writable
-      // and let SQLite refuse the writes instead: the sidecars reappear, the
-      // content does not change (d706). A store that fails both ways keeps its
-      // original diagnosis.
-      try {
-        const observer = new Database(path, { create: false, strict: true });
-        observer.exec("PRAGMA busy_timeout = 5000");
-        observer.exec("PRAGMA query_only = 1");
-        observer.query("SELECT count(*) FROM sqlite_master").get();
-        return observer;
-      } catch {
-        throw error;
-      }
-    }
+    return openReadOnly(path);
   }
 
   migrate(sql: string): void {
@@ -188,19 +243,6 @@ export class Store {
       .query<{ name: string }, []>(`PRAGMA table_info(${table})`)
       .all()
       .some((entry) => entry.name === column);
-  }
-
-  nextPrefixedId(table: string, prefix: string): string {
-    assertSqliteIdentifier(table);
-    if (!/^[A-Za-z]$/.test(prefix)) {
-      throw new Error(`invalid ID prefix: ${prefix}`);
-    }
-    const next = this.database
-      .query<{ next: number }, []>(
-        `SELECT COALESCE(MAX(CAST(SUBSTR(id, 2) AS INTEGER)), 0) + 1 AS next FROM ${table}`,
-      )
-      .get()?.next ?? 1;
-    return `${prefix}${next}`;
   }
 
   nextCountedId(prefix: string, sources: string[]): string {

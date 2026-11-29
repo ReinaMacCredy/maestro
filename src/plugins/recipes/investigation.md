@@ -11,8 +11,9 @@ You own the answer.
 
 1. State the question in one sentence. If the scope is ambiguous, state your
    reading and continue; the owner can redirect.
-2. Run `maestro search "<term>"` first. A past decision, note or archived
-   bundle may already hold the answer; cite it and re-check facts that drift.
+2. Run `maestro search "<term>"` first. A past decision or note may already
+   hold the answer, and so may a past topic (`maestro topic list`, then
+   `maestro topic show <slug>`); cite it and re-check facts that drift.
 3. Gather evidence from primary sources: the code and its tests, `git log -p`
    and `git blame` on the target, the PRs and decisions behind it, and
    first-party docs. Cite each fact next to it as file:line, a commit, a PR
@@ -26,8 +27,10 @@ You own the answer.
    between alternatives: a recommendation with a tradeoffs table.
 6. Name what you did not check: sources you could not reach, paths you did
    not trace, and questions still open.
-7. Land the findings. A fact that settles a durable choice becomes a decision
-   (`maestro decision add "<choice>" --rationale "<why, with source>"`).
+7. Land the findings. A fact that settles a durable choice becomes a store
+   decision when the choice binds beyond one topic or supersedes an earlier
+   ruling (`maestro decision add "<choice>" --rationale "<why, with source>"`);
+   an owner's pick inside one feature goes in its topic's DECISIONS.md.
    Evidence for an open work item is a
    `maestro work note`. A long artifact goes in the folder
    `maestro topic path <slug>` prints. With no work item, the answer stays in

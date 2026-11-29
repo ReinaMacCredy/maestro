@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { failureEnvelope } from "../kernel/cli.ts";
+import { olderStorePath, resolveStoreLocation } from "../kernel/store.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
 import type { BriefService } from "./coordination.ts";
 import { readPackageVersion } from "./version.ts";
@@ -34,7 +36,7 @@ async function handleRequest(context: PluginContext, request: JsonRpcRequest): P
       protocolVersion: "2025-06-18",
       capabilities: { tools: {} },
       serverInfo: { name: "maestro", version: await readPackageVersion() },
-      instructions: await (context.brief as BriefService).render(),
+      instructions: olderStoreNotice() ?? await (context.brief as BriefService).render(),
     });
     return;
   }
@@ -43,6 +45,12 @@ async function handleRequest(context: PluginContext, request: JsonRpcRequest): P
     return;
   }
   writeError(id, -32601, `method not found: ${request.method}`);
+}
+
+function olderStoreNotice(): string | null {
+  const path = resolveStoreLocation(process.cwd()).path;
+  const older = existsSync(path) ? null : olderStorePath(path);
+  return older ? `maestro: this store was written by an older Maestro; run maestro update (${older})` : null;
 }
 
 async function handleLine(context: PluginContext, line: string): Promise<void> {

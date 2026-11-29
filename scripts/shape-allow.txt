@@ -7,7 +7,6 @@
 
 # 12 function bodies over 150 lines
 fn src/plugins/decision.ts apply
-fn src/plugins/bundle.ts apply
 fn src/plugins/memory.ts apply
 fn src/plugins/lifecycle.ts doctor
 fn src/plugins/install.ts apply

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Cli } from "../src/kernel/cli.ts";
 import { observerMode } from "../src/plugins/observer-mode.ts";
 import { mkdir } from "node:fs/promises";
-import { idFrom, initializeGitRepository, runCli, runCliAt, seedTerms, withFixture } from "./helpers.ts";
+import { idFrom, initializeGitRepository, runCli, runCliAt, withFixture } from "./helpers.ts";
 
 const withoutSession = { MAESTRO_SESSION_NONE: "1" };
 const readOnly = { MAESTRO_READ_ONLY: "1" };
@@ -15,14 +15,12 @@ test("208 a sessionless shell runs the write doors and the event log records no 
     await initializeGitRepository(fixture.repo);
     const work = idFrom(await runCli(fixture, ["work", "add", "sessionless"], withoutSession));
     const steps = [
-      ["work", "start", work],
       ["work", "note", work, "sessionless note"],
       ["decision", "draft", "sessionless choice", "--work", work],
-      ["bundle", "open", "sessionless", "--work", work],
-      ["handoff", "sessionless"],
+      ["topic", "open", "sessionless", "--work", work],
       ["plugin", "disable", "policy-auto-pr"],
       ["plugin", "enable", "policy-auto-pr"],
-      ["work", "done", work, "--evidence", "sessionless"],
+      ["work", "done", work, "--proof", "sessionless"],
     ];
     for (const step of steps) {
       const result = await runCli(fixture, step, withoutSession);
@@ -30,7 +28,7 @@ test("208 a sessionless shell runs the write doors and the event log records no 
       expect(result.exitCode, step.join(" ")).toBe(0);
     }
 
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"), {
       readonly: true,
     });
     try {
@@ -57,39 +55,6 @@ test("210 root help documents the read-only observer flag", async () => {
   });
 });
 
-test("212 read-only work show reads a card an older store holds as active, names no holder, and writes nothing", async () => {
-  await withFixture(async (fixture) => {
-    const work = idFrom(await runCli(fixture, ["work", "add", "observer lease"]));
-    const path = join(fixture.repo, ".maestro", "maestro.db");
-    const database = new Database(path);
-    database
-      .query("UPDATE work SET state = 'active', held_by = 'dead-holder' WHERE id = ?")
-      .run(work);
-    database.close();
-
-    const result = await runCli(fixture, ["work", "show", work], readOnly);
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain(`${work} [active]`);
-    expect(result.stdout).not.toContain("held by");
-
-    const stored = new Database(path, { readonly: true });
-    try {
-      expect(
-        stored.query<{ held_by: string | null; state: string }, [string]>(
-          "SELECT state, held_by FROM work WHERE id = ?",
-        ).get(work),
-      ).toEqual({ state: "active", held_by: "dead-holder" });
-      expect(
-        stored.query<{ count: number }, []>(
-          "SELECT count(*) AS count FROM event_log WHERE type = 'work.lease.expire'",
-        ).get()?.count,
-      ).toBe(0);
-    } finally {
-      stored.close();
-    }
-  });
-});
-
 test("214 read-only mode rejects a durable command before it writes", async () => {
   await withFixture(async (fixture) => {
     await runCli(fixture, ["version"]);
@@ -99,7 +64,7 @@ test("214 read-only mode rejects a durable command before it writes", async () =
     expect(result.stderr).toContain('"code":"READ_ONLY"');
     expect(result.stderr).toContain("remove MAESTRO_READ_ONLY");
 
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"), {
       readonly: true,
     });
     try {
@@ -114,33 +79,25 @@ test("214 read-only mode rejects a durable command before it writes", async () =
 
 test("215 read-only mode rejects commands of plugins outside the observer set", async () => {
   await withFixture(async (fixture) => {
-    const result = await runCli(fixture, ["topic", "list"], readOnly);
+    const result = await runCli(fixture, ["hub", "forget", fixture.repo], readOnly);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('"code":"READ_ONLY"');
+    expect(result.stderr).toContain("admits observer verbs only");
   });
 });
 
 test("216 read-only startup does not repair persisted indexes", async () => {
   await withFixture(async (fixture) => {
     await runCli(fixture, ["version"]);
-    const path = join(fixture.repo, ".maestro", "maestro.db");
+    const path = join(fixture.repo, ".maestro", "store.db");
     const database = new Database(path);
     database.run("DELETE FROM search_index_state");
     database.run("INSERT INTO search_index_state(version) VALUES (0)");
     database.run(
-      `INSERT INTO bundles
-       (id, state, directory, spec, notes, verify, created_at, updated_at)
-       VALUES ('observer-bundle', 'archived', '/fixture', 'needle', '', '',
-               '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')`,
+      `INSERT INTO work (id, title, state, created_at, updated_at)
+       VALUES ('w1', 'needle', 'open', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')`,
     );
-    database.run(
-      `INSERT INTO legacy_cards
-       (id, card_type, parent, status, title, record_file, card_yaml, created_at, updated_at, imported_at)
-       VALUES ('legacy-observer', 'task', NULL, 'open', 'legacy needle', 'record.yml',
-               'id: legacy-observer', '2020-01-01T00:00:00.000Z',
-               '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')`,
-    );
-    database.run("DELETE FROM search_index WHERE surface IN ('bundle', '[legacy]')");
+    database.run("DELETE FROM search_index WHERE surface = 'work'");
     database.close();
 
     const result = await runCli(fixture, ["version"], readOnly);
@@ -155,7 +112,7 @@ test("216 read-only startup does not repair persisted indexes", async () => {
       ).toBe(0);
       expect(
         stored.query<{ count: number }, []>(
-          "SELECT count(*) AS count FROM search_index WHERE surface IN ('bundle', '[legacy]')",
+          "SELECT count(*) AS count FROM search_index WHERE surface = 'work'",
         ).get()?.count,
       ).toBe(0);
     } finally {
@@ -166,11 +123,11 @@ test("216 read-only startup does not repair persisted indexes", async () => {
 
 test("217 read-only mode blocks file-first commands before filesystem effects", async () => {
   await withFixture(async (fixture) => {
-    const result = await runCli(fixture, ["bundle", "open", "blocked-bundle"], readOnly);
+    const result = await runCli(fixture, ["topic", "open", "blocked-topic"], readOnly);
 
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('"code":"READ_ONLY"');
-    expect(existsSync(join(fixture.repo, ".maestro", "bundle", "blocked-bundle"))).toBe(false);
+    expect(existsSync(join(fixture.repo, ".maestro", "topic", "blocked-topic"))).toBe(false);
   });
 });
 
@@ -187,7 +144,7 @@ test("218 read-only mode guards lifecycle commands before their special dispatch
 test("617 read-only search fails closed on a stale index and serves a fresh index", async () => {
   await withFixture(async (fixture) => {
     await runCli(fixture, ["work", "add", "observer search needle"]);
-    const path = join(fixture.repo, ".maestro", "maestro.db");
+    const path = join(fixture.repo, ".maestro", "store.db");
     const database = new Database(path);
     database.run("DELETE FROM search_index WHERE surface = 'work'");
     database.run("DELETE FROM search_index_state");
@@ -252,19 +209,13 @@ test("286 observer mode follows registered mutability and defaults fail-closed",
   }
 });
 
-test("455 read-only attention and brief tolerate pre-decision-lifecycle schemas", async () => {
+test("455 read-only brief tolerates pre-decision-lifecycle schemas", async () => {
   await withFixture(async (fixture) => {
     expect((await runCli(fixture, ["version"])).exitCode).toBe(0);
-    const path = join(fixture.repo, ".maestro", "maestro.db");
+    const path = join(fixture.repo, ".maestro", "store.db");
     const database = new Database(path);
-    database.run("ALTER TABLE decisions DROP COLUMN needs_owner");
-    database.run("ALTER TABLE decisions DROP COLUMN review_at");
     database.run("ALTER TABLE decisions DROP COLUMN withdrawn_at");
     database.close();
-
-    const attention = await runCli(fixture, ["attention", "--json"], readOnly);
-    expect(attention.exitCode).toBe(0);
-    expect(attention.stderr).toBe("");
 
     const brief = await runCli(fixture, ["brief"], readOnly);
     expect(brief.exitCode).toBe(0);
@@ -276,8 +227,6 @@ test("455 read-only attention and brief tolerate pre-decision-lifecycle schemas"
         .query<{ name: string }, []>("PRAGMA table_info(decisions)")
         .all()
         .map((column) => column.name);
-      expect(columns).not.toContain("needs_owner");
-      expect(columns).not.toContain("review_at");
       expect(columns).not.toContain("withdrawn_at");
     } finally {
       stored.close();
@@ -285,14 +234,8 @@ test("455 read-only attention and brief tolerate pre-decision-lifecycle schemas"
   });
 });
 
-test("581 read-only mode admits term and memory reads and still refuses their writes", async () => {
+test("581 read-only mode admits memory reads and still refuses their writes", async () => {
   await withFixture(async (fixture) => {
-    await seedTerms(fixture, [{ id: "t1", name: "Lane", definition: "A dispatch shape" }]);
-    const terms = await runCli(fixture, ["term", "list", "--json"], readOnly);
-    expect(terms.exitCode).toBe(0);
-    expect(JSON.parse(terms.stdout).data.terms).toHaveLength(1);
-    expect((await runCli(fixture, ["term", "show", "Lane"], readOnly)).exitCode).toBe(0);
-
     const room = join(fixture.home, "maestro");
     await mkdir(room, { recursive: true });
     expect((await runCliAt(fixture, room, ["memory", "list"])).exitCode).toBe(0);

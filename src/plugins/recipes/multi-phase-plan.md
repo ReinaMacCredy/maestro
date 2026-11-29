@@ -3,9 +3,9 @@
 Use this recipe for work that spans phases, a run of dependent commits, or
 stacked PRs. You own the plan, not the code. The plan is a checklist that its
 runner works unit by unit and the owner audits from the evidence. The plan is
-the deliverable, so do not implement. It lives in a Full bundle, which keeps
-the store records, the handoff, the close and the search the bundle contract
-gives it (`~/maestro/WORKFLOW.md#bundle-contract-tier-full`). Ported from
+the deliverable, so do not implement. It lives in a topic's SPEC.md and
+VERIFY.md, which keep the store records, the checkpoint, the close and the
+snapshot the topic contract gives it (`~/maestro/WORKFLOW.md#topic-contract`). Ported from
 pstack's multi-phase-plan playbook (Lauren Tan, MIT; notice in THIRD_PARTY.md).
 
 ## Steps
@@ -21,10 +21,10 @@ pstack's multi-phase-plan playbook (Lauren Tan, MIT; notice in THIRD_PARTY.md).
 3. Explore in read-only subagents on a mid model, per
    **Guard the Context Window** (PRINCIPLES.md). Each returns file pointers,
    conventions, test commands and entry points, never an inlined dump.
-4. Open the bundle with `maestro bundle open <id> --work <work-id>`. It
+4. Open the topic with `maestro topic open <slug> --work <work-id>`. It
    scaffolds SPEC.md with a `## Units` section and VERIFY.md with the unit
    table.
-5. Write SPEC.md. Fill the bundle contract's sections, then `## Units`.
+5. Write SPEC.md. Fill the topic contract's sections, then `## Units`.
    - Open `## Units` with one sentence on how the units run. They run in
      sequence from one session or as parallel sub-agents on disjoint paths. The
      same sentence names the review-gated units. Merge stays the owner's gate.
@@ -75,17 +75,17 @@ pstack's multi-phase-plan playbook (Lauren Tan, MIT; notice in THIRD_PARTY.md).
 7. Write the plan in short, plain sentences with real symbol and file names,
    no filler and no em dashes. The body is a how-to, and each heading states
    the task or the finding.
-8. Run `maestro bundle check <id>` and fix every line it prints, per
+8. Run `maestro topic check <slug>` and fix every line it prints, per
    **Encode Lessons in Structure** (PRINCIPLES.md).
-9. Hand back. Post the bundle id and the check's output, then stop. Execution
+9. Hand back. Post the topic slug and the check's output, then stop. Execution
    starts only on the owner's explicit go
    (`~/maestro/WORKFLOW.md#authorization-boundaries`). Each unit then runs
    through its own recipe and ends in that recipe's deliver step. At verify,
-   `maestro bundle check <id> --final` confirms every row has a result before
-   the bundle closes.
+   `maestro topic check <slug> --final` confirms every row has a result before
+   the topic closes.
 
 ## Reply
 
-The bundle id. The units with their dependencies, and the review-gated set.
+The topic slug. The units with their dependencies, and the review-gated set.
 What the prototypes proved and what stays unproven. The output of
-`maestro bundle check <id>`.
+`maestro topic check <slug>`.

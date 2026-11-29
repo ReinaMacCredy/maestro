@@ -18,7 +18,7 @@ import {
 async function storeSnapshot(repo: string): Promise<Array<[string, number, string]>> {
   const directory = join(repo, ".maestro");
   const names = (await readdir(directory))
-    .filter((name) => name === "maestro.db" || name === "maestro.db-wal")
+    .filter((name) => name === "store.db" || name === "store.db-wal")
     .sort();
   const entries = await Promise.all(
     names.map(async (name): Promise<[string, number, string]> => {
@@ -27,7 +27,7 @@ async function storeSnapshot(repo: string): Promise<Array<[string, number, strin
     }),
   );
   // SQLite creates an empty -wal sidecar on open (Linux); only a non-empty one is a write.
-  return entries.filter(([name, , content]) => name === "maestro.db" || content !== "");
+  return entries.filter(([name, , content]) => name === "store.db" || content !== "");
 }
 
 async function addBriefWork(
@@ -47,37 +47,12 @@ async function addBriefWork(
   );
 }
 
-async function addRepeatedFailure(
-  fixture: Fixture,
-  repo: string,
-  path: string,
-  title: string,
-  holder: string,
-): Promise<string> {
-  const work = await addBriefWork(fixture, repo, path, title);
-  const environment = {
-    MAESTRO_SESSION_ID: holder,
-    MAESTRO_SESSION_PID: String(process.pid),
-    PATH: path,
-  };
-  expect(
-    (await runInstalledCliAt(fixture, repo, ["work", "start", work], environment)).exitCode,
-  ).toBe(0);
-  for (const note of ["failed: first", "failed: second", "failed: third"]) {
-    expect(
-      (await runInstalledCliAt(fixture, repo, ["work", "note", work, note], environment))
-        .exitCode,
-    ).toBe(0);
-  }
-  return work;
-}
-
 function openRepoDatabase(repo: string): Database {
-  return new Database(join(repo, ".maestro", "maestro.db"));
+  return new Database(join(repo, ".maestro", "store.db"));
 }
 
-function roomMetaRows(room: string): Array<{ key: string; value: string }> {
-  const database = openRepoDatabase(room);
+function hubMetaRows(hub: string): Array<{ key: string; value: string }> {
+  const database = openRepoDatabase(hub);
   try {
     return database
       .query<{ key: string; value: string }, []>("SELECT key, value FROM meta ORDER BY key")
@@ -108,39 +83,39 @@ test("234 install twice leaves the shell startup file byte-identical and writes 
   });
 });
 
-test("267 reinstall preserves OWNER.md and an owner's SLP.md while refreshing managed room files and writing no shellrc", async () => {
+test("267 reinstall preserves OWNER.md and an owner's SLP.md while refreshing managed Hub files and writing no shellrc", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
-    const room = join(fixture.home, "maestro");
+    const hub = join(fixture.home, "maestro");
     const generatedNames = [
       "IDENTITY.md",
       "AGENTS.md",
       "CLAUDE.md",
       "WORKFLOW.md",
-      // room d138: the anti-pattern vocabulary is a shared contract resource,
-      // so the room's copy is the install render and a reinstall refreshes it.
+      // hub:d138: the anti-pattern vocabulary is a shared contract resource,
+      // so the Hub's copy is the install render and a reinstall refreshes it.
       "ANTI_PATTERN.md",
       "PRINCIPLES.md",
       ".claude/settings.json",
     ];
     const firstInstall = new Map(
       await Promise.all(
-        generatedNames.map(async (name) => [name, await readFile(join(room, name), "utf8")] as const),
+        generatedNames.map(async (name) => [name, await readFile(join(hub, name), "utf8")] as const),
       ),
     );
     const ownerEdit = "# OWNER\n\nOwner-authored content survives installs.\n";
-    expect(existsSync(join(room, "SLP.md"))).toBe(false);
-    expect(existsSync(join(room, "shellrc"))).toBe(false);
+    expect(existsSync(join(hub, "SLP.md"))).toBe(false);
+    expect(existsSync(join(hub, "shellrc"))).toBe(false);
     const packEdit = "# SLP v2 Workspace Pack\nOwner pack edit.\n";
-    await writeFile(join(room, "OWNER.md"), ownerEdit);
-    await writeFile(join(room, "SLP.md"), packEdit);
+    await writeFile(join(hub, "OWNER.md"), ownerEdit);
+    await writeFile(join(hub, "SLP.md"), packEdit);
     for (const retired of ["lane.md", "lead.md", "observer.md", "supervisor.md", "observer-watch.sh"]) {
-      await writeFile(join(room, retired), `stale ${retired}\n`);
+      await writeFile(join(hub, retired), `stale ${retired}\n`);
     }
     for (const name of generatedNames) {
       await writeFile(
-        join(room, name),
+        join(hub, name),
         name === ".claude/settings.json" ? "{}\n" : `stale ${name}\n`,
       );
     }
@@ -148,16 +123,16 @@ test("267 reinstall preserves OWNER.md and an owner's SLP.md while refreshing ma
     expect(
       (await runInstalledCliAt(fixture, fixture.repo, ["install"], { PATH: path })).exitCode,
     ).toBe(0);
-    expect(await readFile(join(room, "OWNER.md"), "utf8")).toBe(ownerEdit);
-    expect(await readFile(join(room, "SLP.md"), "utf8")).toBe(packEdit);
+    expect(await readFile(join(hub, "OWNER.md"), "utf8")).toBe(ownerEdit);
+    expect(await readFile(join(hub, "SLP.md"), "utf8")).toBe(packEdit);
     for (const name of generatedNames) {
-      expect(await readFile(join(room, name), "utf8")).toBe(firstInstall.get(name) ?? "");
-      expect(await readFile(join(room, name), "utf8")).not.toContain(`stale ${name}\n`);
+      expect(await readFile(join(hub, name), "utf8")).toBe(firstInstall.get(name) ?? "");
+      expect(await readFile(join(hub, name), "utf8")).not.toContain(`stale ${name}\n`);
     }
     for (const retired of ["lane.md", "lead.md", "observer.md", "supervisor.md", "observer-watch.sh"]) {
-      expect(existsSync(join(room, retired))).toBe(false);
+      expect(existsSync(join(hub, retired))).toBe(false);
     }
-    expect(existsSync(join(room, "shellrc"))).toBe(false);
+    expect(existsSync(join(hub, "shellrc"))).toBe(false);
   });
 });
 
@@ -174,27 +149,27 @@ test("268 first install seeds a neutral OWNER.md", async () => {
   });
 });
 
-test("269 install wires both room harnesses without overwriting OWNER.md", async () => {
+test("269 install wires both Hub harnesses without overwriting OWNER.md", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
-    const room = join(fixture.home, "maestro");
-    const ownerEdit = "# OWNER\n\nRoom harness wiring preserves this owner edit.\n";
-    await writeFile(join(room, "OWNER.md"), ownerEdit);
+    const hub = join(fixture.home, "maestro");
+    const ownerEdit = "# OWNER\n\nHub harness wiring preserves this owner edit.\n";
+    await writeFile(join(hub, "OWNER.md"), ownerEdit);
 
     expect(
       (await runInstalledCliAt(fixture, fixture.repo, ["install"], { PATH: path })).exitCode,
     ).toBe(0);
-    expect(await readFile(join(room, "OWNER.md"), "utf8")).toBe(ownerEdit);
+    expect(await readFile(join(hub, "OWNER.md"), "utf8")).toBe(ownerEdit);
     // 04045420: the Claude hook resolves against $CLAUDE_PROJECT_DIR rather
     // than the cwd; Codex keeps the relative form.
     for (const [harness, configName, hookCommand] of [
       ["claude", "settings.json", 'bun "${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/maestro-record.ts"'],
       ["codex", "hooks.json", "bun .codex/hooks/maestro-record.ts"],
     ] as const) {
-      const hookPath = join(room, `.${harness}`, "hooks", "maestro-record.ts");
+      const hookPath = join(hub, `.${harness}`, "hooks", "maestro-record.ts");
       const config = JSON.parse(
-        await readFile(join(room, `.${harness}`, configName), "utf8"),
+        await readFile(join(hub, `.${harness}`, configName), "utf8"),
       ) as { hooks: Record<string, Array<{ hooks: Array<{ command: string }> }>> };
       expect(await readFile(hookPath, "utf8")).toContain('["maestro", "hook", "record", "--event", event]');
       expect(config.hooks.SessionStart?.at(-1)?.hooks[0]?.command).toBe(hookCommand);
@@ -204,17 +179,17 @@ test("269 install wires both room harnesses without overwriting OWNER.md", async
   });
 });
 
-test("627 reinstall repairs private room and machine-record permissions", async () => {
+test("627 reinstall repairs private Hub and machine-record permissions", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
-    const room = join(fixture.home, "maestro");
-    const privateDirectories = [room, join(room, ".maestro")];
+    const hub = join(fixture.home, "maestro");
+    const privateDirectories = [hub, join(hub, ".maestro")];
     const privateFiles = [
-      join(room, "OWNER.md"),
-      join(room, ".claude", "settings.json"),
-      join(room, "registry"),
-      join(room, ".maestro", "maestro.db"),
+      join(hub, "OWNER.md"),
+      join(hub, ".claude", "settings.json"),
+      join(hub, "registry"),
+      join(hub, ".maestro", "store.db"),
       join(fixture.home, ".maestro", "source.json"),
     ];
     for (const directory of privateDirectories) await chmod(directory, 0o755);
@@ -230,7 +205,7 @@ test("627 reinstall repairs private room and machine-record permissions", async 
       expect((await stat(file)).mode & 0o777).toBe(0o600);
     }
     for (const suffix of ["-wal", "-shm"]) {
-      const sidecar = join(room, ".maestro", `maestro.db${suffix}`);
+      const sidecar = join(hub, ".maestro", `store.db${suffix}`);
       if (existsSync(sidecar)) expect((await stat(sidecar)).mode & 0o777).toBe(0o600);
     }
   });
@@ -265,7 +240,7 @@ test("238 install registers each repository exactly once", async () => {
   });
 });
 
-test("237 brief says every registered repository is running normally in one line", async () => {
+test("237 brief says in one line that no decision waits on the owner in a registered repository", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     await runCli(fixture, ["install"], { PATH: path });
@@ -284,57 +259,11 @@ test("237 brief says every registered repository is running normally in one line
 
     expect(brief.exitCode).toBe(0);
     expect(brief.stderr).toBe("");
-    expect(brief.stdout).toBe("All registered projects are running normally.\n");
+    expect(brief.stdout).toBe("No decision waits on the owner in a registered repository.\n");
     expect(brief.stdout).not.toContain("ordinary alpha progress");
     expect(brief.stdout).not.toContain("ordinary beta progress");
     expect(brief.stdout).not.toContain(await realpath(fixture.repo));
     expect(brief.stdout).not.toContain(await realpath(secondRepo));
-  });
-});
-
-test("239 brief reports detector findings from two repositories without writing either store", async () => {
-  await withFixture(async (fixture) => {
-    const { path } = await prepareInstallFixture(fixture);
-    await runCli(fixture, ["install"], { PATH: path });
-    const secondRepo = join(fixture.root, "open-repo");
-    await mkdir(secondRepo, { recursive: true });
-    await runInstalledCliAt(fixture, secondRepo, ["install"], { PATH: path });
-    await addBriefWork(fixture, fixture.repo, path, "ordinary alpha progress");
-    await addBriefWork(fixture, secondRepo, path, "ordinary beta progress");
-    const alpha = await addRepeatedFailure(
-      fixture,
-      fixture.repo,
-      path,
-      "alpha repeatedly failing",
-      "alpha-holder",
-    );
-    const beta = await addRepeatedFailure(
-      fixture,
-      secondRepo,
-      path,
-      "beta repeatedly failing",
-      "beta-holder",
-    );
-    const before = [await storeSnapshot(fixture.repo), await storeSnapshot(secondRepo)];
-
-    const brief = await runInstalledCliAt(
-      fixture,
-      join(fixture.home, "maestro"),
-      ["brief"],
-      { MAESTRO_READ_ONLY: "1", PATH: path },
-    );
-
-    expect(brief.exitCode).toBe(0);
-    expect(brief.stderr).toBe("");
-    expect(brief.stdout).toContain(
-      `${await realpath(fixture.repo)}: attention REPEATED_FAILURE work ${alpha}`,
-    );
-    expect(brief.stdout).toContain(
-      `${await realpath(secondRepo)}: attention REPEATED_FAILURE work ${beta}`,
-    );
-    expect(brief.stdout).not.toContain("ordinary alpha progress");
-    expect(brief.stdout).not.toContain("ordinary beta progress");
-    expect([await storeSnapshot(fixture.repo), await storeSnapshot(secondRepo)]).toEqual(before);
   });
 });
 
@@ -363,63 +292,7 @@ test("240 brief names a deleted registered repository and continues", async () =
   });
 });
 
-test("418 brief reports HUMAN_DECISION_REQUIRED and omits ordinary progress", async () => {
-  await withFixture(async (fixture) => {
-    const { path } = await prepareInstallFixture(fixture);
-    await runCli(fixture, ["install"], { PATH: path });
-    await addBriefWork(fixture, fixture.repo, path, "ordinary decision progress");
-    const work = await addBriefWork(fixture, fixture.repo, path, "owner decision needed");
-    const decision = idFrom(
-      await runInstalledCliAt(
-        fixture,
-        fixture.repo,
-        ["decision", "draft", "choose owner boundary", "--needs-owner", "--work", work],
-        { PATH: path },
-      ),
-    );
-
-    const brief = await runInstalledCliAt(
-      fixture,
-      join(fixture.home, "maestro"),
-      ["brief"],
-      { MAESTRO_READ_ONLY: "1", PATH: path },
-    );
-    expect(brief.exitCode).toBe(0);
-    expect(brief.stdout).toContain(
-      `${await realpath(fixture.repo)}: attention HUMAN_DECISION_REQUIRED decision ${decision}`,
-    );
-    expect(brief.stdout).not.toContain("ordinary decision progress");
-  });
-});
-
-test("253 brief reports REPEATED_FAILURE and omits ordinary in-progress work", async () => {
-  await withFixture(async (fixture) => {
-    const { path } = await prepareInstallFixture(fixture);
-    await runCli(fixture, ["install"], { PATH: path });
-    await addBriefWork(fixture, fixture.repo, path, "ordinary retry progress");
-    const work = await addRepeatedFailure(
-      fixture,
-      fixture.repo,
-      path,
-      "repeatedly failing lane",
-      "failure-holder",
-    );
-
-    const brief = await runInstalledCliAt(
-      fixture,
-      join(fixture.home, "maestro"),
-      ["brief"],
-      { MAESTRO_READ_ONLY: "1", PATH: path },
-    );
-    expect(brief.exitCode).toBe(0);
-    expect(brief.stdout).toContain(
-      `${await realpath(fixture.repo)}: attention REPEATED_FAILURE work ${work}`,
-    );
-    expect(brief.stdout).not.toContain("ordinary retry progress");
-  });
-});
-
-test("241 install moves the four method skills into the room and links only those into Claude", async () => {
+test("241 install moves the four method skills into the Hub and links only those into Claude", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     const unrelatedAgentSkill = join(fixture.home, ".agents", "skills", "unrelated", "SKILL.md");
@@ -438,9 +311,9 @@ test("241 install moves the four method skills into the room and links only thos
     const installed = await runCli(fixture, ["install"], { PATH: path });
 
     expect(installed.exitCode).toBe(0);
-    for (const name of ["maestro-bundle", "maestro-design", "maestro-work", "maestro-verify"]) {
-      const roomSkill = join(fixture.home, "maestro", "skills", name, "SKILL.md");
-      expect(await readFile(roomSkill, "utf8")).toMatch(
+    for (const name of ["maestro-topic", "maestro-design", "maestro-work", "maestro-verify"]) {
+      const hubSkill = join(fixture.home, "maestro", "skills", name, "SKILL.md");
+      expect(await readFile(hubSkill, "utf8")).toMatch(
         /<!-- maestro-skill-version: [0-9a-f]{40} -->/,
       );
       expect(await realpath(join(fixture.home, ".claude", "skills", name))).toBe(
@@ -490,7 +363,7 @@ test("442 install preserves review-date frontmatter in every method skill", asyn
     const installed = await runCli(fixture, ["install"], { PATH: path });
 
     expect(installed.exitCode).toBe(0);
-    for (const name of ["maestro-bundle", "maestro-design", "maestro-work", "maestro-verify"]) {
+    for (const name of ["maestro-topic", "maestro-design", "maestro-work", "maestro-verify"]) {
       const skill = await readFile(
         join(fixture.home, "maestro", "skills", name, "SKILL.md"),
         "utf8",
@@ -507,28 +380,28 @@ test("442 install preserves review-date frontmatter in every method skill", asyn
   });
 });
 
-test("243 install initializes the room store without turning the room into a git repository", async () => {
+test("243 install initializes the Hub store without turning the Hub into a git repository", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     const installed = await runCli(fixture, ["install"], { PATH: path });
-    const room = join(fixture.home, "maestro");
+    const hub = join(fixture.home, "maestro");
 
     expect(installed.exitCode).toBe(0);
-    expect((await runTool(["git", "rev-parse", "--show-toplevel"], room)).exitCode).not.toBe(0);
-    expect(await Bun.file(join(room, ".git")).exists()).toBe(false);
-    expect(await Bun.file(join(room, ".maestro", "maestro.db")).exists()).toBe(true);
-    expect(await Bun.file(join(fixture.home, ".maestro", "maestro.db")).exists()).toBe(false);
+    expect((await runTool(["git", "rev-parse", "--show-toplevel"], hub)).exitCode).not.toBe(0);
+    expect(await Bun.file(join(hub, ".git")).exists()).toBe(false);
+    expect(await Bun.file(join(hub, ".maestro", "store.db")).exists()).toBe(true);
+    expect(await Bun.file(join(fixture.home, ".maestro", "store.db")).exists()).toBe(false);
 
     const added = await runInstalledCliAt(
       fixture,
-      room,
+      hub,
       ["work", "add", "unassigned owner idea"],
       { PATH: path },
     );
     expect(added.exitCode).toBe(0);
     const shown = await runInstalledCliAt(
       fixture,
-      room,
+      hub,
       ["work", "show", idFrom(added)],
       { MAESTRO_READ_ONLY: "1", PATH: path },
     );
@@ -536,61 +409,66 @@ test("243 install initializes the room store without turning the room into a git
   });
 });
 
-test("492 install records and backfills one idempotent room-store fact", async () => {
+test("492 install records and backfills one idempotent Hub-store fact", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
-    const room = join(fixture.home, "maestro");
+    const hub = join(fixture.home, "maestro");
 
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
-    expect(roomMetaRows(room)).toEqual([{ key: "kind", value: "room" }]);
+    expect(hubMetaRows(hub)).toEqual([{ key: "kind", value: "hub" }]);
 
     expect(
       (await runInstalledCliAt(fixture, fixture.repo, ["install"], { PATH: path })).exitCode,
     ).toBe(0);
-    expect(roomMetaRows(room)).toEqual([{ key: "kind", value: "room" }]);
+    expect(hubMetaRows(hub)).toEqual([{ key: "kind", value: "hub" }]);
 
-    const database = openRepoDatabase(room);
+    const database = openRepoDatabase(hub);
     database.query("DELETE FROM meta WHERE key = 'kind'").run();
     database.close();
-    expect(roomMetaRows(room)).toEqual([]);
+    expect(hubMetaRows(hub)).toEqual([]);
 
     expect(
       (await runInstalledCliAt(fixture, fixture.repo, ["install"], { PATH: path })).exitCode,
     ).toBe(0);
-    expect(roomMetaRows(room)).toEqual([{ key: "kind", value: "room" }]);
+    expect(hubMetaRows(hub)).toEqual([{ key: "kind", value: "hub" }]);
   });
 });
 
-test("493 isRoom rejects repository and unmarked bare stores", async () => {
+test("493 isHub rejects repository and unmarked bare stores and a store still marked with the older kind (d925 R11)", async () => {
   await withFixture(async (fixture) => {
     expect((await runCli(fixture, ["version"])).exitCode).toBe(0);
-    const roomModule = await import("../src/plugins/room.ts") as unknown as {
-      isRoom?: (database: Database) => boolean;
+    const hubModule = await import("../src/plugins/hub-files.ts") as unknown as {
+      isHub?: (database: Database) => boolean;
     };
-    expect(roomModule.isRoom).toBeFunction();
+    expect(hubModule.isHub).toBeFunction();
 
     const repository = openRepoDatabase(fixture.repo);
-    expect(roomModule.isRoom?.(repository)).toBe(false);
+    expect(hubModule.isHub?.(repository)).toBe(false);
     repository.close();
 
-    const bareRoom = join(fixture.home, "maestro");
-    await mkdir(join(bareRoom, ".maestro"), { recursive: true });
-    new Database(join(bareRoom, ".maestro", "maestro.db")).close();
-    const bare = openRepoDatabase(bareRoom);
-    expect(roomModule.isRoom?.(bare)).toBe(false);
+    const bareHub = join(fixture.home, "maestro");
+    await mkdir(join(bareHub, ".maestro"), { recursive: true });
+    new Database(join(bareHub, ".maestro", "store.db")).close();
+    const bare = openRepoDatabase(bareHub);
+    expect(hubModule.isHub?.(bare)).toBe(false);
+    bare.exec("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+    bare.query("INSERT INTO meta (key, value) VALUES ('kind', 'room')").run();
+    expect(hubModule.isHub?.(bare)).toBe(false);
+    bare.query("UPDATE meta SET value = 'hub' WHERE key = 'kind'").run();
+    expect(hubModule.isHub?.(bare)).toBe(true);
     bare.close();
   });
 });
 
-test("494 room mark refuses an ordinary repository command path", async () => {
+test("494 hub mark refuses an ordinary repository command path", async () => {
   await withFixture(async (fixture) => {
-    const marked = await runCli(fixture, ["room", "mark"]);
+    const marked = await runCli(fixture, ["hub", "mark"]);
 
     expect(marked.exitCode).toBe(1);
     expect(JSON.parse(marked.stderr)).toMatchObject({
       error: {
-        code: "ROOM_MARK_INTERNAL",
-        message: "room mark is reserved for the room-scaffolding code path",
+        code: "HUB_MARK_INTERNAL",
+        message: "hub mark is reserved for the Hub scaffolding code path",
       },
     });
     const database = openRepoDatabase(fixture.repo);
@@ -602,11 +480,11 @@ test("494 room mark refuses an ordinary repository command path", async () => {
   });
 });
 
-test("495 repository wiring verbs refuse a marked room without changing it", async () => {
+test("495 repository wiring verbs refuse a marked Hub without changing it", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
-    const room = join(fixture.home, "maestro");
+    const hub = join(fixture.home, "maestro");
     const files = [
       "AGENTS.md",
       "CLAUDE.md",
@@ -615,23 +493,23 @@ test("495 repository wiring verbs refuse a marked room without changing it", asy
     ];
     const beforeFiles = new Map(
       await Promise.all(
-        files.map(async (name) => [name, await readFile(join(room, name), "utf8")] as const),
+        files.map(async (name) => [name, await readFile(join(hub, name), "utf8")] as const),
       ),
     );
-    const beforeStore = (await storeSnapshot(room)).map(([name, , content]) => [name, content]);
+    const beforeStore = (await storeSnapshot(hub)).map(([name, , content]) => [name, content]);
     const message =
       "~/maestro is the Hub, not a repository; run maestro install from a repository checkout, which maintains the Hub";
 
     for (const verb of ["install", "update", "uninstall"]) {
-      const refused = await runInstalledCliAt(fixture, room, [verb], { PATH: path });
+      const refused = await runInstalledCliAt(fixture, hub, [verb], { PATH: path });
       expect(refused.exitCode).toBe(1);
       expect(JSON.parse(refused.stderr)).toMatchObject({
-        error: { code: "INSTALL_IN_ROOM", message },
+        error: { code: "INSTALL_IN_HUB", message },
       });
       for (const name of files) {
-        expect(await readFile(join(room, name), "utf8")).toBe(beforeFiles.get(name)!);
+        expect(await readFile(join(hub, name), "utf8")).toBe(beforeFiles.get(name)!);
       }
-      expect((await storeSnapshot(room)).map(([name, , content]) => [name, content])).toEqual(
+      expect((await storeSnapshot(hub)).map(([name, , content]) => [name, content])).toEqual(
         beforeStore,
       );
     }

@@ -10,15 +10,7 @@ import {
   runCliAt,
   withFixture,
   type Fixture,
-  recordedPrompts,
 } from "./helpers.ts";
-
-function sessionEnvironment(id: string, pid = process.pid): Record<string, string> {
-  return {
-    MAESTRO_SESSION_ID: id,
-    MAESTRO_SESSION_PID: String(pid),
-  };
-}
 
 async function linkedWorktree(fixture: Fixture, name: string): Promise<string> {
   await initializeGitRepository(fixture.repo);
@@ -39,28 +31,6 @@ test("B3.1 work is shared between the main checkout and a linked worktree", asyn
     const listedInWorktree = await runCliAt(fixture, worktree, ["work", "list"]);
     expect(listedInWorktree.stdout).toContain("from linked");
     expect(listedInWorktree.stdout).toContain("from main");
-  });
-});
-
-test("B3.2 prompt records are shared across worktrees", async () => {
-  await withFixture(async (fixture) => {
-    const worktree = await linkedWorktree(fixture, "linked-session");
-    expect(
-      (
-        await runCli(fixture, ["hook", "record", "--event", "SessionStart"], {
-          ...sessionEnvironment("main-target"),
-        })
-      ).exitCode,
-    ).toBe(0);
-    const submitted = await runCliAt(
-      fixture,
-      worktree,
-      ["hook", "record", "--event", "UserPromptSubmit"],
-      sessionEnvironment("main-target"),
-      JSON.stringify({ prompt: "cross-worktree prompt" }),
-    );
-    expect(submitted.exitCode).toBe(0);
-    expect(recordedPrompts(fixture, "")).toContain("cross-worktree prompt");
   });
 });
 
@@ -112,10 +82,10 @@ test("B3.3 shared stores stay isolated between repositories", async () => {
     expect(secondSeparateList.stdout).toContain("second separate item");
     expect(secondSeparateList.stdout).not.toContain("first separate item");
     expect(
-      await Bun.file(join(dirname(firstGitDirectory), ".maestro", "maestro.db")).exists(),
+      await Bun.file(join(dirname(firstGitDirectory), ".maestro", "store.db")).exists(),
     ).toBeTrue();
     expect(
-      await Bun.file(join(dirname(secondGitDirectory), ".maestro", "maestro.db")).exists(),
+      await Bun.file(join(dirname(secondGitDirectory), ".maestro", "store.db")).exists(),
     ).toBeTrue();
 
     const brokenRepo = join(fixture.root, "broken-git-indirection");
@@ -123,7 +93,7 @@ test("B3.3 shared stores stay isolated between repositories", async () => {
     await writeFile(join(brokenRepo, ".git"), "gitdir: /definitely/missing/maestro-git-dir\n");
     const broken = await runCliAt(fixture, brokenRepo, ["work", "list"]);
     expect(broken.exitCode).not.toBe(0);
-    expect(await Bun.file(join(brokenRepo, ".maestro", "maestro.db")).exists()).toBeFalse();
+    expect(await Bun.file(join(brokenRepo, ".maestro", "store.db")).exists()).toBeFalse();
 
     const outsideRepo = join(fixture.root, "outside-git-at-filesystem-boundary");
     const fakeBin = join(fixture.root, "fake-git-bin");
@@ -147,7 +117,7 @@ test("B3.3 shared stores stay isolated between repositories", async () => {
       PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
     });
     expect(filesystemBoundary.exitCode).toBe(0);
-    expect(await Bun.file(join(outsideRepo, ".maestro", "maestro.db")).exists()).toBeTrue();
+    expect(await Bun.file(join(outsideRepo, ".maestro", "store.db")).exists()).toBeTrue();
   });
 });
 
@@ -157,7 +127,7 @@ test("B3.4 a linked-worktree private store is silent on commands, reported by do
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCliAt(fixture, worktree, ["install"], { PATH: path })).exitCode).toBe(0);
 
-    const privateStore = join(worktree, ".maestro", "maestro.db");
+    const privateStore = join(worktree, ".maestro", "store.db");
     const original = "stage-one-private-store";
     await writeFile(privateStore, original);
 

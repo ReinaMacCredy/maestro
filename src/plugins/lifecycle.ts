@@ -1,13 +1,12 @@
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CliError, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin } from "../kernel/loader.ts";
-import { resolveStoreLocation } from "../kernel/store.ts";
+import { olderStorePath, openReadOnly, resolveStoreLocation, storeFile, tableExists } from "../kernel/store.ts";
 import { warnBeforeRuntimeActivation } from "./activation-scan.ts";
-import { lessonsPendingLine } from "./attention.ts";
 import {
   agentDirectories,
   codexHookTrustRecorded,
@@ -20,9 +19,11 @@ import {
   uninstallRepo,
 } from "./install.ts";
 import { readInstallStamp } from "./install-stamp.ts";
-import { resolveHomeDirectory } from "./home.ts";
+import { rebuildStores, type StoreReport } from "./migrate.ts";
+import { resolveHomeDirectory, samePath } from "./home.ts";
 import { bufferFactsLine } from "./memory.ts";
-import { installInRoomMessage, isRoom, scaffoldRoom } from "./room.ts";
+import { cwdIsHub, installInHubMessage, scaffoldHub } from "./hub-files.ts";
+import { formatStaleInstructions, staleInstructions } from "./stale-instructions.ts";
 import { formatSkillSync, materializeSkills, skillNames } from "./skills.ts";
 import { readSourceRecord } from "./source-record.ts";
 
@@ -52,22 +53,8 @@ function runtimeRoot(home: string): string {
   return join(home, ".maestro", "runtime");
 }
 
-function cwdIsRoom(cwd: string): boolean {
-  let database: Database | null = null;
-  try {
-    const store = resolveStoreLocation(cwd);
-    if (!existsSync(store.path)) return false;
-    database = new Database(store.path, { readonly: true, strict: true });
-    return isRoom(database);
-  } catch {
-    return false;
-  } finally {
-    database?.close();
-  }
-}
-
-function refuseRepositoryWiringInRoom(cwd: string): void {
-  if (cwdIsRoom(cwd)) throw new CliError("INSTALL_IN_ROOM", installInRoomMessage);
+function refuseRepositoryWiringInHub(cwd: string): void {
+  if (cwdIsHub(cwd)) throw new CliError("INSTALL_IN_HUB", installInHubMessage);
 }
 
 async function command(cwd: string, args: string[]): Promise<CommandResult> {
@@ -178,8 +165,31 @@ async function fastForwardToNewestTag(source: string): Promise<void> {
   }
 }
 
+// A store that failed to rebuild must not hide the other's result, and 0.128.0's update prints only the stderr of a failed after-swap.
+async function rebuildReport(): Promise<StoreReport[]> {
+  const reports = await rebuildStores(resolve(process.cwd()), homeDirectory());
+  const failed = reports.find((report) => report.state === "failed");
+  if (failed === undefined) return reports;
+  for (const report of reports) for (const line of report.lines) process.stderr.write(`${line}\n`);
+  throw failed.error;
+}
+
+const changedStores = (reports: readonly StoreReport[]) =>
+  reports.filter((report) => report.state !== "current").flatMap((report) => report.lines);
+
 async function update(): Promise<CliResult> {
-  refuseRepositoryWiringInRoom(resolve(process.cwd()));
+  const reports = await rebuildReport();
+  try {
+    const result = await updateRuntime();
+    return { ...result, text: [...reports.flatMap((report) => report.lines), result.text].join("\n") };
+  } catch (error) {
+    for (const line of changedStores(reports)) process.stderr.write(`${line}\n`);
+    throw error;
+  }
+}
+
+async function updateRuntime(): Promise<CliResult> {
+  refuseRepositoryWiringInHub(resolve(process.cwd()));
   const home = homeDirectory();
   const source = await requireSource(home);
   const runtime = runtimeRoot(home);
@@ -438,50 +448,13 @@ async function codexTrustCheck(repo: string, home: string): Promise<string> {
     : "codex hooks: unverified (Codex trust hash contract unavailable; run /hooks in Codex to verify)";
 }
 
-// A repo migrating off the Rust build still carries .maestro/store.sqlite next to
-// the new store. Nothing else mentions it, so a migrating user reads an empty
-// work list and concludes their history is gone (d35).
-function legacyStoreCheck(storePath: string): string | null {
-  const legacyPath = join(dirname(storePath), "store.sqlite");
-  if (!existsSync(legacyPath)) return null;
-  let legacy: Database | null = null;
-  let imported: Database | null = null;
-  try {
-    legacy = new Database(legacyPath, { readonly: true, strict: true });
-    const cards = legacy
-      .query<{ count: number }, []>("SELECT count(*) AS count FROM cards")
-      .get()?.count ?? 0;
-    if (cards === 0) return null;
-    if (existsSync(storePath)) {
-      imported = new Database(storePath, { readonly: true, strict: true });
-      const present = imported
-        .query<{ name: string }, []>(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'legacy_cards'",
-        )
-        .get();
-      const alreadyImported = present
-        ? (imported
-          .query<{ count: number }, []>("SELECT count(*) AS count FROM legacy_cards")
-          .get()?.count ?? 0)
-        : 0;
-      if (alreadyImported > 0) return `legacy store: imported (${alreadyImported} card(s))`;
-    }
-    return `legacy store: ${cards} card(s) not imported`;
-  } catch {
-    return null;
-  } finally {
-    legacy?.close();
-    imported?.close();
-  }
-}
-
 async function afterSwap(): Promise<CliResult> {
   const home = homeDirectory();
   const stamp = await readInstallStamp(resolve(import.meta.dir, "..", ".."));
-  const lines: string[] = [];
+  const lines = changedStores(await rebuildReport());
   if (stamp.status === "valid") lines.push(formatSkillSync(await materializeSkills(home, stamp.stamp.commit)));
   lines.push(...(await retireSlpFiles(home, resolve(process.cwd()))).lines);
-  await scaffoldRoom(home);
+  await scaffoldHub(home);
   await retireAgentFiles(agentDirectories(home));
   return { data: { refreshed: true }, text: lines.join("\n") };
 }
@@ -493,8 +466,8 @@ async function doctor(): Promise<CliResult> {
   const checks: string[] = [];
   const issues: DoctorIssue[] = [];
   const installFix = "run maestro install from the Maestro source checkout";
-  const room = cwdIsRoom(repo);
-  const roomFix =
+  const inHub = cwdIsHub(repo);
+  const hubFix =
     "run maestro install or maestro update from a registered repository checkout (registry lists them)";
   const now = new Date();
   const today = [
@@ -571,21 +544,21 @@ async function doctor(): Promise<CliResult> {
     }
   }
 
-  if (room) {
+  if (inHub) {
     let filesHealthy = true;
     for (const name of ["IDENTITY.md", "AGENTS.md", "CLAUDE.md", "OWNER.md"]) {
       const path = join(repo, name);
       if (!existsSync(path)) {
         filesHealthy = false;
-        issues.push({ component: "room", fix: roomFix, message: `missing room file: ${path}` });
+        issues.push({ component: "hub", fix: hubFix, message: `missing Hub file: ${path}` });
       }
     }
-    if (filesHealthy) checks.push("room files: ok");
+    if (filesHealthy) checks.push("Hub files: ok");
     const registry = join(repo, "registry");
     if (existsSync(registry)) {
-      checks.push("room registry: ok");
+      checks.push("Hub registry: ok");
     } else {
-      issues.push({ component: "room", fix: roomFix, message: `missing room registry: ${registry}` });
+      issues.push({ component: "hub", fix: hubFix, message: `missing Hub registry: ${registry}` });
     }
 
     let hooksHealthy = true;
@@ -595,7 +568,7 @@ async function doctor(): Promise<CliResult> {
     ]) {
       if (!existsSync(path)) {
         hooksHealthy = false;
-        issues.push({ component: "room", fix: roomFix, message: `missing room hook: ${path}` });
+        issues.push({ component: "hub", fix: hubFix, message: `missing Hub hook: ${path}` });
       }
     }
     for (const path of [
@@ -606,13 +579,13 @@ async function doctor(): Promise<CliResult> {
       if (!settings || !JSON.stringify(settings).includes("maestro-record.ts")) {
         hooksHealthy = false;
         issues.push({
-          component: "room",
-          fix: roomFix,
-          message: `missing room hook settings: ${path}`,
+          component: "hub",
+          fix: hubFix,
+          message: `missing Hub hook settings: ${path}`,
         });
       }
     }
-    if (hooksHealthy) checks.push("room hooks: ok");
+    if (hooksHealthy) checks.push("Hub hooks: ok");
   } else {
     const wiringPaths = [
       join(repo, ".claude", "hooks", "maestro-record.ts"),
@@ -640,44 +613,54 @@ async function doctor(): Promise<CliResult> {
     if (!issues.some((issue) => issue.component === "wiring")) checks.push("wiring: ok");
     checks.push(await codexTrustCheck(repo, home));
   }
-  const roomRoot = room ? repo : join(home, "maestro");
-  const roomSettings = await readJsonObject(join(roomRoot, ".claude", "settings.json"));
-  const roomPermissions = roomSettings?.permissions;
-  const roomDeny = roomPermissions && typeof roomPermissions === "object" &&
-      !Array.isArray(roomPermissions)
-    ? (roomPermissions as Record<string, unknown>).deny
+  const hubRoot = inHub ? repo : join(home, "maestro");
+  const hubSettings = await readJsonObject(join(hubRoot, ".claude", "settings.json"));
+  const hubPermissions = hubSettings?.permissions;
+  const hubDeny = hubPermissions && typeof hubPermissions === "object" &&
+      !Array.isArray(hubPermissions)
+    ? (hubPermissions as Record<string, unknown>).deny
     : null;
-  const roomDenyHealthy = Array.isArray(roomDeny) &&
-    roomDeny.includes("Agent") && roomDeny.includes("Task");
+  const hubDenyHealthy = Array.isArray(hubDeny) &&
+    hubDeny.includes("Agent") && hubDeny.includes("Task");
   checks.push(
-    `room deny list: ${roomDenyHealthy ? "ok" : "missing"}`,
+    `Hub deny list: ${hubDenyHealthy ? "ok" : "missing"}`,
   );
-  if (room && !roomDenyHealthy) {
-    issues.push({ component: "room", fix: roomFix, message: "room deny list is missing" });
+  if (inHub && !hubDenyHealthy) {
+    issues.push({ component: "hub", fix: hubFix, message: "Hub deny list is missing" });
   }
 
   const storeLocation = resolveStoreLocation(repo);
   const storePath = storeLocation.path;
-  let lessons = "";
   if (storeLocation.orphanPath) {
     checks.push(`orphan store: ${storeLocation.orphanPath} left untouched`);
   }
-  if (!existsSync(storePath)) {
+  const olderStore = existsSync(storePath) ? null : olderStorePath(storePath);
+  if (olderStore) {
+    issues.push({
+      component: "store",
+      fix: "run maestro update",
+      message: `${olderStore} was written by an older Maestro and has not been rebuilt into ${storePath}`,
+    });
+  } else if (!existsSync(storePath)) {
     issues.push({ component: "store", fix: "run maestro install", message: `store is missing: ${storePath}` });
   } else {
     try {
-      const database = new Database(storePath, { readonly: true, strict: true });
+      const database = openReadOnly(storePath);
       const tables = database
         .query<{ count: number }, []>(
           "SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
         )
         .get();
-      lessons = lessonsPendingLine(database);
+      const archive = archiveRecord(database);
       database.close();
       checks.push(`store: ok (${tables?.count ?? 0} tables)`);
-      const legacy = legacyStoreCheck(storePath);
-      if (legacy) checks.push(legacy);
-      if (lessons) checks.push(lessons);
+      if (archive && existsSync(archive.path) && sha256(await readFile(archive.path)) !== archive.sha256) {
+        issues.push({
+          component: "archive",
+          fix: "read them with the older release, or move store.db away and run maestro update again to rebuild from the archive",
+          message: `${archive.path} changed after the rebuild (an older Maestro wrote to it); those writes are not in ${storePath}`,
+        });
+      }
     } catch (error) {
       issues.push({
         component: "store",
@@ -687,24 +670,49 @@ async function doctor(): Promise<CliResult> {
     }
   }
 
+  const registry = join(home, "maestro", "registry");
+  const registered = existsSync(registry) ? (await readFile(registry, "utf8")).split(/\r?\n/).filter(Boolean) : [];
+  for (const other of registered) {
+    const otherStore = join(other, ".maestro", storeFile);
+    if (!samePath(other, repo) && !existsSync(otherStore) && olderStorePath(otherStore)) {
+      checks.push(`not rebuilt: ${other}; run maestro update there`);
+    }
+  }
+
   const buffer = bufferFactsLine(home);
   if (buffer) checks.push(buffer);
+  const stale = staleInstructions(home, repo);
 
   if (issues.length > 0) {
-    const notes = [lessons, buffer].filter((line) => line !== "");
+    const advice = [buffer, stale.length > 0 ? `stale instructions (${stale.length})` : ""].filter(Boolean);
     throw new CliError(
       "DOCTOR_ISSUES",
       issues.map((issue) => `${issue.component}: ${issue.message}; fix: ${issue.fix}`).join(" | ") +
-        (notes.length > 0 ? ` (also, not issues: ${notes.join("; ")})` : ""),
-      { checks, issues },
+        (advice.length > 0 ? ` (also, not issues: ${advice.join("; ")})` : ""),
+      { checks, issues, stale },
     );
   }
-  return { data: { checks, healthy: true }, text: `doctor: healthy\n${checks.join("\n")}` };
+  return {
+    data: { checks, healthy: true, stale },
+    text: ["doctor: healthy", ...checks, ...formatStaleInstructions(stale)].join("\n"),
+  };
+}
+
+function archiveRecord(database: Database): { path: string; sha256: string } | null {
+  if (!tableExists(database, "meta")) return null;
+  const value = (key: string) => database.query<{ value: string }, [string]>("SELECT value FROM meta WHERE key = ?").get(key)?.value;
+  const path = value("migration.archive_path");
+  const sha256 = value("migration.archive_sha256");
+  return path && sha256 ? { path, sha256 } : null;
+}
+
+function sha256(bytes: Uint8Array): string {
+  return new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 }
 
 async function uninstall(): Promise<CliResult> {
   const repo = resolve(process.cwd());
-  refuseRepositoryWiringInRoom(repo);
+  refuseRepositoryWiringInHub(repo);
   const removed = await uninstallRepo(repo);
   removed.push(...await retireAgentFiles(agentDirectories(homeDirectory())));
   const leftovers = await retireSlpFiles(homeDirectory(), repo);
@@ -730,7 +738,7 @@ export const lifecyclePlugin: BuiltInPlugin = {
     );
     context.effect(() =>
       context.cli.register("uninstall", () => uninstall(), {
-        description: "Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.",
+        description: "Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro hub forget <path>.",
       })
     );
     context.effect(() =>

@@ -1,61 +1,29 @@
-index sqlite_autoindex_attention_1
-  (implicit)
-index sqlite_autoindex_bundle_work_1
-  (implicit)
-index sqlite_autoindex_bundles_1
-  (implicit)
 index sqlite_autoindex_decisions_1
   (implicit)
 index sqlite_autoindex_id_counters_1
   (implicit)
-index sqlite_autoindex_legacy_cards_1
+index sqlite_autoindex_memory_1
   (implicit)
-index sqlite_autoindex_legacy_decisions_1
-  (implicit)
-index sqlite_autoindex_legacy_files_1
-  (implicit)
-index sqlite_autoindex_lessons_1
-  (implicit)
-index sqlite_autoindex_memory_facts_1
-  (implicit)
-index sqlite_autoindex_memory_facts_2
+index sqlite_autoindex_memory_2
   (implicit)
 index sqlite_autoindex_meta_1
   (implicit)
-index sqlite_autoindex_terms_1
+index sqlite_autoindex_topic_work_1
   (implicit)
-index sqlite_autoindex_terms_2
+index sqlite_autoindex_topics_1
   (implicit)
 index sqlite_autoindex_work_1
   (implicit)
-index sqlite_autoindex_work_blockers_1
-  (implicit)
-table attention
-  CREATE TABLE attention ( id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, fingerprint TEXT NOT NULL UNIQUE, subject_work TEXT, subject_session TEXT, packet TEXT NOT NULL, created_at TEXT NOT NULL )
-table bundle_work
-  CREATE TABLE bundle_work ( bundle_id TEXT NOT NULL REFERENCES bundles(id), work_id TEXT NOT NULL, PRIMARY KEY(bundle_id, work_id) )
-table bundles
-  CREATE TABLE bundles ( id TEXT PRIMARY KEY, state TEXT NOT NULL CHECK(state IN ('active', 'archived')), directory TEXT NOT NULL, spec TEXT, notes TEXT, verify TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL , paused_at TEXT)
 table decisions
-  CREATE TABLE decisions ( id TEXT PRIMARY KEY, text TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('draft', 'locked', 'superseded')), parent_id TEXT REFERENCES decisions(id), work_id TEXT REFERENCES work(id), supersedes_id TEXT REFERENCES decisions(id), superseded_by_id TEXT REFERENCES decisions(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL , rationale TEXT, needs_owner INTEGER NOT NULL DEFAULT 0, dissent TEXT, review_at TEXT, withdrawn_at TEXT, withdraw_reason TEXT)
+  CREATE TABLE decisions ( id TEXT PRIMARY KEY, text TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('waiting', 'locked', 'superseded', 'withdrawn')), parent_id TEXT REFERENCES decisions(id), work_id TEXT REFERENCES work(id), supersedes_id TEXT REFERENCES decisions(id), superseded_by_id TEXT REFERENCES decisions(id), rationale TEXT, dissent TEXT, withdrawn_at TEXT, withdraw_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table event_log
   CREATE TABLE event_log ( id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, entity_type TEXT, entity_id TEXT, session_id TEXT, payload TEXT NOT NULL, created_at TEXT NOT NULL )
 table id_counters
   CREATE TABLE id_counters (prefix TEXT PRIMARY KEY, value INTEGER NOT NULL)
-table legacy_cards
-  CREATE TABLE legacy_cards ( id TEXT PRIMARY KEY NOT NULL, source TEXT NOT NULL DEFAULT 'store', card_type TEXT NOT NULL, parent TEXT, status TEXT NOT NULL, title TEXT NOT NULL, record_file TEXT NOT NULL, card_yaml TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, imported_at TEXT NOT NULL )
-table legacy_decisions
-  CREATE TABLE legacy_decisions ( id TEXT PRIMARY KEY NOT NULL, source TEXT NOT NULL DEFAULT 'store', card_id TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, source_path TEXT NOT NULL, decision_yaml TEXT NOT NULL )
-table legacy_files
-  CREATE TABLE legacy_files ( card_id TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'store', path TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, text_content TEXT, PRIMARY KEY (card_id, path), FOREIGN KEY (card_id) REFERENCES legacy_cards(id) ON DELETE CASCADE )
-table lessons
-  CREATE TABLE lessons ( id TEXT PRIMARY KEY, target TEXT NOT NULL, happened TEXT NOT NULL, expected TEXT NOT NULL, why TEXT NOT NULL, evidence TEXT NOT NULL, project TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending', 'processed')), commit_sha TEXT, answer TEXT, processed_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
-table memory_facts
-  CREATE TABLE memory_facts ( id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, description TEXT NOT NULL, body TEXT NOT NULL, source TEXT NOT NULL, source_path TEXT NOT NULL, content_hash TEXT NOT NULL, recorded_at TEXT, state TEXT NOT NULL CHECK(state IN ('active', 'superseded')), supersedes_id TEXT REFERENCES memory_facts(id), superseded_by_id TEXT REFERENCES memory_facts(id), retired_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
+table memory
+  CREATE TABLE memory ( id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, project TEXT, description TEXT NOT NULL, body TEXT NOT NULL, source TEXT NOT NULL, source_path TEXT NOT NULL, content_hash TEXT NOT NULL, recorded_at TEXT, state TEXT NOT NULL CHECK (state IN ('active', 'superseded', 'retracted')), supersedes_id TEXT REFERENCES memory(id), superseded_by_id TEXT REFERENCES memory(id), retired_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table meta
   CREATE TABLE meta ( key TEXT PRIMARY KEY, value TEXT NOT NULL )
-table prompts
-  CREATE TABLE prompts ( id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL )
 table search_index
   CREATE VIRTUAL TABLE search_index USING fts5( surface UNINDEXED, entity_id UNINDEXED, text )
 table search_index_config
@@ -72,14 +40,14 @@ table search_index_state
   CREATE TABLE search_index_state ( version INTEGER NOT NULL )
 table sqlite_sequence
   CREATE TABLE sqlite_sequence(name,seq)
-table terms
-  CREATE TABLE terms ( id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, definition TEXT NOT NULL, work_id TEXT REFERENCES work(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
+table topic_work
+  CREATE TABLE topic_work ( slug TEXT NOT NULL REFERENCES topics(slug), work_id TEXT NOT NULL REFERENCES work(id), PRIMARY KEY (slug, work_id) )
+table topics
+  CREATE TABLE topics ( slug TEXT PRIMARY KEY, spec_snapshot TEXT, notes_snapshot TEXT, verify_snapshot TEXT, decisions_snapshot TEXT, closed_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table work
-  CREATE TABLE work ( id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('open', 'active', 'done')), parent_id TEXT REFERENCES work(id), acceptance TEXT, atomic_reason TEXT, evidence TEXT, held_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL , cancelled_at TEXT, cancel_reason TEXT, reclaimed_from TEXT, reclaimed_by TEXT, reclaim_reason TEXT, candidate TEXT)
-table work_blockers
-  CREATE TABLE work_blockers ( work_id TEXT NOT NULL REFERENCES work(id), blocker_id TEXT NOT NULL REFERENCES work(id), PRIMARY KEY(work_id, blocker_id) )
+  CREATE TABLE work ( id TEXT PRIMARY KEY, title TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('open', 'done', 'cancelled')), parent_id TEXT REFERENCES work(id), acceptance TEXT, proof TEXT, proof_kind TEXT CHECK (proof_kind IN ('check', 'text', 'text-after-failed-check')), authority TEXT, checkpoint_state TEXT, checkpoint_next TEXT, checkpoint_avoid TEXT, checkpoint_at TEXT, cancelled_at TEXT, cancel_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table work_notes
-  CREATE TABLE work_notes ( id INTEGER PRIMARY KEY AUTOINCREMENT, work_id TEXT NOT NULL REFERENCES work(id), text TEXT NOT NULL, created_at TEXT NOT NULL )
+  CREATE TABLE work_notes ( id INTEGER PRIMARY KEY AUTOINCREMENT, work_id TEXT NOT NULL REFERENCES work(id), type TEXT NOT NULL CHECK (type IN ('plain', 'checkpoint', 'failed', 'authority')), text TEXT NOT NULL, created_at TEXT NOT NULL )
 trigger event_log_no_delete
   CREATE TRIGGER event_log_no_delete BEFORE DELETE ON event_log BEGIN SELECT RAISE(ABORT, 'event log is append-only'); END
 trigger event_log_no_replace
@@ -90,13 +58,9 @@ trigger search_decision_insert
   CREATE TRIGGER search_decision_insert AFTER INSERT ON decisions BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('decision', new.id, new.text); END
 trigger search_decision_update
   CREATE TRIGGER search_decision_update AFTER UPDATE OF text ON decisions BEGIN DELETE FROM search_index WHERE surface = 'decision' AND entity_id = old.id; INSERT INTO search_index(surface, entity_id, text) VALUES ('decision', new.id, new.text); END
-trigger search_log_insert
-  CREATE TRIGGER search_log_insert AFTER INSERT ON event_log BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('log', CAST(new.id AS TEXT), new.type || ' ' || new.payload); END
 trigger search_note_insert
   CREATE TRIGGER search_note_insert AFTER INSERT ON work_notes BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('note', CAST(new.id AS TEXT), new.text); END
-trigger search_prompt_insert
-  CREATE TRIGGER search_prompt_insert AFTER INSERT ON prompts BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('prompt', CAST(new.id AS TEXT), new.text); END
 trigger search_work_insert
-  CREATE TRIGGER search_work_insert AFTER INSERT ON work BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.evidence, '')); END
+  CREATE TRIGGER search_work_insert AFTER INSERT ON work BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.proof, '')); END
 trigger search_work_update
-  CREATE TRIGGER search_work_update AFTER UPDATE OF title, acceptance, evidence ON work BEGIN DELETE FROM search_index WHERE surface = 'work' AND entity_id = old.id; INSERT INTO search_index(surface, entity_id, text) VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.evidence, '')); END
+  CREATE TRIGGER search_work_update AFTER UPDATE OF title, acceptance, proof ON work BEGIN DELETE FROM search_index WHERE surface = 'work' AND entity_id = old.id; INSERT INTO search_index(surface, entity_id, text) VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.proof, '')); END

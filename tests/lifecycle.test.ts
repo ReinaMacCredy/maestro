@@ -18,8 +18,8 @@ test("284 orphan worktree store is silent on ordinary commands and reported heal
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCliAt(fixture, linked, ["install"], { PATH: path })).exitCode).toBe(0);
 
-    const orphan = join(linked, ".maestro", "maestro.db");
-    await cp(join(fixture.repo, ".maestro", "maestro.db"), orphan);
+    const orphan = join(linked, ".maestro", "store.db");
+    await cp(join(fixture.repo, ".maestro", "store.db"), orphan);
 
     const version = await runCliAt(fixture, linked, ["version"], { PATH: path });
     expect(version.exitCode).toBe(0);
@@ -37,7 +37,7 @@ test("616 commands refuse a cwd inside the repository store in normal and observ
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
     const storeDirectory = join(fixture.repo, ".maestro");
-    const nestedStore = join(storeDirectory, ".maestro", "maestro.db");
+    const nestedStore = join(storeDirectory, ".maestro", "store.db");
     const cases: Array<[string, Record<string, string>]> = [
       [storeDirectory, {}],
       [storeDirectory, { MAESTRO_READ_ONLY: "1" }],
@@ -179,7 +179,7 @@ async function runInstalled(
   return { exitCode, stdout, stderr };
 }
 
-test("497 doctor applies the room contract instead of repository wiring checks", async () => {
+test("497 doctor applies the Hub contract instead of repository wiring checks", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
@@ -189,17 +189,17 @@ test("497 doctor applies the room contract instead of repository wiring checks",
 
     expect(diagnosed.exitCode).toBe(0);
     expect(diagnosed.stdout).toContain("doctor: healthy");
-    expect(diagnosed.stdout).toContain("room files: ok");
-    expect(diagnosed.stdout).toContain("room registry: ok");
-    expect(diagnosed.stdout).toContain("room hooks: ok");
-    expect(diagnosed.stdout).toContain("room deny list: ok");
+    expect(diagnosed.stdout).toContain("Hub files: ok");
+    expect(diagnosed.stdout).toContain("Hub registry: ok");
+    expect(diagnosed.stdout).toContain("Hub hooks: ok");
+    expect(diagnosed.stdout).toContain("Hub deny list: ok");
     expect(diagnosed.stdout).toContain("store: ok");
     expect(diagnosed.stdout).not.toContain("wiring:");
     expect(diagnosed.stdout).not.toContain("maestro install");
   });
 });
 
-test("498 a missing room file gets only the repository-checkout repair, and a room without SLP.md is healthy", async () => {
+test("498 a missing Hub file gets only the repository-checkout repair, and a Hub without SLP.md is healthy", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
@@ -221,10 +221,10 @@ test("498 a missing room file gets only the repository-checkout repair, and a ro
     expect(error.code).toBe("DOCTOR_ISSUES");
     expect(error.issues).toEqual([
       {
-        component: "room",
+        component: "hub",
         fix:
           "run maestro install or maestro update from a registered repository checkout (registry lists them)",
-        message: `missing room file: ${reportedMissing}`,
+        message: `missing Hub file: ${reportedMissing}`,
       },
     ]);
   });
@@ -259,7 +259,7 @@ test("46 uninstall reverses managed wiring while preserving foreign content and 
     await writeFile(join(fixture.repo, ".maestro", ".gitignore"), "foreign-cache/\n");
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
 
-    const databasePath = join(fixture.repo, ".maestro", "maestro.db");
+    const databasePath = join(fixture.repo, ".maestro", "store.db");
     const legacyPath = join(fixture.repo, ".maestro", "store.sqlite");
     await writeFile(legacyPath, "legacy-store-bytes\n");
     const databaseBefore = sha256(await readFile(databasePath));
@@ -381,7 +381,7 @@ test("retire-slp-files: update and uninstall retire the seat dirs, the seat toke
   });
 }, 120_000);
 
-test("438 update completes with active work in a registered repository and names no holder", async () => {
+test("438 update completes with open work in a registered repository and names no holder", async () => {
   await withFixture(async (fixture) => {
     const { source } = await createSourceCheckout(fixture);
     const runtime = await installSource(fixture, source);
@@ -400,7 +400,6 @@ test("438 update completes with active work in a registered repository and names
         holder,
       ),
     );
-    expect((await runCli(fixture, ["work", "start", work], holder)).exitCode).toBe(0);
     const callerWork = idFrom(
       await runCli(
         fixture,
@@ -408,7 +407,6 @@ test("438 update completes with active work in a registered repository and names
         caller,
       ),
     );
-    expect((await runCli(fixture, ["work", "start", callerWork], caller)).exitCode).toBe(0);
     await writeFile(join(fixture.home, "maestro", "registry"), `${source}\n${fixture.repo}\n`);
 
     const updated = await runInstalled(fixture, runtime, source, ["update"]);
@@ -606,7 +604,7 @@ test("49 doctor reports healthy components and structured fixable issues without
   await withFixture(async (fixture) => {
     const { source } = await createSourceCheckout(fixture);
     const runtime = await installSource(fixture, source);
-    const databasePath = join(source, ".maestro", "maestro.db");
+    const databasePath = join(source, ".maestro", "store.db");
     const database = new Database(databasePath, { strict: true });
     const tableCountBeforeSeed = database
       .query<{ count: number }, []>(
@@ -627,7 +625,7 @@ test("49 doctor reports healthy components and structured fixable issues without
       expect(healthy.stdout).toContain(component);
     }
     expect(healthy.stdout).toContain(`source: ok ${sourcePath} ${sourceHead} clean`);
-    expect(healthy.stdout).toContain("room deny list: ok");
+    expect(healthy.stdout).toContain("Hub deny list: ok");
     expect(healthy.stdout).toContain(`store: ok (${tableCountBeforeSeed + 1} tables)`);
     expect(healthy.stdout).not.toContain("store: ok schema");
     expect(sha256(await readFile(databasePath))).toBe(databaseBefore);
@@ -837,7 +835,7 @@ test("561 update refuses a source branch no remote has published and names it (d
 
     // l6's shape: every lane branches inside the source checkout, so the drift
     // nag can name a lane commit and the update it asks for installs unreviewed
-    // code as the room's runtime.
+    // code as the Hub's runtime.
     await git(source, ["checkout", "-b", "improver/w557"]);
     await writeFile(join(source, "lane-note.txt"), "lane work\n");
     await git(source, ["add", "lane-note.txt"]);
@@ -1000,7 +998,7 @@ test("531 one update materializes a managed skill the commit it installs adds", 
     // Same ordering defect as 530, one line above it: update read skillNames and
     // the skill sources through the module this process imported before the
     // swap, so a release that adds a managed skill installed the commit and
-    // wrote the outgoing release's list. The room saw it at v0.113.0, where
+    // wrote the outgoing release's list. The Hub saw it at v0.113.0, where
     // maestro-improve appeared only on a second update.
     const name = "maestro-marker-531";
     const skillDirectory = join(publisher, "src", "plugins", "skills", name);
@@ -1011,7 +1009,7 @@ test("531 one update materializes a managed skill the commit it installs adds", 
     );
     const skillsPath = join(publisher, "src", "plugins", "skills.ts");
     const skillsSource = await readFile(skillsPath, "utf8");
-    const listAnchor = '  "maestro-bundle",';
+    const listAnchor = '  "maestro-topic",';
     expect(skillsSource).toContain(listAnchor);
     await writeFile(skillsPath, skillsSource.replace(listAnchor, `  "${name}",\n${listAnchor}`));
     await git(publisher, ["add", "src/plugins"]);

@@ -9,7 +9,7 @@ import { runCli, withFixture, type CliResult, type Fixture } from "./helpers.ts"
 const unsweepable = new Set(["mcp", "help"]);
 
 function storePath(fixture: Fixture): string {
-  return join(fixture.repo, ".maestro", "maestro.db");
+  return join(fixture.repo, ".maestro", "store.db");
 }
 
 async function verbs(fixture: Fixture): Promise<string[][]> {
@@ -93,7 +93,7 @@ test("472 a declared-pure verb answers the same whether or not the WAL sidecars 
     // These are the verbs the desktop polls per repository (w526); making any of them mutating
     // would make watching a store change it.
     for (
-      const name of ["attention", "work list", "decision list", "search"]
+      const name of ["work list", "decision list", "search"]
     ) {
       expect([...pure.keys()]).toContain(name);
     }

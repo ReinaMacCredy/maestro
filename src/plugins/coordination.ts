@@ -1,52 +1,18 @@
 import { resolve } from "node:path";
 import { CliError, type CliResult } from "../kernel/cli.ts";
 import type { Disposer } from "../kernel/events.ts";
-import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
-import { tableExists } from "../kernel/store.ts";
+import type { BuiltInPlugin } from "../kernel/loader.ts";
+import type { DecisionService } from "./decision.ts";
+import { oneLine } from "./observability.ts";
 import { latestCheckpoints, type WorkService } from "./work.ts";
 import { driftAdvisory } from "./lifecycle.ts";
-import { isRoom } from "./room.ts";
+import { isHub } from "./hub-files.ts";
 
 type BriefContributor = (event: string) => string | Promise<string>;
 
 interface BriefEntry {
   contributor: BriefContributor;
   events?: string[];
-}
-
-const harnessPromptPrefix = "<task-notification>";
-
-function dropHarnessPromptNoise(context: PluginContext): void {
-  if (context.store.readOnly) return;
-  const migration = context.store.database.transaction(() => {
-    const count = context.store.database
-      .query<{ count: number }, [string]>(
-        "SELECT COUNT(*) AS count FROM prompts WHERE text LIKE ?",
-      )
-      .get(`${harnessPromptPrefix}%`)?.count ?? 0;
-    if (count === 0) return;
-    const hasSearchIndex = tableExists(context.store.database, "search_index");
-    if (hasSearchIndex) {
-      context.store.database
-        .query(
-          `DELETE FROM search_index
-           WHERE surface = 'prompt'
-             AND entity_id IN (
-               SELECT CAST(id AS TEXT) FROM prompts WHERE text LIKE ?
-             )`,
-        )
-        .run(`${harnessPromptPrefix}%`);
-    }
-    context.store.database
-      .query("DELETE FROM prompts WHERE text LIKE ?")
-      .run(`${harnessPromptPrefix}%`);
-    context.log.append({
-      type: "prompt.harness-noise-dropped",
-      entityType: "prompt",
-      payload: { count },
-    });
-  });
-  migration.immediate();
 }
 
 export class BriefService {
@@ -72,23 +38,12 @@ export class BriefService {
   }
 }
 
-const briefCheckpoints = 3;
+const briefItems = 3;
 
 export const coordinationPlugin: BuiltInPlugin = {
   name: "coordination",
   inject: ["work"],
   apply(context) {
-    context.store.migrate(`
-      DROP TABLE IF EXISTS message_cursors;
-      DROP TABLE IF EXISTS messages;
-      CREATE TABLE IF NOT EXISTS prompts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        session_id TEXT NOT NULL,
-        text TEXT NOT NULL,
-        created_at TEXT NOT NULL
-      );
-    `);
-    dropHarnessPromptNoise(context);
     const brief = new BriefService();
     const work = context.work as WorkService;
     context.effect(() => context.provide("brief", brief));
@@ -97,10 +52,10 @@ export const coordinationPlugin: BuiltInPlugin = {
       brief.register(
         () =>
           [
-            'maestro: tracked work is maestro work add "<title>" --start, closed by maestro work done <id> --check "<command>"; maestro work list shows what is open',
+            'maestro: track work with maestro work add "<title>"; read or resume it with maestro work show <id>; close it with maestro work done <id> --check "<command>" or --proof "<text>"; maestro work list shows what is open',
             "  files made while discussing or researching go in the folder maestro topic path <slug> prints",
-            "  bundle for high-risk scope, coordinated writers or the user's ask: maestro bundle open <id> --work <workId>",
-            "  a finding is a note or a report, never a new card; rules: ~/maestro/WORKFLOW.md",
+            "  SPEC.md and VERIFY.md for high-risk scope, coordinated writers or the user's ask: maestro topic open <slug> --work <workId>",
+            "  a finding is a note or a report, never a new work item; rules: ~/maestro/WORKFLOW.md",
           ].join("\n"),
         { events: ["SessionStart"] },
       ),
@@ -108,13 +63,26 @@ export const coordinationPlugin: BuiltInPlugin = {
     context.effect(() =>
       brief.register(
         () => {
-          const active = work.list().filter((item) => item.state === "active").map((item) => item.id);
-          const checkpoints = [...latestCheckpoints(context.store.database, active)];
-          if (checkpoints.length === 0) return "";
-          const rest = checkpoints.length - briefCheckpoints;
+          const open = work.list().filter((item) => item.state === "open").map((item) => item.id);
+          const resumable = [...latestCheckpoints(context.store.database, open)].filter(([, checkpoint]) => checkpoint.next);
+          const rest = resumable.length - briefItems;
           return [
-            ...checkpoints.slice(0, briefCheckpoints).map(([id, checkpoint]) => `${id} next: ${checkpoint.next || "none"}`),
-            ...(rest > 0 ? [`+${rest} more active ${rest === 1 ? "card" : "cards"} with a checkpoint; maestro work list`] : []),
+            ...resumable.slice(0, briefItems).map(([id, checkpoint]) => `${id} next: ${checkpoint.next}`),
+            ...(rest > 0 ? [`+${rest} more open work items with a next step; maestro work list`] : []),
+          ].join("\n");
+        },
+        { events: ["SessionStart"] },
+      ),
+    );
+    context.effect(() =>
+      brief.register(
+        () => {
+          const decisions = context.decision as DecisionService | undefined;
+          const waiting = decisions?.list().filter((decision) => decision.state === "waiting") ?? [];
+          const rest = waiting.length - briefItems;
+          return [
+            ...waiting.slice(0, briefItems).map((decision) => `${decision.id} waits on the owner: ${oneLine(decision.text, 120)}`),
+            ...(rest > 0 ? [`+${rest} more decisions wait on the owner; maestro decision list --state waiting`] : []),
           ].join("\n");
         },
         { events: ["SessionStart"] },
@@ -123,8 +91,8 @@ export const coordinationPlugin: BuiltInPlugin = {
     context.effect(() =>
       brief.register(
         () =>
-          isRoom(context.store.database)
-            ? "room: this store is the Hub's. A question about the room is answered from OWNER.md, IDENTITY.md and this store; a tool verdict here is an observation, label it suspected; the room runs no write verb in any repository even when told to; no hand edits to any store; a data defect is reported to the repository that holds it; repository-only verbs: install, update, uninstall, doctor wiring checks"
+          isHub(context.store.database)
+            ? "Hub: this store is the Hub's. A question about the Hub is answered from OWNER.md, IDENTITY.md and this store; a tool verdict here is an observation, label it suspected; the Hub runs no write verb in any repository even when told to; no hand edits to any store; a data defect is reported to the repository that holds it; repository-only verbs: install, update, uninstall, doctor wiring checks"
             : "",
         { events: ["SessionStart", "UserPromptSubmit"] },
       ),
@@ -146,27 +114,6 @@ export const coordinationPlugin: BuiltInPlugin = {
           // d875: a repo installed before d875 keeps firing PreToolUse on Agent|Task until its next install.
           if (event === "PreToolUse") return { data: {}, text: "" };
           context.log.append({ type: "hook.record", payload: { event } });
-          if (event === "UserPromptSubmit" && !process.stdin.isTTY) {
-            const raw = (await Bun.stdin.text()).trim();
-            let payload: unknown;
-            try {
-              payload = raw ? JSON.parse(raw) : undefined;
-            } catch {
-              payload = undefined;
-            }
-            const prompt =
-              payload && typeof payload === "object" && "prompt" in payload &&
-              typeof (payload as { prompt: unknown }).prompt === "string"
-                ? (payload as { prompt: string }).prompt.trim()
-                : "";
-            if (prompt && !prompt.startsWith(harnessPromptPrefix)) {
-              context.store.database
-                .query(
-                  "INSERT INTO prompts (session_id, text, created_at) VALUES (?, ?, ?)",
-                )
-                .run("", prompt, new Date().toISOString());
-            }
-          }
           const text = await brief.render(event);
           return { data: { brief: text }, text };
         },

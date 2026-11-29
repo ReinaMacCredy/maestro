@@ -2,6 +2,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 import { CliError } from "../kernel/cli.ts";
+import { storeFile } from "../kernel/store.ts";
 
 export function resolveHomeDirectory(options: {
   environmentHome?: string;
@@ -23,11 +24,11 @@ export function resolveHomeDirectory(options: {
   return resolve(candidate);
 }
 
-// The Hub room is the machine-scoped store under $HOME/maestro (d775): the
+// The Hub is the machine-scoped store under $HOME/maestro (d775): the
 // global memory source of truth and the second store maestro search reads.
-export function resolveHubRoom(home = resolveHomeDirectory()): { room: string; storePath: string } {
-  const room = resolve(home, "maestro");
-  return { room, storePath: resolve(room, ".maestro", "maestro.db") };
+export function resolveHub(home = resolveHomeDirectory()): { directory: string; storePath: string } {
+  const directory = resolve(home, "maestro");
+  return { directory, storePath: resolve(directory, ".maestro", storeFile) };
 }
 
 // A store path from process.cwd() is real while $HOME may reach it through a

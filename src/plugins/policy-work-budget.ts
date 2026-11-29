@@ -8,25 +8,26 @@ function limitFrom(config: unknown): number {
   return typeof limit === "number" && Number.isInteger(limit) && limit > 0 ? limit : defaultLimit;
 }
 
-export const policyCardBudgetPlugin: BuiltInPlugin = {
-  name: "policy-card-budget",
+export const policyWorkBudgetPlugin: BuiltInPlugin = {
+  name: "policy-work-budget",
+  formerNames: ["policy-card-budget"],
   defaultDisabled: true,
   inject: ["work"],
   requires:
-    "gates work add: refuses a new card while the store already holds <limit> (default 3) open or active cards; counts the whole store, so --parent does not reset it; command-path only, raw SQL is not covered",
+    "gates work add: refuses a new work item while the store already holds <limit> (default 3) open work items; counts the whole store, so --parent does not reset it; command-path only, raw SQL is not covered",
   apply(context, config) {
     const limit = limitFrom(config);
     const work = context.work as WorkService;
     context.effect(() =>
       context.events.on<WorkAddGateInput>("work.add", async (_input, next) => {
-        const unfinished = work.list().filter((record) => record.state === "open" || record.state === "active");
-        if (unfinished.length < limit) return next();
+        const open = work.list().filter((record) => record.state === "open");
+        if (open.length < limit) return next();
         return {
           blocked: true,
-          blockers: unfinished.map((record) => ({ id: record.id, state: record.state })),
-          origin: "policy-card-budget",
+          blockers: open.map((record) => ({ id: record.id, state: record.state })),
+          origin: "policy-work-budget",
           reason:
-            `the store already holds ${unfinished.length} open or active cards: ${unfinished.map((record) => record.id).join(", ")}; ` +
+            `the store already holds ${open.length} open work items: ${open.map((record) => record.id).join(", ")}; ` +
             `finish or cancel one first: maestro work done <id> | ` +
             `maestro work cancel <id> --reason "<why>"`,
         };

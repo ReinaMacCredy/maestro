@@ -1,9 +1,8 @@
-import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import type { Database } from "bun:sqlite";
 import { CliError, requiredPosition, type CliInvocation, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
-import { tableExists } from "../kernel/store.ts";
-import { resolveHubRoom, samePath } from "./home.ts";
+import { resolveHub, samePath } from "./home.ts";
+import { forwardToHub, hubNeedsUpdate, hubStore } from "./hub.ts";
 
 interface SearchRow {
   surface: string;
@@ -14,7 +13,7 @@ interface SearchRow {
 interface SearchSummary {
   id: string;
   kind: string;
-  source: "legacy" | "native";
+  source: "native";
   state: string;
   title: string;
 }
@@ -25,15 +24,8 @@ interface SearchHit {
   summary: SearchSummary;
 }
 
-interface LegacyCardSummary {
-  card_type: string;
-  status: string;
-  title: string;
-}
-
 interface WorkSummary {
   id: string;
-  kind: string;
   state: string;
   title: string;
 }
@@ -42,12 +34,6 @@ interface DecisionSummary {
   id: string;
   state: string;
   text: string;
-}
-
-interface EventOwner {
-  entity_id: string | null;
-  entity_type: string | null;
-  type: string;
 }
 
 const searchResultLimit = 5;
@@ -81,7 +67,7 @@ function resultLimit(invocation: CliInvocation): number {
 
 function workHit(context: PluginContext, id: string, snippet: string): SearchHit | null {
   const work = context.store.database
-    .query<WorkSummary, [string]>("SELECT id, kind, state, title FROM work WHERE id = ?")
+    .query<WorkSummary, [string]>("SELECT id, state, title FROM work WHERE id = ?")
     .get(id);
   return work
     ? {
@@ -89,7 +75,7 @@ function workHit(context: PluginContext, id: string, snippet: string): SearchHit
         snippets: snippet ? [snippet] : [],
         summary: {
           id: work.id,
-          kind: work.kind,
+          kind: "work",
           source: "native",
           state: work.state,
           title: work.title,
@@ -117,75 +103,10 @@ function decisionHit(context: PluginContext, id: string, snippet: string): Searc
     : null;
 }
 
-// w697, F6: the retired slp plugin kept its rulings in slp_decisions, not in the decisions ledger the triggers feed.
-function slpDecisionHit(context: PluginContext, id: string, snippet: string): SearchHit | null {
-  if (!tableExists(context.store, "slp_decisions")) return null;
-  const decision = context.store.database
-    .query<{ choice: string; id: string; scope: string }, [string]>(
-      "SELECT id, choice, scope FROM slp_decisions WHERE id = ?",
-    )
-    .get(id);
-  return decision
-    ? {
-        key: `native:slp-decision:${decision.id}`,
-        snippets: snippet ? [snippet] : [],
-        summary: {
-          id: decision.id,
-          kind: "decision",
-          source: "native",
-          state: decision.scope,
-          title: decision.choice,
-        },
-      }
-    : null;
-}
-
-function bundleHit(context: PluginContext, id: string, snippet: string): SearchHit | null {
-  const bundle = context.store.database
-    .query<{ id: string; state: string }, [string]>(
-      "SELECT id, state FROM bundles WHERE id = ?",
-    )
-    .get(id);
-  return bundle
-    ? {
-        key: `native:bundle:${bundle.id}`,
-        snippets: snippet ? [snippet] : [],
-        summary: {
-          id: bundle.id,
-          kind: "bundle",
-          source: "native",
-          state: bundle.state,
-          title: bundle.id,
-        },
-      }
-    : null;
-}
-
-function termHit(context: PluginContext, id: string, snippet: string): SearchHit | null {
-  const term = context.store.database
-    .query<{ id: string; name: string; definition: string }, [string]>(
-      "SELECT id, name, definition FROM terms WHERE id = ?",
-    )
-    .get(id);
-  return term
-    ? {
-        key: `native:term:${term.id}`,
-        snippets: snippet ? [snippet] : [],
-        summary: {
-          id: term.id,
-          kind: "term",
-          source: "native",
-          state: term.name,
-          title: term.definition,
-        },
-      }
-    : null;
-}
-
 function memoryHit(context: PluginContext, id: string, snippet: string): SearchHit | null {
   const fact = context.store.database
     .query<{ id: string; slug: string; state: string; description: string }, [string]>(
-      "SELECT id, slug, state, description FROM memory_facts WHERE id = ? AND state = 'active'",
+      "SELECT id, slug, state, description FROM memory WHERE id = ? AND state = 'active'",
     )
     .get(id);
   return fact
@@ -206,9 +127,6 @@ function memoryHit(context: PluginContext, id: string, snippet: string): SearchH
 function nativeHit(context: PluginContext, match: SearchRow): SearchHit | null {
   if (match.surface === "work") return workHit(context, match.entity_id, match.text);
   if (match.surface === "decision") return decisionHit(context, match.entity_id, match.text);
-  if (match.surface === "slp-decision") return slpDecisionHit(context, match.entity_id, match.text);
-  if (match.surface === "bundle") return bundleHit(context, match.entity_id, match.text);
-  if (match.surface === "term") return termHit(context, match.entity_id, match.text);
   if (match.surface === "memory") return memoryHit(context, match.entity_id, match.text);
   if (match.surface === "note") {
     const owner = context.store.database
@@ -216,69 +134,7 @@ function nativeHit(context: PluginContext, match: SearchRow): SearchHit | null {
       .get(Number(match.entity_id));
     return owner ? workHit(context, owner.work_id, match.text) : null;
   }
-  if (match.surface === "prompt") {
-    const prompt = context.store.database
-      .query<{ text: string }, [number]>("SELECT text FROM prompts WHERE id = ?")
-      .get(Number(match.entity_id));
-    return prompt
-      ? {
-          key: `native:prompt:${match.entity_id}`,
-          snippets: match.text ? [oneLine(match.text, 200)] : [],
-          summary: {
-            id: `p${match.entity_id}`,
-            kind: "prompt",
-            source: "native",
-            state: "recorded",
-            title: oneLine(prompt.text, 120),
-          },
-        }
-      : null;
-  }
-  if (match.surface !== "log") return null;
-  const event = context.store.database
-    .query<EventOwner, [number]>(
-      "SELECT type, entity_type, entity_id FROM event_log WHERE id = ?",
-    )
-    .get(Number(match.entity_id));
-  if (!event) return null;
-  if (event.entity_type === "work" && event.entity_id) {
-    return workHit(context, event.entity_id, "");
-  }
-  if (event.entity_type === "decision" && event.entity_id) {
-    return decisionHit(context, event.entity_id, "");
-  }
-  if (event.entity_type === "term" && event.entity_id) {
-    return termHit(context, event.entity_id, "");
-  }
-  if (event.entity_type === "memory" && event.entity_id) {
-    return memoryHit(context, event.entity_id, "");
-  }
-  const id = event.entity_id ?? `event-${match.entity_id}`;
-  const kind = event.entity_type ?? "event";
-  return {
-    key: `native:${kind}:${id}`,
-    snippets: [event.type],
-    summary: { id, kind, source: "native", state: "event", title: event.type },
-  };
-}
-
-function legacyHit(context: PluginContext, match: SearchRow): SearchHit {
-  const card = context.store.database
-    .query<LegacyCardSummary, [string]>(
-      "SELECT card_type, status, title FROM legacy_cards WHERE id = ?",
-    )
-    .get(match.entity_id);
-  return {
-    key: `legacy:${match.entity_id}`,
-    snippets: [match.text],
-    summary: {
-      id: match.entity_id,
-      kind: card?.card_type ?? "unknown",
-      source: "legacy",
-      state: card?.status ?? "unknown",
-      title: card?.title ?? match.entity_id,
-    },
-  };
+  return null;
 }
 
 function mergeHit(hits: Map<string, SearchHit>, incoming: SearchHit): void {
@@ -294,83 +150,66 @@ function mergeHit(hits: Map<string, SearchHit>, incoming: SearchHit): void {
 
 function formatSummary(summary: Record<string, unknown>): string {
   const text = (key: string, limit: number) => oneLine(String(summary[key] ?? ""), limit);
-  const prefix = summary.source === "legacy" ? "[legacy] " : "";
-  return `${prefix}${text("id", 120)} (${text("kind", 40)}, ${text("state", 40)}): ${text("title", 120)} — ${text("title", 200)}`;
+  return `${text("id", 120)} (${text("kind", 40)}, ${text("state", 40)}): ${text("title", 120)} — ${text("title", 200)}`;
 }
 
 function formatHit(hit: SearchHit): string {
-  const prefix = hit.summary.source === "legacy" ? "[legacy] " : "";
   const id = oneLine(hit.summary.id, 120);
   const kind = oneLine(hit.summary.kind, 40);
   const state = oneLine(hit.summary.state, 40);
   const title = oneLine(hit.summary.title, 120);
   const snippet = oneLine(hit.snippets.join(" | ") || hit.summary.title, 200);
-  return `${prefix}${id} (${kind}, ${state}): ${title} — ${snippet}`;
+  return `${id} (${kind}, ${state}): ${title} — ${snippet}`;
 }
 
 interface HubSearch {
   detail: string | null;
+  directory: string;
   matches: Array<Record<string, unknown>>;
-  room: string;
   status: "absent" | "error" | "ok" | "self";
 }
 
-// The Hub store is read through its own CLI, never opened here (lesson.ts
-// precedent): the child keeps a store this binary cannot read honest, and
-// --local on the child stops the recursion.
+// The Hub store is read through its own CLI, never opened here: the child
+// keeps a store this binary cannot read honest, and --local on the child stops
+// the recursion.
 async function searchHub(context: PluginContext, term: string, limit: number): Promise<HubSearch> {
-  const hub = resolveHubRoom();
-  const room = hub.room;
-  if (!existsSync(hub.storePath)) return { detail: null, matches: [], room, status: "absent" };
-  if (samePath(context.store.path, hub.storePath)) return { detail: null, matches: [], room, status: "self" };
-  const cli = resolve(process.argv[1] ?? join(import.meta.dir, "..", "..", "bin", "maestro.ts"));
-  const child = Bun.spawn(
-    [process.execPath, cli, "search", term, "--json", "--local", "--limit", String(limit)],
-    {
-      cwd: hub.room,
-      env: { ...process.env, MAESTRO_READ_ONLY: "1" },
-      stdout: "pipe",
-      stderr: "pipe",
-    },
-  );
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (exitCode !== 0) {
-    let detail = `exit ${exitCode}`;
-    try {
-      const envelope = JSON.parse(stderr) as { error?: { code?: string; message?: string } };
-      if (envelope.error?.message?.includes("stale search index")) {
-        detail = "its search index is behind the runtime; run maestro update, or any writing command inside the Hub room";
-      } else if (envelope.error?.code) detail = envelope.error.code;
-    } catch {
-      // stderr was not an envelope; keep the exit code
-    }
-    return { detail, matches: [], room, status: "error" };
-  }
+  const hub = resolveHub();
+  const directory = hub.directory;
   try {
-    const envelope = JSON.parse(stdout) as { data?: { matches?: Array<Record<string, unknown>> } };
-    return { detail: null, matches: envelope.data?.matches ?? [], room, status: "ok" };
-  } catch {
-    return { detail: "unparseable output", matches: [], room, status: "error" };
+    hubStore();
+  } catch (error) {
+    if (hubNeedsUpdate(error)) return { detail: "its store has not been rebuilt; run maestro update", directory, matches: [], status: "error" };
+    return { detail: null, directory, matches: [], status: "absent" };
+  }
+  if (samePath(context.store.path, hub.storePath)) return { detail: null, directory, matches: [], status: "self" };
+  try {
+    const data = await forwardToHub<{ matches?: Array<Record<string, unknown>> }>(
+      "search",
+      [term, "--local", "--limit", String(limit)],
+      { MAESTRO_READ_ONLY: "1" },
+    );
+    return { detail: null, directory, matches: data.matches ?? [], status: "ok" };
+  } catch (error) {
+    if (!(error instanceof CliError)) return { detail: "unparseable output", directory, matches: [], status: "error" };
+    const detail = error.message.includes("stale search index")
+      ? "its search index is behind the runtime; run maestro update, or any writing command inside the Hub"
+      : typeof error.details.exitCode === "number" ? `exit ${error.details.exitCode}` : error.code;
+    return { detail, directory, matches: [], status: "error" };
   }
 }
 
-// w697: only a store the retired slp plugin wrote has slp_decisions, so no trigger can index it at write time.
-function indexSlpDecisions(context: PluginContext): void {
-  if (context.store.readOnly || !tableExists(context.store, "slp_decisions")) return;
-  context.store.database.run(`
+export function fillSearchIndex(database: Database): void {
+  database.run("DELETE FROM search_index WHERE surface IN ('work', 'note', 'decision')");
+  database.run(`
     INSERT INTO search_index(surface, entity_id, text)
-    SELECT 'slp-decision', decision.id,
-           decision.id || ' ' || decision.choice || ' ' || decision.why
-      FROM slp_decisions AS decision
-     WHERE NOT EXISTS (
-       SELECT 1 FROM search_index
-        WHERE surface = 'slp-decision' AND entity_id = decision.id
-     )
+    SELECT 'work', id, title || ' ' || COALESCE(acceptance, '') || ' ' || COALESCE(proof, '') FROM work
   `);
+  database.run(
+    "INSERT INTO search_index(surface, entity_id, text) SELECT 'note', CAST(id AS TEXT), text FROM work_notes",
+  );
+  database.run(
+    "INSERT INTO search_index(surface, entity_id, text) SELECT 'decision', id, text FROM decisions",
+  );
 }
 
 export const observabilityPlugin: BuiltInPlugin = {
@@ -389,13 +228,13 @@ export const observabilityPlugin: BuiltInPlugin = {
       CREATE TRIGGER IF NOT EXISTS search_work_insert
       AFTER INSERT ON work BEGIN
         INSERT INTO search_index(surface, entity_id, text)
-        VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.evidence, ''));
+        VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.proof, ''));
       END;
       CREATE TRIGGER IF NOT EXISTS search_work_update
-      AFTER UPDATE OF title, acceptance, evidence ON work BEGIN
+      AFTER UPDATE OF title, acceptance, proof ON work BEGIN
         DELETE FROM search_index WHERE surface = 'work' AND entity_id = old.id;
         INSERT INTO search_index(surface, entity_id, text)
-        VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.evidence, ''));
+        VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.proof, ''));
       END;
       CREATE TRIGGER IF NOT EXISTS search_note_insert
       AFTER INSERT ON work_notes BEGIN
@@ -410,22 +249,6 @@ export const observabilityPlugin: BuiltInPlugin = {
         DELETE FROM search_index WHERE surface = 'decision' AND entity_id = old.id;
         INSERT INTO search_index(surface, entity_id, text) VALUES ('decision', new.id, new.text);
       END;
-      CREATE TRIGGER IF NOT EXISTS search_log_insert
-      AFTER INSERT ON event_log BEGIN
-        INSERT INTO search_index(surface, entity_id, text)
-        VALUES ('log', CAST(new.id AS TEXT), new.type || ' ' || new.payload);
-      END;
-      CREATE TABLE IF NOT EXISTS prompts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        session_id TEXT NOT NULL,
-        text TEXT NOT NULL,
-        created_at TEXT NOT NULL
-      );
-      CREATE TRIGGER IF NOT EXISTS search_prompt_insert
-      AFTER INSERT ON prompts BEGIN
-        INSERT INTO search_index(surface, entity_id, text)
-        VALUES ('prompt', CAST(new.id AS TEXT), new.text);
-      END;
     `);
     const currentVersion = () =>
       context.store.database
@@ -435,25 +258,7 @@ export const observabilityPlugin: BuiltInPlugin = {
       context.store.database.exec("BEGIN IMMEDIATE");
       try {
         if (currentVersion() !== SEARCH_INDEX_VERSION) {
-          context.store.database.run(
-            "DELETE FROM search_index WHERE surface IN ('work', 'note', 'decision', 'log', 'prompt')",
-          );
-          context.store.database.run(`
-            INSERT INTO search_index(surface, entity_id, text)
-            SELECT 'work', id, title || ' ' || COALESCE(acceptance, '') || ' ' || COALESCE(evidence, '') FROM work
-          `);
-          context.store.database.run(
-            "INSERT INTO search_index(surface, entity_id, text) SELECT 'note', CAST(id AS TEXT), text FROM work_notes",
-          );
-          context.store.database.run(
-            "INSERT INTO search_index(surface, entity_id, text) SELECT 'decision', id, text FROM decisions",
-          );
-          context.store.database.run(
-            "INSERT INTO search_index(surface, entity_id, text) SELECT 'log', CAST(id AS TEXT), type || ' ' || payload FROM event_log",
-          );
-          context.store.database.run(
-            "INSERT INTO search_index(surface, entity_id, text) SELECT 'prompt', CAST(id AS TEXT), text FROM prompts",
-          );
+          fillSearchIndex(context.store.database);
           context.store.database.run("DELETE FROM search_index_state");
           context.store.database
             .query("INSERT INTO search_index_state(version) VALUES (?)")
@@ -481,17 +286,12 @@ export const observabilityPlugin: BuiltInPlugin = {
               { command: "maestro search" },
             );
           }
-          indexSlpDecisions(context);
           const term = requiredPosition(invocation, 0, "search term");
           const limit = resultLimit(invocation);
           const query = `"${term.replaceAll('"', '""')}"`;
           const matches = context.store.database
             .query<SearchRow, [string]>(
-              `SELECT surface, entity_id,
-                      CASE WHEN surface = '[legacy]'
-                        THEN snippet(search_index, 2, '', '', ' … ', 32)
-                        ELSE text
-                      END AS text
+              `SELECT surface, entity_id, text
                  FROM search_index
                 WHERE search_index MATCH ?
                 ORDER BY rowid`,
@@ -499,9 +299,7 @@ export const observabilityPlugin: BuiltInPlugin = {
             .all(query);
           const hits = new Map<string, SearchHit>();
           for (const match of matches) {
-            const hit = match.surface === "[legacy]"
-              ? legacyHit(context, match)
-              : nativeHit(context, match);
+            const hit = nativeHit(context, match);
             if (hit) mergeHit(hits, hit);
           }
           // One list, project hits first, then the Hub's; --limit bounds the
@@ -517,8 +315,8 @@ export const observabilityPlugin: BuiltInPlugin = {
             if (hub.status === "error") {
               throw new CliError(
                 "HUB_UNAVAILABLE",
-                `the Hub room at ${hub.room} could not be searched (${hub.detail}); pass --local to search this store only`,
-                { detail: hub.detail, room: hub.room },
+                `the Hub at ${hub.directory} could not be searched (${hub.detail}); pass --local to search this store only`,
+                { detail: hub.detail, hub: hub.directory },
               );
             }
             hubCut = hub.matches.length > limit;
@@ -537,10 +335,10 @@ export const observabilityPlugin: BuiltInPlugin = {
           };
         },
         {
-          description: "Search work, decisions, notes, terms and event history, here and in the Hub.",
+          description: "Search work (title, acceptance, proof), work notes, decisions and active memory, here and in the Hub.",
           flags: {
             "--limit": { description: "Set the maximum number of results.", value: true },
-            "--local": { description: "Search this store only; skip the Hub room." },
+            "--local": { description: "Search this store only; skip the Hub." },
           },
           mutates: false,
           positionals: [{ name: "query", required: true }],

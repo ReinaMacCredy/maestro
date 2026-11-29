@@ -1,24 +1,30 @@
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { CliError, stringOptions, type CliInvocation, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
-import { resolveStoreLocation, tableExists } from "../kernel/store.ts";
-import { resolveHomeDirectory, resolveHubRoom, samePath } from "./home.ts";
+import { openReadOnly, tableExists } from "../kernel/store.ts";
+import { resolveHomeDirectory, resolveHub, samePath } from "./home.ts";
+import { forwardToHub, hubNeedsUpdate, hubStore, isHubStore } from "./hub.ts";
 import type { BriefService } from "./coordination.ts";
+import { memoryProject } from "./memory/project.ts";
+import { indexMemoryFact } from "./memory/search.ts";
+
+type FactState = "active" | "superseded" | "retracted";
 
 export interface MemoryFact {
   id: string;
   slug: string;
   kind: string;
+  project: string | null;
   description: string;
   body: string;
   source: string;
   sourcePath: string;
   contentHash: string;
   recordedAt: string | null;
-  state: "active" | "superseded";
+  state: FactState;
   supersedesId: string | null;
   supersededById: string | null;
   retiredReason: string | null;
@@ -30,13 +36,14 @@ interface FactRow {
   id: string;
   slug: string;
   kind: string;
+  project: string | null;
   description: string;
   body: string;
   source: string;
   source_path: string;
   content_hash: string;
   recorded_at: string | null;
-  state: "active" | "superseded";
+  state: FactState;
   supersedes_id: string | null;
   superseded_by_id: string | null;
   retired_reason: string | null;
@@ -72,7 +79,7 @@ const briefProjectFacts = 8;
 // 125% of the 11,469 bytes the index rendered from the audited Hub store (F13); it advises and never refuses.
 const indexAdvisoryBytes = 14_336;
 // Reads take an id or a slug, so a slug shaped like a minted fact id
-// (nextPrefixedId: "m" + integer) would shadow that row on show and retract.
+// (nextCountedId: "m" + integer) would shadow that row on show and retract.
 const generatedFactId = /^m\d+$/;
 const renderHeader = /^<!-- rendered by maestro memory render; content-hash: ([0-9a-f]{64}); .* -->\n/;
 
@@ -81,6 +88,7 @@ function fromRow(row: FactRow): MemoryFact {
     id: row.id,
     slug: row.slug,
     kind: row.kind,
+    project: row.project,
     description: row.description,
     body: row.body,
     source: row.source,
@@ -112,49 +120,16 @@ function stringOption(invocation: CliInvocation, name: string): string | null {
 }
 
 // Memory verbs write the Hub store only (d775). From any other cwd a writing
-// verb runs through the Hub's own CLI (lesson.ts precedent): the project store
+// verb runs through the Hub's own CLI: the project store
 // never holds global facts, and the child keeps a Hub store this binary cannot
 // read honest. Path options travel as absolute paths because the child's cwd
-// is the Hub room.
-function hubStore(): { room: string; storePath: string } {
-  const hub = resolveHubRoom();
-  if (!existsSync(hub.storePath)) {
-    throw new CliError(
-      "HUB_UNAVAILABLE",
-      `the Hub store ${hub.storePath} does not exist; run maestro install once`,
-      { room: hub.room },
-    );
-  }
-  return hub;
-}
-
+// is the Hub.
 function writesHubDirectly(context: PluginContext): boolean {
-  return samePath(context.store.path, resolveHubRoom().storePath);
+  return isHubStore(context.store.path);
 }
 
-// The child must land on the Hub store or it would forward again without end
-// (a git-managed $HOME makes ~/maestro resolve its store to $HOME/.maestro).
-// The parent checks the resolution first; the env mark refuses a second hop.
-const forwardedMark = "MAESTRO_MEMORY_FORWARDED";
-
-async function forwardToHub<T>(invocation: CliInvocation, verb: string): Promise<T> {
-  const hub = hubStore();
-  if (process.env[forwardedMark] === "1") {
-    throw new CliError(
-      "HUB_UNAVAILABLE",
-      `maestro memory ${verb} was forwarded once already and ${process.cwd()} still is not the Hub store ${hub.storePath}`,
-      { room: hub.room },
-    );
-  }
-  const resolved = resolveStoreLocation(hub.room).path;
-  if (!samePath(resolved, hub.storePath)) {
-    throw new CliError(
-      "HUB_UNAVAILABLE",
-      `the Hub room ${hub.room} resolves its store to ${resolved}, not ${hub.storePath}; is ${hub.room} inside another git repository?`,
-      { room: hub.room, resolved },
-    );
-  }
-  const args = ["memory", verb, ...invocation.positionals];
+function forwardMemory<T>(invocation: CliInvocation, verb: string): Promise<T> {
+  const args = [...invocation.positionals];
   for (const [key, value] of Object.entries(invocation.options)) {
     for (const item of Array.isArray(value) ? value : [value]) {
       if (item === false) continue;
@@ -162,43 +137,14 @@ async function forwardToHub<T>(invocation: CliInvocation, verb: string): Promise
       if (typeof item === "string") args.push(key === "from" || key === "out" ? resolve(item) : item);
     }
   }
-  const cli = resolve(process.argv[1] ?? join(import.meta.dir, "..", "..", "bin", "maestro.ts"));
-  const child = Bun.spawn([process.execPath, cli, ...args, "--json"], {
-    cwd: hub.room,
-    env: { ...process.env, [forwardedMark]: "1" },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (exitCode !== 0) {
-    // Plugin-load warnings precede the envelope on stderr; the envelope is the
-    // last JSON line, and failureEnvelope spreads the details flat into error.
-    const envelopeLine = stderr.trim().split("\n").reverse().find((line) => line.startsWith("{"));
-    let failure: { code?: string; message?: string; [detail: string]: unknown } = {};
-    try {
-      failure = (JSON.parse(envelopeLine ?? "") as { error?: typeof failure }).error ?? {};
-    } catch {
-      // stderr carried no envelope; report the exit code
-    }
-    const { code, message, ...details } = failure;
-    throw new CliError(
-      code ?? "HUB_UNAVAILABLE",
-      message ?? `maestro memory ${verb} in ${hub.room} exited ${exitCode}`,
-      { room: hub.room, ...details },
-    );
-  }
-  return (JSON.parse(stdout) as { data: T }).data;
+  return forwardToHub<T>(`memory ${verb}`, args);
 }
 
 // Reads resolve the Hub from any cwd the way search does: the project store's
-// own memory_facts table is always empty and must never answer a read.
+// own memory table is always empty and must never answer a read.
 function readHub<T>(context: PluginContext, read: (database: Database) => T): T {
   if (writesHubDirectly(context)) return read(context.store.database);
-  const database = new Database(hubStore().storePath, { readonly: true });
+  const database = openReadOnly(hubStore().storePath);
   try {
     return read(database);
   } finally {
@@ -206,10 +152,20 @@ function readHub<T>(context: PluginContext, read: (database: Database) => T): T 
   }
 }
 
+const hubNotRebuilt = "memory: the Hub store has not been rebuilt; run maestro update";
+
+function hubLine(read: () => string): string {
+  try {
+    return read();
+  } catch (error) {
+    return hubNeedsUpdate(error) ? hubNotRebuilt : "";
+  }
+}
+
 function getFact(database: Database, key: string): MemoryFact | null {
-  if (!tableExists(database, "memory_facts")) return null;
+  if (!tableExists(database, "memory")) return null;
   const row = database
-    .query<FactRow, [string, string]>("SELECT * FROM memory_facts WHERE id = ? OR slug = ?")
+    .query<FactRow, [string, string]>("SELECT * FROM memory WHERE id = ? OR slug = ?")
     .get(key, key);
   return row ? fromRow(row) : null;
 }
@@ -242,7 +198,7 @@ async function refuseWithoutDefaultPlugins(context: PluginContext): Promise<void
     : "the plugin config disables them or they failed to load";
   const instead = context.store.readOnly
     ? "run it without MAESTRO_READ_ONLY: maestro memory list --stale"
-    : `run it where every default plugin loads: cd ${resolveHubRoom().room} && maestro memory list --stale`;
+    : `run it where every default plugin loads: cd ${resolveHub().directory} && maestro memory list --stale`;
   throw new CliError(
     "PLUGINS_NOT_LOADED",
     `memory list --stale compares facts with the verbs of every default plugin, and ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} not loaded (${reason}); ${instead}`,
@@ -251,12 +207,12 @@ async function refuseWithoutDefaultPlugins(context: PluginContext): Promise<void
 }
 
 function listFacts(database: Database, all: boolean): MemoryFact[] {
-  if (!tableExists(database, "memory_facts")) return [];
+  if (!tableExists(database, "memory")) return [];
   return database
     .query<FactRow, []>(
       all
-        ? "SELECT * FROM memory_facts ORDER BY slug"
-        : "SELECT * FROM memory_facts WHERE state = 'active' ORDER BY slug",
+        ? "SELECT * FROM memory ORDER BY slug"
+        : "SELECT * FROM memory WHERE state = 'active' ORDER BY slug",
     )
     .all()
     .map(fromRow);
@@ -279,13 +235,7 @@ function pendingBufferFacts(hubFacts: MemoryFact[], buffer: BufferFact[]): numbe
 
 function indexFact(context: PluginContext, fact: MemoryFact): void {
   if (!tableExists(context.store.database, "search_index")) return;
-  context.store.database
-    .query("DELETE FROM search_index WHERE surface = 'memory' AND entity_id = ?")
-    .run(fact.id);
-  if (fact.state !== "active") return;
-  context.store.database
-    .query("INSERT INTO search_index(surface, entity_id, text) VALUES ('memory', ?, ?)")
-    .run(fact.id, `${fact.slug} ${fact.description} ${fact.body}`);
+  indexMemoryFact(context.store.database, fact.id);
 }
 
 // --- buffer parsing ---------------------------------------------------------
@@ -420,7 +370,7 @@ interface ViewEntry {
   retiredReason: string | null;
   slug: string;
   sourcePath: string;
-  state: "active" | "superseded";
+  state: FactState;
   supersededById: string | null;
 }
 
@@ -446,23 +396,30 @@ function ingest(
   }
   const now = new Date().toISOString();
   const database = context.store.database;
+  const projects = new Map<string, string | null>();
+  const projectOf = (path: string): string | null => {
+    const directory = dirname(path);
+    if (!projects.has(directory)) projects.set(directory, memoryProject(path));
+    return projects.get(directory) ?? null;
+  };
   const actions: IngestAction[] = [];
   const record = (action: IngestAction["action"], fact: BufferFact, id: string | null, reason: string | null) => {
     actions.push({ action, id, path: fact.sourcePath, reason, slug: fact.slug, source: fact.source });
   };
   const insert = (fact: BufferFact, supersedesId: string | null): string => {
-    const id = dryRun ? `m?` : context.store.nextPrefixedId("memory_facts", "m");
+    const id = dryRun ? `m?` : context.store.nextCountedId("m", ["memory"]);
     if (!dryRun) {
       database
         .query(
-          `INSERT INTO memory_facts(id, slug, kind, description, body, source, source_path, content_hash,
+          `INSERT INTO memory(id, slug, kind, project, description, body, source, source_path, content_hash,
              recorded_at, state, supersedes_id, superseded_by_id, retired_reason, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, NULL, NULL, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, NULL, NULL, ?, ?)`,
         )
         .run(
           id,
           fact.slug,
           fact.kind,
+          projectOf(fact.sourcePath),
           fact.description,
           fact.body,
           fact.source,
@@ -492,12 +449,13 @@ function ingest(
     if (!dryRun) {
       database
         .query(
-          `UPDATE memory_facts
-           SET description = ?, body = ?, source = ?, source_path = ?, content_hash = ?,
+          `UPDATE memory
+           SET project = ?, description = ?, body = ?, source = ?, source_path = ?, content_hash = ?,
                recorded_at = ?, updated_at = ?
            WHERE id = ?`,
         )
         .run(
+          projectOf(fact.sourcePath),
           fact.description,
           fact.body,
           fact.source,
@@ -519,7 +477,7 @@ function ingest(
   const supersede = (target: ViewEntry, byId_: string): void => {
     if (!dryRun) {
       database
-        .query("UPDATE memory_facts SET state = 'superseded', superseded_by_id = ?, updated_at = ? WHERE id = ?")
+        .query("UPDATE memory SET state = 'superseded', superseded_by_id = ?, updated_at = ? WHERE id = ?")
         .run(byId_, now, target.id);
       indexFact(context, getFact(context.store.database, target.id) as MemoryFact);
     }
@@ -538,12 +496,12 @@ function ingest(
         continue;
       }
       const existing = view.get(fact.slug) ?? null;
-      if (existing?.state === "superseded") {
+      if (existing && existing.state !== "active") {
         record(
           "refused",
           fact,
           existing.id,
-          existing.supersededById
+          existing.state === "superseded"
             ? `superseded: ${existing.id} was superseded by ${existing.supersededById}`
             : `retracted: ${existing.id}${existing.retiredReason ? ` (${existing.retiredReason})` : ""}`,
         );
@@ -561,7 +519,7 @@ function ingest(
         }
         // The retraction's own re-ingest finds its target already superseded
         // by itself; that is a duplicate, not a second supersession.
-        if (target.state === "superseded" && !(existing && target.supersededById === existing.id)) {
+        if (target.state !== "active" && !(existing && target.supersededById === existing.id)) {
           record(
             "refused",
             fact,
@@ -696,7 +654,7 @@ interface RenderRefresh {
 }
 
 function refreshRender(context: PluginContext): RenderRefresh {
-  const path = join(resolveHubRoom().room, "MEMORY.md");
+  const path = join(resolveHub().directory, "MEMORY.md");
   const existing = readRendered(path);
   const facts = listFacts(context.store.database, false);
   const listed = renderIndex(facts).listed;
@@ -753,10 +711,10 @@ function indexLine(fact: MemoryFact): string {
   const date = fact.recordedAt ? ` ${fact.recordedAt.slice(0, 10)}` : "";
   const head = `- ${fact.slug}: `;
   const tail = ` (${fact.source}${date})`;
-  const room = indexLineLimit - head.length - tail.length;
-  const description = fact.description.length <= room
+  const space = indexLineLimit - head.length - tail.length;
+  const description = fact.description.length <= space
     ? fact.description
-    : `${fact.description.slice(0, Math.max(0, room - 1)).trimEnd()}…`;
+    : `${fact.description.slice(0, Math.max(0, space - 1)).trimEnd()}…`;
   return `${head}${description}${tail}`;
 }
 
@@ -804,6 +762,7 @@ export function formatFact(fact: MemoryFact): string {
     `description: ${fact.description}`,
     fact.recordedAt ? `recorded: ${fact.recordedAt}` : null,
     `source: ${fact.sourcePath}`,
+    fact.project ? `project: ${fact.project}` : null,
     fact.supersedesId ? `supersedes: ${fact.supersedesId}` : null,
     fact.supersededById ? `superseded by: ${fact.supersededById}` : null,
     fact.retiredReason ? `retired: ${fact.retiredReason}` : null,
@@ -815,9 +774,8 @@ export function formatFact(fact: MemoryFact): string {
 }
 
 function projectFactsLine(facts: MemoryFact[], root: string): string {
-  const directory = `${sep}.claude${sep}projects${sep}${root.replace(/[^A-Za-z0-9]/g, "-")}${sep}`;
   const matching = facts
-    .filter((fact) => fact.state === "active" && fact.kind === "project" && fact.sourcePath.includes(directory))
+    .filter((fact) => fact.state === "active" && fact.kind === "project" && fact.project !== null && samePath(fact.project, root))
     .sort((left, right) =>
       (right.recordedAt ?? "").localeCompare(left.recordedAt ?? "") || left.slug.localeCompare(right.slug)
     );
@@ -828,10 +786,8 @@ function projectFactsLine(facts: MemoryFact[], root: string): string {
 }
 
 export function bufferFactsLine(home: string): string {
-  const hub = resolveHubRoom(home);
-  if (!existsSync(hub.storePath)) return "";
-  try {
-    const database = new Database(hub.storePath, { readonly: true });
+  return hubLine(() => {
+    const database = openReadOnly(hubStore(home).storePath);
     let facts: MemoryFact[];
     try {
       facts = listFacts(database, true);
@@ -840,9 +796,7 @@ export function bufferFactsLine(home: string): string {
     }
     const pending = pendingBufferFacts(facts, collectBufferFacts(defaultBufferDirectories(home)));
     return pending > 0 ? `memory: ${pending} buffer facts not yet in the Hub; run: maestro memory ingest --dry-run` : "";
-  } catch {
-    return "";
-  }
+  });
 }
 
 export const memoryPlugin: BuiltInPlugin = {
@@ -852,19 +806,20 @@ export const memoryPlugin: BuiltInPlugin = {
     "memory ingest/list/show/retract/render: the Hub store holds global memory; per-tool buffers promote through supersession, dedup and evidence gates; the injected index is a render (d775, d776)",
   apply(context) {
     context.store.migrate(`
-      CREATE TABLE IF NOT EXISTS memory_facts (
+      CREATE TABLE IF NOT EXISTS memory (
         id TEXT PRIMARY KEY,
         slug TEXT NOT NULL UNIQUE,
         kind TEXT NOT NULL,
+        project TEXT,
         description TEXT NOT NULL,
         body TEXT NOT NULL,
         source TEXT NOT NULL,
         source_path TEXT NOT NULL,
         content_hash TEXT NOT NULL,
         recorded_at TEXT,
-        state TEXT NOT NULL CHECK(state IN ('active', 'superseded')),
-        supersedes_id TEXT REFERENCES memory_facts(id),
-        superseded_by_id TEXT REFERENCES memory_facts(id),
+        state TEXT NOT NULL CHECK (state IN ('active', 'superseded', 'retracted')),
+        supersedes_id TEXT REFERENCES memory(id),
+        superseded_by_id TEXT REFERENCES memory(id),
         retired_reason TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
@@ -873,13 +828,9 @@ export const memoryPlugin: BuiltInPlugin = {
 
     context.effect(() =>
       (context.brief as BriefService).register(() => {
-        if (context.store.path === ":memory:" || !existsSync(resolveHubRoom().storePath)) return "";
-        try {
-          const repository = dirname(dirname(context.store.path));
-          return projectFactsLine(readHub(context, (database) => listFacts(database, false)), repository);
-        } catch {
-          return "";
-        }
+        if (context.store.path === ":memory:") return "";
+        const repository = dirname(dirname(context.store.path));
+        return hubLine(() => projectFactsLine(readHub(context, (database) => listFacts(database, false)), repository));
       }, { events: ["SessionStart"] }),
     );
 
@@ -888,7 +839,7 @@ export const memoryPlugin: BuiltInPlugin = {
         "memory ingest",
         async (invocation): Promise<CliResult> => {
           if (!writesHubDirectly(context)) {
-            const data = await forwardToHub<IngestData>(invocation, "ingest");
+            const data = await forwardMemory<IngestData>(invocation, "ingest");
             return { data, text: ingestText(data) };
           }
           const dryRun = invocation.options["dry-run"] === true;
@@ -932,7 +883,7 @@ export const memoryPlugin: BuiltInPlugin = {
         "memory retract",
         async (invocation): Promise<CliResult> => {
           if (!writesHubDirectly(context)) {
-            const data = await forwardToHub<RetractData>(invocation, "retract");
+            const data = await forwardMemory<RetractData>(invocation, "retract");
             return { data, text: retractText(data) };
           }
           const key = required(invocation, 0, "fact id or slug");
@@ -940,12 +891,12 @@ export const memoryPlugin: BuiltInPlugin = {
           if (!reason) throw new CliError("MISSING_ARGUMENT", "missing --reason");
           const fact = getFact(context.store.database, key);
           if (!fact) throw new CliError("NOT_FOUND", `memory fact not found: ${key}`, { key });
-          if (fact.state === "superseded") {
-            throw new CliError("INVALID_STATE", `${fact.id} is already superseded`, { id: fact.id });
+          if (fact.state !== "active") {
+            throw new CliError("INVALID_STATE", `${fact.id} is already ${fact.state}`, { id: fact.id });
           }
           const now = new Date().toISOString();
           context.store.database
-            .query("UPDATE memory_facts SET state = 'superseded', retired_reason = ?, updated_at = ? WHERE id = ?")
+            .query("UPDATE memory SET state = 'retracted', retired_reason = ?, updated_at = ? WHERE id = ?")
             .run(reason, now, fact.id);
           const updated = getFact(context.store.database, fact.id) as MemoryFact;
           indexFact(context, updated);
@@ -971,7 +922,7 @@ export const memoryPlugin: BuiltInPlugin = {
         "memory kind",
         async (invocation): Promise<CliResult> => {
           if (!writesHubDirectly(context)) {
-            const data = await forwardToHub<KindData>(invocation, "kind");
+            const data = await forwardMemory<KindData>(invocation, "kind");
             return { data, text: kindText(data) };
           }
           const key = required(invocation, 0, "fact id or slug");
@@ -981,14 +932,14 @@ export const memoryPlugin: BuiltInPlugin = {
           }
           const fact = getFact(context.store.database, key);
           if (!fact) throw new CliError("NOT_FOUND", `memory fact not found: ${key}`, { key });
-          if (fact.state === "superseded") {
-            throw new CliError("INVALID_STATE", `${fact.id} is superseded`, { id: fact.id });
+          if (fact.state !== "active") {
+            throw new CliError("INVALID_STATE", `${fact.id} is ${fact.state}`, { id: fact.id });
           }
           if (fact.kind === kind) {
             throw new CliError("INVALID_STATE", `${fact.id} is already kind ${kind}`, { id: fact.id, kind });
           }
           context.store.database
-            .query("UPDATE memory_facts SET kind = ?, updated_at = ? WHERE id = ?")
+            .query("UPDATE memory SET kind = ?, updated_at = ? WHERE id = ?")
             .run(kind, new Date().toISOString(), fact.id);
           context.log.append({
             type: "memory.kind",
@@ -1069,13 +1020,13 @@ export const memoryPlugin: BuiltInPlugin = {
         "memory render",
         async (invocation): Promise<CliResult> => {
           if (!writesHubDirectly(context)) {
-            const data = await forwardToHub<RenderData>(invocation, "render");
+            const data = await forwardMemory<RenderData>(invocation, "render");
             return { data, text: renderText(data) };
           }
-          const hub = resolveHubRoom();
+          const hub = resolveHub();
           const check = invocation.options.check === true;
           const force = invocation.options.force === true;
-          const path = resolve(stringOption(invocation, "out") ?? join(hub.room, "MEMORY.md"));
+          const path = resolve(stringOption(invocation, "out") ?? join(hub.directory, "MEMORY.md"));
           const facts = listFacts(context.store.database, false);
           const rendered = renderIndex(facts);
           const existing = readRendered(path);

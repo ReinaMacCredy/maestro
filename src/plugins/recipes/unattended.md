@@ -34,7 +34,7 @@ settled. If none is safe, return dry or blocked instead of inventing work.
 
 ### Act
 
-Run that one item through its playbook (`maestro recipe show <name>`, matched by
+Run that one item through its recipe (`maestro recipe show <name>`, matched by
 `~/maestro/WORKFLOW.md#routing`). Reversible external actions
 proceed (`~/maestro/WORKFLOW.md#authorization-boundaries`); an irreversible one
 happens only when the unattended grant names it.
@@ -46,8 +46,9 @@ reverted, not left to ride.
 An unattended run fixes only what blocks its goal, as its own change, and then
 returns to the predicate (`~/maestro/WORKFLOW.md#autonomy`). Every other
 discovery is a finding for the owner: a related bug, a flaky check, review
-noise, a tooling failure, drift. File a doctrine correction with
-`maestro lesson file`. Any other finding goes in the run's report or a
+noise, a tooling failure, drift. A correction to maestro itself is a finding
+in the run's report; the owner decides whether it becomes work in the maestro
+repository. Any other finding goes in the run's report or a
 handback.
 
 ### Observe

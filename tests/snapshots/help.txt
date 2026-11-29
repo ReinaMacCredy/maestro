@@ -1,97 +1,32 @@
 ### maestro help
 verbs:
-  attention  Scan store state for attention packets without mutating work. *
-  brief      Summarize registered repository work without changing project stores. *
-  bundle     Durable design bundles: scaffold, snapshot, recall. *
+  brief      List the decisions that wait on the owner in every registered repository, read-only. *
   decision   Record durable decisions and their lifecycle. *
   doctor     Diagnose the machine runtime and current repository wiring read-only. *
-  handoff    Render NOTES.md from the store; a re-run refreshes what it rendered and keeps hand-edited sections.
   help       Show top-level or per-verb help. *
   hook       Record harness events and print the current brief.
+  hub        Manage the Hub repository registry.
   install    Install Maestro runtime and repository hook wiring.
-  legacy     Read imported legacy cards without changing them. *
-  lesson     Record corrections that doctrine edits answer. *
   mcp        Deliver the session brief through a foreground stdio MCP transport. *
   memory     Global memory facts in the Hub store; every verb runs from any cwd, writes reach the Hub through its own CLI. *
   plugin     Manage built-in plugins. *
   recipe     Browse and read shipped workflow recipes. *
-  room       Manage the room repository registry.
-  search     Search work, decisions, notes, terms and event history, here and in the Hub. *
-  term       List glossary terms. *
-  topic      Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git.
-  uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.
+  search     Search work (title, acceptance, proof), work notes, decisions and active memory, here and in the Hub. *
+  topic      Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git. *
+  uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro hub forget <path>.
   update     Fast-forward the recorded source checkout and resync the runtime.
   version    Show the installed or source Maestro version. *
-  work       Manage tracked work, dependencies, and evidence. *
+  work       Manage tracked work and its proof. *
 
 environment:
   MAESTRO_READ_ONLY=1  Run only observer verbs; commands that write fail with READ_ONLY.
   *  a verb it admits (on a root verb: at least one of its subverbs)
 
-### maestro attention --help
-attention  Scan store state for attention packets without mutating work. *
-usage: maestro attention
-    --json  Emit one compact JSON success envelope.
-* runs under MAESTRO_READ_ONLY=1
-
 ### maestro brief --help
-brief  Summarize registered repository work without changing project stores. *
+brief  List the decisions that wait on the owner in every registered repository, read-only. *
 usage: maestro brief
     --json     Emit one compact JSON success envelope.
     --session  Print this session's SessionStart brief instead (the hook and MCP text).
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro bundle --help
-bundle  Durable design bundles: scaffold, snapshot, recall.
-subverbs:
-  check  Check that every SPEC unit has a VERIFY row; --final also requires a result in every row. *
-    usage: maestro bundle check <id>
-    --final  Also require every VERIFY row's last cell, its result, to be filled.
-    --json   Emit one compact JSON success envelope.
-  close  Snapshot the trio text into the store and archive the bundle.
-    usage: maestro bundle close <id>
-    --json  Emit one compact JSON success envelope.
-  list   List active bundles, most recently updated first; archived ones are counted. *
-    --all   List archived bundles too.
-    --json  Emit one compact JSON success envelope.
-  open   Scaffold a SPEC/NOTES/VERIFY bundle and record it as active.
-    usage: maestro bundle open <id>
-    --json                       Emit one compact JSON success envelope.
-    --work <value> (repeatable)  Link a work item to this bundle.
-  show   Compose one bundle: trio text, linked work, decisions. *
-    usage: maestro bundle show <id>
-    --json  Emit one compact JSON success envelope.
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro bundle check --help
-bundle check  Check that every SPEC unit has a VERIFY row; --final also requires a result in every row. *
-usage: maestro bundle check <id>
-    --final  Also require every VERIFY row's last cell, its result, to be filled.
-    --json   Emit one compact JSON success envelope.
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro bundle close --help
-bundle close  Snapshot the trio text into the store and archive the bundle.
-usage: maestro bundle close <id>
-    --json  Emit one compact JSON success envelope.
-
-### maestro bundle list --help
-bundle list  List active bundles, most recently updated first; archived ones are counted. *
-usage: maestro bundle list
-    --all   List archived bundles too.
-    --json  Emit one compact JSON success envelope.
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro bundle open --help
-bundle open  Scaffold a SPEC/NOTES/VERIFY bundle and record it as active.
-usage: maestro bundle open <id>
-    --json                       Emit one compact JSON success envelope.
-    --work <value> (repeatable)  Link a work item to this bundle.
-
-### maestro bundle show --help
-bundle show  Compose one bundle: trio text, linked work, decisions. *
-usage: maestro bundle show <id>
-    --json  Emit one compact JSON success envelope.
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro decision --help
@@ -105,20 +40,20 @@ subverbs:
     --rationale <value>   Record why this decision was made.
     --supersedes <value>  Supersede a locked decision with this one.
     --work <value>        Link this decision to a work item.
-  draft     Create or edit a draft that waits on the owner; the usual decision is recorded and locked in one step by decision add.
+  draft     Create or edit a decision that waits on the owner; the usual decision is recorded and locked in one step by decision add.
     usage: maestro decision draft <text-or-id> [replacement]
     --dissent <value>     Record the dissenting view.
     --json                Emit one compact JSON success envelope.
-    --needs-owner         Mark this draft as requiring an owner decision.
-    --parent <value>      Attach this draft beneath a parent decision.
+    --parent <value>      Attach this decision beneath a parent decision.
     --rationale <value>   Record why this decision was made.
-    --supersedes <value>  Supersede a locked decision with this draft.
-    --work <value>        Link this draft to a work item.
+    --supersedes <value>  Supersede a locked decision with this one.
+    --work <value>        Link this decision to a work item.
   list      List the 20 most recently updated decisions, newest first, with the total. *
-    --all           List every decision in id order.
-    --json          Emit one compact JSON success envelope.
-    --work <value>  List the decisions linked to one work ID.
-  lock      Lock a draft decision against further edits.
+    --all            List every decision in id order.
+    --json           Emit one compact JSON success envelope.
+    --state <value>  List every decision in one state (waiting, locked, superseded or withdrawn) in id order.
+    --work <value>   List the decisions linked to one work ID.
+  lock      Lock a waiting decision against further edits.
     usage: maestro decision lock <id>
     --dissent <value>  Record the dissenting view.
     --json             Emit one compact JSON success envelope.
@@ -126,10 +61,10 @@ subverbs:
     usage: maestro decision show <id>
     --json  Emit one compact JSON success envelope.
     --wide  Print every field on one raw line even in a terminal.
-  withdraw  Withdraw a draft decision that will not be locked.
+  withdraw  Withdraw a waiting decision that will not be locked.
     usage: maestro decision withdraw <id>
     --json            Emit one compact JSON success envelope.
-    --reason <value>  Record why the draft was withdrawn.
+    --reason <value>  Record why the decision was withdrawn.
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro decision add --help
@@ -143,26 +78,26 @@ usage: maestro decision add <text>
     --work <value>        Link this decision to a work item.
 
 ### maestro decision draft --help
-decision draft  Create or edit a draft that waits on the owner; the usual decision is recorded and locked in one step by decision add.
+decision draft  Create or edit a decision that waits on the owner; the usual decision is recorded and locked in one step by decision add.
 usage: maestro decision draft <text-or-id> [replacement]
     --dissent <value>     Record the dissenting view.
     --json                Emit one compact JSON success envelope.
-    --needs-owner         Mark this draft as requiring an owner decision.
-    --parent <value>      Attach this draft beneath a parent decision.
+    --parent <value>      Attach this decision beneath a parent decision.
     --rationale <value>   Record why this decision was made.
-    --supersedes <value>  Supersede a locked decision with this draft.
-    --work <value>        Link this draft to a work item.
+    --supersedes <value>  Supersede a locked decision with this one.
+    --work <value>        Link this decision to a work item.
 
 ### maestro decision list --help
 decision list  List the 20 most recently updated decisions, newest first, with the total. *
 usage: maestro decision list
-    --all           List every decision in id order.
-    --json          Emit one compact JSON success envelope.
-    --work <value>  List the decisions linked to one work ID.
+    --all            List every decision in id order.
+    --json           Emit one compact JSON success envelope.
+    --state <value>  List every decision in one state (waiting, locked, superseded or withdrawn) in id order.
+    --work <value>   List the decisions linked to one work ID.
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro decision lock --help
-decision lock  Lock a draft decision against further edits.
+decision lock  Lock a waiting decision against further edits.
 usage: maestro decision lock <id>
     --dissent <value>  Record the dissenting view.
     --json             Emit one compact JSON success envelope.
@@ -175,10 +110,10 @@ usage: maestro decision show <id>
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro decision withdraw --help
-decision withdraw  Withdraw a draft decision that will not be locked.
+decision withdraw  Withdraw a waiting decision that will not be locked.
 usage: maestro decision withdraw <id>
     --json            Emit one compact JSON success envelope.
-    --reason <value>  Record why the draft was withdrawn.
+    --reason <value>  Record why the decision was withdrawn.
 
 ### maestro doctor --help
 doctor  Diagnose the machine runtime and current repository wiring read-only. *
@@ -186,36 +121,25 @@ usage: maestro doctor
     --json  Emit one compact JSON success envelope.
 * runs under MAESTRO_READ_ONLY=1
 
-### maestro handoff --help
-handoff  Render NOTES.md from the store; a re-run refreshes what it rendered and keeps hand-edited sections.
-usage: maestro handoff <bundle-id>
-    --json  Emit one compact JSON success envelope.
-
 ### maestro help --help
 verbs:
-  attention  Scan store state for attention packets without mutating work. *
-  brief      Summarize registered repository work without changing project stores. *
-  bundle     Durable design bundles: scaffold, snapshot, recall. *
+  brief      List the decisions that wait on the owner in every registered repository, read-only. *
   decision   Record durable decisions and their lifecycle. *
   doctor     Diagnose the machine runtime and current repository wiring read-only. *
-  handoff    Render NOTES.md from the store; a re-run refreshes what it rendered and keeps hand-edited sections.
   help       Show top-level or per-verb help. *
   hook       Record harness events and print the current brief.
+  hub        Manage the Hub repository registry.
   install    Install Maestro runtime and repository hook wiring.
-  legacy     Read imported legacy cards without changing them. *
-  lesson     Record corrections that doctrine edits answer. *
   mcp        Deliver the session brief through a foreground stdio MCP transport. *
   memory     Global memory facts in the Hub store; every verb runs from any cwd, writes reach the Hub through its own CLI. *
   plugin     Manage built-in plugins. *
   recipe     Browse and read shipped workflow recipes. *
-  room       Manage the room repository registry.
-  search     Search work, decisions, notes, terms and event history, here and in the Hub. *
-  term       List glossary terms. *
-  topic      Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git.
-  uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.
+  search     Search work (title, acceptance, proof), work notes, decisions and active memory, here and in the Hub. *
+  topic      Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git. *
+  uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro hub forget <path>.
   update     Fast-forward the recorded source checkout and resync the runtime.
   version    Show the installed or source Maestro version. *
-  work       Manage tracked work, dependencies, and evidence. *
+  work       Manage tracked work and its proof. *
 
 environment:
   MAESTRO_READ_ONLY=1  Run only observer verbs; commands that write fail with READ_ONLY.
@@ -238,82 +162,29 @@ usage: maestro hook record
     --json             Emit one compact JSON success envelope.
     --source <value>   Ignored; hook files written by older installs still pass it.
 
+### maestro hub --help
+hub  Manage the Hub repository registry.
+subverbs:
+  forget  Remove one repository from the Hub registry without uninstalling it.
+    usage: maestro hub forget <path>
+    --json  Emit one compact JSON success envelope.
+  mark    Run hub mark.
+    --json  Emit one compact JSON success envelope.
+
+### maestro hub forget --help
+hub forget  Remove one repository from the Hub registry without uninstalling it.
+usage: maestro hub forget <path>
+    --json  Emit one compact JSON success envelope.
+
+### maestro hub mark --help
+hub mark  Run hub mark.
+usage: maestro hub mark
+    --json  Emit one compact JSON success envelope.
+
 ### maestro install --help
 install  Install Maestro runtime and repository hook wiring.
 usage: maestro install
     --json  Emit one compact JSON success envelope.
-
-### maestro legacy --help
-legacy  Read imported legacy cards without changing them.
-subverbs:
-  show  Show one read-only legacy card and its files. *
-    usage: maestro legacy show <id>
-    --file <value>  Show only this legacy file path.
-    --json          Emit one compact JSON success envelope.
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro legacy show --help
-legacy show  Show one read-only legacy card and its files. *
-usage: maestro legacy show <id>
-    --file <value>  Show only this legacy file path.
-    --json          Emit one compact JSON success envelope.
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro lesson --help
-lesson  Record corrections that doctrine edits answer.
-subverbs:
-  file     File a correction as a lesson for the next doctrine edit.
-    usage: maestro lesson file <what-happened>
-    --evidence <value> (repeatable)  A work or decision id that evidences it.
-    --expected <value>               What was expected instead.
-    --json                           Emit one compact JSON success envelope.
-    --project <value>                Tag another project; defaults to this store's project.
-    --target <value>                 Name the doctrine this corrects: a recipe section, a rule, a template, a skill, or a Workspace Protocol.
-    --why <value>                    Why the expectation is the right one.
-  list     List pending lessons, or every lesson with --all. *
-    --all              Include lessons already processed.
-    --json             Emit one compact JSON success envelope.
-    --project <value>  Only lessons tagged with this project.
-  process  Mark a lesson processed by the commit that answers it, or by the reason it was rejected.
-    usage: maestro lesson process <id>
-    --answer <value>  Why this lesson produced no edit.
-    --commit <value>  The commit that carries the doctrine edit.
-    --json            Emit one compact JSON success envelope.
-  show     Show one lesson and the evidence behind it. *
-    usage: maestro lesson show <id>
-    --json  Emit one compact JSON success envelope.
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro lesson file --help
-lesson file  File a correction as a lesson for the next doctrine edit.
-usage: maestro lesson file <what-happened>
-    --evidence <value> (repeatable)  A work or decision id that evidences it.
-    --expected <value>               What was expected instead.
-    --json                           Emit one compact JSON success envelope.
-    --project <value>                Tag another project; defaults to this store's project.
-    --target <value>                 Name the doctrine this corrects: a recipe section, a rule, a template, a skill, or a Workspace Protocol.
-    --why <value>                    Why the expectation is the right one.
-
-### maestro lesson list --help
-lesson list  List pending lessons, or every lesson with --all. *
-usage: maestro lesson list
-    --all              Include lessons already processed.
-    --json             Emit one compact JSON success envelope.
-    --project <value>  Only lessons tagged with this project.
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro lesson process --help
-lesson process  Mark a lesson processed by the commit that answers it, or by the reason it was rejected.
-usage: maestro lesson process <id>
-    --answer <value>  Why this lesson produced no edit.
-    --commit <value>  The commit that carries the doctrine edit.
-    --json            Emit one compact JSON success envelope.
-
-### maestro lesson show --help
-lesson show  Show one lesson and the evidence behind it. *
-usage: maestro lesson show <id>
-    --json  Emit one compact JSON success envelope.
-* runs under MAESTRO_READ_ONLY=1
 
 ### maestro mcp --help
 mcp  Deliver the session brief through a foreground stdio MCP transport.
@@ -447,76 +318,77 @@ usage: maestro recipe show <name>
     --json  Emit one compact JSON success envelope.
 * runs under MAESTRO_READ_ONLY=1
 
-### maestro room --help
-room  Manage the room repository registry.
-subverbs:
-  forget  Remove one repository from the room registry without uninstalling it.
-    usage: maestro room forget <path>
-    --json  Emit one compact JSON success envelope.
-  mark    Run room mark.
-    --json  Emit one compact JSON success envelope.
-
-### maestro room forget --help
-room forget  Remove one repository from the room registry without uninstalling it.
-usage: maestro room forget <path>
-    --json  Emit one compact JSON success envelope.
-
-### maestro room mark --help
-room mark  Run room mark.
-usage: maestro room mark
-    --json  Emit one compact JSON success envelope.
-
 ### maestro search --help
-search  Search work, decisions, notes, terms and event history, here and in the Hub. *
+search  Search work (title, acceptance, proof), work notes, decisions and active memory, here and in the Hub. *
 usage: maestro search <query>
     --json           Emit one compact JSON success envelope.
     --limit <value>  Set the maximum number of results.
-    --local          Search this store only; skip the Hub room.
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro term --help
-term  List glossary terms.
-subverbs:
-  list  List glossary terms. *
-    --json  Emit one compact JSON success envelope.
-  show  Show one glossary term. *
-    usage: maestro term show <name>
-    --json  Emit one compact JSON success envelope.
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro term list --help
-term list  List glossary terms. *
-usage: maestro term list
-    --json  Emit one compact JSON success envelope.
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro term show --help
-term show  Show one glossary term. *
-usage: maestro term show <name>
-    --json  Emit one compact JSON success envelope.
+    --local          Search this store only; skip the Hub.
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro topic --help
 topic  Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git.
 subverbs:
-  list  List topics under .maestro/topic with their file counts.
+  check  Check that every SPEC unit has a VERIFY row; --final also requires a result in every row. *
+    usage: maestro topic check <slug>
+    --final  Also require every VERIFY row's last cell, its result, to be filled.
+    --json   Emit one compact JSON success envelope.
+  close  Snapshot SPEC.md, VERIFY.md, NOTES.md and DECISIONS.md into the store and close the topic; the folder stays.
+    usage: maestro topic close <slug>
     --json  Emit one compact JSON success envelope.
-  path  Create the folder for a topic and print its absolute path.
+  list   List topics under .maestro/topic with their file counts, and the state and work of each recorded topic. *
+    --json  Emit one compact JSON success envelope.
+    --open  List only open topics that have a record.
+  open   Scaffold SPEC.md and VERIFY.md in the topic folder, never over a file, and record the topic as open.
+    usage: maestro topic open <slug>
+    --json                       Emit one compact JSON success envelope.
+    --work <value> (repeatable)  Link a work item to this topic.
+  path   Create the folder for a topic and print its absolute path.
     usage: maestro topic path <slug>
+    --json  Emit one compact JSON success envelope.
+  show   Show one topic: SPEC.md, VERIFY.md and DECISIONS.md, its other files, linked work and decisions. *
+    usage: maestro topic show <slug>
+    --json  Emit one compact JSON success envelope.
+* runs under MAESTRO_READ_ONLY=1
+
+### maestro topic check --help
+topic check  Check that every SPEC unit has a VERIFY row; --final also requires a result in every row. *
+usage: maestro topic check <slug>
+    --final  Also require every VERIFY row's last cell, its result, to be filled.
+    --json   Emit one compact JSON success envelope.
+* runs under MAESTRO_READ_ONLY=1
+
+### maestro topic close --help
+topic close  Snapshot SPEC.md, VERIFY.md, NOTES.md and DECISIONS.md into the store and close the topic; the folder stays.
+usage: maestro topic close <slug>
     --json  Emit one compact JSON success envelope.
 
 ### maestro topic list --help
-topic list  List topics under .maestro/topic with their file counts.
+topic list  List topics under .maestro/topic with their file counts, and the state and work of each recorded topic. *
 usage: maestro topic list
     --json  Emit one compact JSON success envelope.
+    --open  List only open topics that have a record.
+* runs under MAESTRO_READ_ONLY=1
+
+### maestro topic open --help
+topic open  Scaffold SPEC.md and VERIFY.md in the topic folder, never over a file, and record the topic as open.
+usage: maestro topic open <slug>
+    --json                       Emit one compact JSON success envelope.
+    --work <value> (repeatable)  Link a work item to this topic.
 
 ### maestro topic path --help
 topic path  Create the folder for a topic and print its absolute path.
 usage: maestro topic path <slug>
     --json  Emit one compact JSON success envelope.
 
+### maestro topic show --help
+topic show  Show one topic: SPEC.md, VERIFY.md and DECISIONS.md, its other files, linked work and decisions. *
+usage: maestro topic show <slug>
+    --json  Emit one compact JSON success envelope.
+* runs under MAESTRO_READ_ONLY=1
+
 ### maestro uninstall --help
-uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.
+uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro hub forget <path>.
 usage: maestro uninstall
     --json  Emit one compact JSON success envelope.
 
@@ -532,87 +404,65 @@ usage: maestro version
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro work --help
-work  Manage tracked work, dependencies, and evidence.
+work  Manage tracked work and its proof.
 subverbs:
-  add      Add a tracked work item.
+  add     Add a tracked work item.
     usage: maestro work add <title>
-    --acceptance <value>               Record the observable acceptance condition.
-    --blocked-by <value> (repeatable)  Add a blocking work ID.
-    --json                             Emit one compact JSON success envelope.
-    --kind <value>                     Set the work kind: feature|task|bug|chore|implement|idea|research (policies key on kind; default task).
-    --parent <value>                   Attach the item beneath a parent work ID.
-    --start                            Also start the new item, as work start does.
-  block    Add blocking work IDs to an existing work item.
-    usage: maestro work block <id>
-    --by <value> (repeatable)  The blocking work ID.
-    --json                     Emit one compact JSON success envelope.
-  cancel   Cancel open or active work and its open or active descendants with a recorded reason.
+    --acceptance <value>  Record the observable acceptance condition.
+    --authority <value>   Record what the owner allows on this item; also written as an authority note.
+    --json                Emit one compact JSON success envelope.
+    --parent <value>      Attach the item beneath a parent work ID.
+  cancel  Cancel open work and its open descendants with a recorded reason.
     usage: maestro work cancel <id>
     --json            Emit one compact JSON success envelope.
     --reason <value>  Record why this work is cancelled.
-  done     Complete open or active work with policy-checked evidence.
+  done    Close open work with --check "<command>" or --proof "<text>"; a failing check leaves it open.
     usage: maestro work done <id>
-    --candidate <value>           Record an opaque commit or digest.
-    --check <value>               Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check is recorded and the card still closes.
-    --claim <value> (repeatable)  Record a completion claim.
-    --evidence <value>            Record opaque completion evidence.
-    --json                        Emit one compact JSON success envelope.
-    --proof <value> (repeatable)  Record proof paired with a claim.
-  list     List open and active work with blockers, gates and the age of each active item's last event; done and cancelled work is counted. *
+    --check <value>  Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check leaves the work open.
+    --json           Emit one compact JSON success envelope.
+    --proof <value>  Record text as the proof when no command can show it.
+  list    List open work with the gate that holds each parent; done and cancelled work is counted. *
     --all             List every item, done and cancelled included.
     --json            Emit one compact JSON success envelope.
     --parent <value>  List the children of one work ID in every state.
-  note     Append a note to a work item.
-    usage: maestro work note <id> <text>
-    --file <value>  Read the note body from this file instead of the text argument.
-    --json          Emit one compact JSON success envelope.
-  show     Show one work item with its done gates, blockers, evidence, children, and the last five notes. *
+  note    Append a note to a work item: plain text, a checkpoint, a failed attempt or an authority.
+    usage: maestro work note <id> [text]
+    --authority <value>  Record what the owner allows on this item; it becomes the item's authority.
+    --avoid <value>      Record a checkpoint: what not to repeat (with --state and --next).
+    --failed <value>     Record an attempt that did not work and why.
+    --file <value>       Read the note body from this file instead of the text argument.
+    --json               Emit one compact JSON success envelope.
+    --next <value>       Record a checkpoint: the next step (needs --state).
+    --state <value>      Record a checkpoint: where the work stands (needs --next).
+  show    Show one work item: acceptance, authority, proof, checkpoint, children, failed checks, the last five notes and how to close it. *
     usage: maestro work show <id>
     --json           Emit one compact JSON success envelope.
     --notes <value>  How many notes to print, newest last: an integer or all (default 5).
-  start    Start work: mark it active.
-    usage: maestro work start <id>
-    --json  Emit one compact JSON success envelope.
-  unblock  Remove blocking work IDs from an existing work item.
-    usage: maestro work unblock <id>
-    --by <value> (repeatable)  The blocking work ID.
-    --json                     Emit one compact JSON success envelope.
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro work add --help
 work add  Add a tracked work item.
 usage: maestro work add <title>
-    --acceptance <value>               Record the observable acceptance condition.
-    --blocked-by <value> (repeatable)  Add a blocking work ID.
-    --json                             Emit one compact JSON success envelope.
-    --kind <value>                     Set the work kind: feature|task|bug|chore|implement|idea|research (policies key on kind; default task).
-    --parent <value>                   Attach the item beneath a parent work ID.
-    --start                            Also start the new item, as work start does.
-
-### maestro work block --help
-work block  Add blocking work IDs to an existing work item.
-usage: maestro work block <id>
-    --by <value> (repeatable)  The blocking work ID.
-    --json                     Emit one compact JSON success envelope.
+    --acceptance <value>  Record the observable acceptance condition.
+    --authority <value>   Record what the owner allows on this item; also written as an authority note.
+    --json                Emit one compact JSON success envelope.
+    --parent <value>      Attach the item beneath a parent work ID.
 
 ### maestro work cancel --help
-work cancel  Cancel open or active work and its open or active descendants with a recorded reason.
+work cancel  Cancel open work and its open descendants with a recorded reason.
 usage: maestro work cancel <id>
     --json            Emit one compact JSON success envelope.
     --reason <value>  Record why this work is cancelled.
 
 ### maestro work done --help
-work done  Complete open or active work with policy-checked evidence.
+work done  Close open work with --check "<command>" or --proof "<text>"; a failing check leaves it open.
 usage: maestro work done <id>
-    --candidate <value>           Record an opaque commit or digest.
-    --check <value>               Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check is recorded and the card still closes.
-    --claim <value> (repeatable)  Record a completion claim.
-    --evidence <value>            Record opaque completion evidence.
-    --json                        Emit one compact JSON success envelope.
-    --proof <value> (repeatable)  Record proof paired with a claim.
+    --check <value>  Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check leaves the work open.
+    --json           Emit one compact JSON success envelope.
+    --proof <value>  Record text as the proof when no command can show it.
 
 ### maestro work list --help
-work list  List open and active work with blockers, gates and the age of each active item's last event; done and cancelled work is counted. *
+work list  List open work with the gate that holds each parent; done and cancelled work is counted. *
 usage: maestro work list
     --all             List every item, done and cancelled included.
     --json            Emit one compact JSON success envelope.
@@ -620,25 +470,19 @@ usage: maestro work list
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro work note --help
-work note  Append a note to a work item.
-usage: maestro work note <id> <text>
-    --file <value>  Read the note body from this file instead of the text argument.
-    --json          Emit one compact JSON success envelope.
+work note  Append a note to a work item: plain text, a checkpoint, a failed attempt or an authority.
+usage: maestro work note <id> [text]
+    --authority <value>  Record what the owner allows on this item; it becomes the item's authority.
+    --avoid <value>      Record a checkpoint: what not to repeat (with --state and --next).
+    --failed <value>     Record an attempt that did not work and why.
+    --file <value>       Read the note body from this file instead of the text argument.
+    --json               Emit one compact JSON success envelope.
+    --next <value>       Record a checkpoint: the next step (needs --state).
+    --state <value>      Record a checkpoint: where the work stands (needs --next).
 
 ### maestro work show --help
-work show  Show one work item with its done gates, blockers, evidence, children, and the last five notes. *
+work show  Show one work item: acceptance, authority, proof, checkpoint, children, failed checks, the last five notes and how to close it. *
 usage: maestro work show <id>
     --json           Emit one compact JSON success envelope.
     --notes <value>  How many notes to print, newest last: an integer or all (default 5).
 * runs under MAESTRO_READ_ONLY=1
-
-### maestro work start --help
-work start  Start work: mark it active.
-usage: maestro work start <id>
-    --json  Emit one compact JSON success envelope.
-
-### maestro work unblock --help
-work unblock  Remove blocking work IDs from an existing work item.
-usage: maestro work unblock <id>
-    --by <value> (repeatable)  The blocking work ID.
-    --json                     Emit one compact JSON success envelope.

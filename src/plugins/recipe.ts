@@ -29,11 +29,11 @@ const catalog = [
   ["eval", "Test how a skill, prompt or structure change affects agent behavior, blinded."],
   ["authoring-a-skill", "Write or edit a skill through the version gate and docs-contract checks."],
   ["visual-parity", "Match two UI implementations pixel for pixel against a baseline."],
-  ["multi-phase-plan", "Plan multi-unit work as a Full bundle with SPEC units and per-unit VERIFY rows."],
+  ["multi-phase-plan", "Plan multi-unit work as a topic's SPEC units with per-unit VERIFY rows."],
   ["opening-a-pr", "Deliver a verified change: commit, push and open a PR only as far as the delivery grant reaches."],
   ["babysit", "Drive an open PR to merge-ready through conflicts, review threads and CI."],
   ["shipping", "Verify a green stack per PR and land the contiguous verified run on the owner's word."],
-  ["figure-it-out", "Design a bespoke playbook when none fits: predicate, scope, phases, decision trail."],
+  ["figure-it-out", "Design a bespoke recipe when none fits: predicate, scope, phases, decision trail."],
   ["no-comments", "Strip a diff down to the comments that earn their place before review."],
   ["review", "Have one reviewer check a frozen diff over several rounds against the repository's REVIEW.md."],
   ["verification-skill", "Create or maintain a repository skill that proves changes on the running product."],
@@ -93,7 +93,7 @@ export const recipePlugin: BuiltInPlugin = {
     context.effect(() => context.provide("recipe", recipes));
     context.effect(() =>
       (context.brief as BriefService).register(
-        () => "playbooks are guidance to read when one fits: maestro recipe list",
+        () => "recipes are guidance to read when one fits: maestro recipe list",
         { events: ["SessionStart"] },
       ),
     );

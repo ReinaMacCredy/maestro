@@ -17,7 +17,7 @@ export function TaskList({
   const p = progress(repo);
   const allDone = p.total > 0 && p.done === p.total;
   const headIcon =
-    p.total === 0 ? Icons.list : allDone ? Icons.headCheck : p.active ? (
+    p.total === 0 ? Icons.list : allDone ? Icons.headCheck : rows.some((r) => r.status === "resume") ? (
       <span className="todoHeadPie" style={{ "--todo-pie": `${p.pct}%` } as React.CSSProperties} aria-hidden="true">
         <svg className="todoHeadPieRing" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeDasharray="2.2 4.4" strokeLinecap="round" />
@@ -45,17 +45,19 @@ export function TaskList({
               {rows.map((r, i) => {
                 const icon =
                   r.status === "done" ? Icons.check("on")
-                  : r.status === "active" ? Icons.arrow("on")
+                  : r.status === "resume" ? Icons.arrow("on")
                   : r.status === "cancelled" ? Icons.x("on")
                   : r.status === "gated" ? Icons.lock("on")
                   : Icons.dashed("on");
                 return (
                   <li key={r.work.id} className={`todoItem ${r.status} ${r.depth ? "child" : ""}`} style={{ "--i": i } as React.CSSProperties}>
                     <span className="todoIconWrap">{icon}</span>
-                    <span className="todoLabel" data-label={r.work.title}>{r.work.title}</span>
+                    <span className="todoBody">
+                      <span className="todoLabel" data-label={r.work.title}>{r.work.title}</span>
+                      {r.work.checkpoint?.next ? <span className="todoNext">{r.work.checkpoint.next}</span> : null}
+                    </span>
                     <span className="todoMeta">
                       <span className="id">{r.work.id}</span>
-                      {r.status === "gated" && r.blockers.length ? <span className="lock">{`chờ ${r.blockers.join(", ")}`}</span> : null}
                     </span>
                   </li>
                 );

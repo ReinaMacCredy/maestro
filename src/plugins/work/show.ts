@@ -5,56 +5,113 @@ import {
 } from "../../kernel/cli.ts";
 import type { PluginContext } from "../../kernel/loader.ts";
 import type { DecisionService } from "../decision.ts";
-import type { ProofRecord } from "./done.ts";
-import { blockersFor, requireWork, type WorkRecord, type WorkService } from "./records.ts";
+import { forwardToHub, hubId, isHubStore } from "../hub.ts";
+import type { TopicService, TopicSummary } from "../topic.ts";
+import { requireWork, type WorkRecord, type WorkService } from "./records.ts";
 
 interface WorkNoteRow {
   text: string;
+  type: string;
   created_at: string;
 }
 
-function formatWork(work: WorkRecord): string {
-  const fields = [
-    `${work.id} [${work.state}] ${work.title}`,
-    `kind: ${work.kind}`,
-    work.parentId ? `parent: ${work.parentId}` : null,
-    work.acceptance ? `acceptance: ${work.acceptance}` : null,
-    work.atomicReason ? `atomic reason: ${work.atomicReason}` : null,
-    work.cancelReason ? `cancel reason: ${work.cancelReason}` : null,
-    work.evidence ? `evidence: ${work.evidence}` : null,
-    work.candidate !== null ? `candidate: ${work.candidate}` : null,
-  ];
-  return fields.filter((field): field is string => field !== null).join("\n");
-}
-
-function latestProof(context: PluginContext, id: string): ProofRecord | null {
-  const done = context.log.list("work", id).filter((event) => event.type === "work.done").at(-1);
-  return (done?.payload as { proof?: ProofRecord } | undefined)?.proof ?? null;
-}
-
-function formatProof(proof: ProofRecord): string[] {
-  if (proof.kind === "text") return ["proof kind: text"];
-  const tree = proof.clean === null ? "no tree" : proof.clean ? "clean tree" : "dirty tree";
+function headLines(work: WorkRecord): string[] {
+  const checkpoint = work.checkpoint;
   return [
-    "proof kind: check",
-    `check: ${proof.command} (exit ${proof.exitCode}, ${proof.durationMs} ms, commit ${proof.commit ?? "none"}, ${tree})`,
+    `${work.id} [${work.state}] ${work.title}`,
+    `acceptance: ${work.acceptance ?? "none recorded"}`,
+    `authority: ${work.authority ?? "none recorded: ask before editing"}`,
+    ...(work.state === "done"
+      ? [
+          work.proofKind === "text-after-failed-check"
+            ? `proof (text after a failed check): ${work.proof ?? "none recorded"}`
+            : `proof: ${work.proof ?? "none recorded"}`,
+        ]
+      : []),
+    ...(work.state === "cancelled" ? [`cancel reason: ${work.cancelReason ?? "none recorded"}`] : []),
+    ...(checkpoint
+      ? [
+          "checkpoint:",
+          `  state: ${checkpoint.state || "none recorded"}`,
+          `  next: ${checkpoint.next || "none recorded"}`,
+          `  avoid: ${checkpoint.avoid || "none recorded"}`,
+        ]
+      : ["checkpoint: none recorded"]),
   ];
+}
+
+interface WorkShowData {
+  work: WorkRecord;
+  parent: string | null;
+  children: WorkRecord[];
+  failed: Array<{ text: string; createdAt: string }>;
+  notes: Array<{ text: string; createdAt: string }>;
+  noteCount: number;
+  decisions: Array<{ id: string; state: string; text: string }>;
+  topics: TopicSummary[];
+}
+
+function topicLines(topic: TopicSummary): string[] {
+  return [
+    `topic: ${topic.slug}`,
+    ...topic.files.map((name) => `  ${name}`),
+    ...(topic.verifyRows > 0 ? [`topic check: ${topic.verifyFilled} of ${topic.verifyRows} VERIFY rows have a result`] : []),
+  ];
+}
+
+function workShowText({ work, children, failed, notes, noteCount, decisions, topics }: WorkShowData): string {
+  const open = work.state === "open";
+  return [
+    ...headLines(work),
+    ...(work.parentId ? [`parent: ${work.parentId}`] : []),
+    ...(children.length > 0
+      ? ["children:", ...children.map((child) => `  ${child.id} [${child.state}] ${child.title}`)]
+      : []),
+    ...(children.length > 0 && open ? ["closes when every child is done or cancelled"] : []),
+    ...(failed.length > 0
+      ? [`failed checks: ${failed.length}`, ...failed.map((note, index) => `  ${index + 1}. ${note.text}`)]
+      : []),
+    ...topics.flatMap(topicLines),
+    ...(notes.length < noteCount
+      ? [`notes: ${noteCount}, showing the last ${notes.length}; maestro work show ${work.id} --notes all`]
+      : []),
+    ...notes.map((note) => `note: ${note.text}`),
+    ...decisions.map((decision) => `decision: ${decision.id} [${decision.state}] ${decision.text}`),
+    ...(open
+      ? [
+          "close:",
+          `  maestro work done ${work.id} --check "<command>"   runs the command and records it; a check that fails leaves the work open`,
+          `  maestro work done ${work.id} --proof "<text>"   records text when no command can show it`,
+        ]
+      : []),
+  ].join("\n");
 }
 
 export function registerWorkShow(context: PluginContext, service: WorkService): void {
   context.effect(() =>
-    context.cli.register("work show", (invocation): CliResult => {
-      const work = requireWork(context, requiredPosition(invocation, 0, "work id"));
+    context.cli.register("work show", async (invocation): Promise<CliResult> => {
+      const named = requiredPosition(invocation, 0, "work id");
+      const window = invocation.options.notes;
+      const hub = hubId(named);
+      if (hub !== null && !isHubStore(context.store.path)) {
+        const args = typeof window === "string" ? [hub, "--notes", window] : [hub];
+        const data = await forwardToHub<WorkShowData>("work show", args, { MAESTRO_READ_ONLY: "1" });
+        return { data, text: workShowText(data) };
+      }
+      const work = requireWork(context, hub ?? named);
       const children = service.children(work.id);
-      const blockers = blockersFor(context, work.id);
-      const allNotes = context.store.database
+      const noteRows = context.store.database
         .query<WorkNoteRow, [string]>(
-          "SELECT text, created_at FROM work_notes WHERE work_id = ? ORDER BY id",
+          "SELECT text, type, created_at FROM work_notes WHERE work_id = ? AND type IN ('plain', 'failed') ORDER BY id",
         )
-        .all(work.id)
+        .all(work.id);
+      const failed = noteRows
+        .filter((note) => note.type === "failed")
+        .map((note) => ({ text: note.text, createdAt: note.created_at }));
+      const allNotes = noteRows
+        .filter((note) => note.type === "plain")
         .map((note) => ({ text: note.text, createdAt: note.created_at }));
       // The live slice is the last few notes (d821); a relay can leave dozens.
-      const window = invocation.options.notes;
       let noteLimit = 5;
       if (window === "all") noteLimit = allNotes.length;
       else if (typeof window === "string") {
@@ -64,48 +121,13 @@ export function registerWorkShow(context: PluginContext, service: WorkService): 
         }
       }
       const notes = allNotes.slice(Math.max(0, allNotes.length - noteLimit));
-      const noteCountLine = notes.length < allNotes.length
-        ? `notes: ${allNotes.length}, showing the last ${notes.length}; maestro work show ${work.id} --notes all`
-        : null;
-      const childLines = children.map(
-        (child) => `child: ${child.id} [${child.state}] ${child.title}`,
-      );
-      const blockerLines = blockers.map(
-        (blocker) => `blocker: ${blocker.id} [${blocker.state}] ${blocker.title}`,
-      );
       const decisions = ((context.decision as DecisionService | undefined)?.list() ?? [])
         .filter((decision) => decision.workId === work.id);
-      // What done will demand is only discoverable on rejection otherwise:
-      // each active policy that gates work done states its requirement here.
-      const gates = work.state === "done" || work.state === "cancelled"
-        ? []
-        : context.loader.records
-            .filter(
-              (record) =>
-                record.status === "active" &&
-                record.name.startsWith("policy-") &&
-                /^gates [^:]*\bdone\b/.test(record.requires ?? ""),
-            )
-            .map((record) => ({ policy: record.name, requires: record.requires ?? "" }));
-      const proof = work.state === "done" ? latestProof(context, work.id) : null;
-      return {
-        data: { work, proof, children, blockers, notes, noteCount: allNotes.length, decisions, gates },
-        text: [
-          formatWork(work),
-          ...(proof ? formatProof(proof) : []),
-          ...gates.map((gate) => `gate: ${gate.policy} ${gate.requires}`),
-          ...blockerLines,
-          ...childLines,
-          ...(noteCountLine ? [noteCountLine] : []),
-          ...notes.map((note) => `note: ${note.text}`),
-          ...decisions.map(
-            (decision) =>
-              `decision: ${decision.id} [${decision.state}] ${decision.text}`,
-          ),
-        ].join("\n"),
-      };
+      const topics = (context.topic as TopicService | undefined)?.openForWork(work.id) ?? [];
+      const data: WorkShowData = { work, parent: work.parentId, children, failed, notes, noteCount: allNotes.length, decisions, topics };
+      return { data, text: workShowText(data) };
     }, {
-      description: "Show one work item with its done gates, blockers, evidence, children, and the last five notes.",
+      description: "Show one work item: acceptance, authority, proof, checkpoint, children, failed checks, the last five notes and how to close it.",
       flags: { "--notes": { description: "How many notes to print, newest last: an integer or all (default 5).", value: true } },
       mutates: false,
       positionals: [{ name: "id", required: true }],

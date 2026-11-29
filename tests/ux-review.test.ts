@@ -36,9 +36,9 @@ test("601 memory list|show read the Hub from a project cwd; doctor, not the Sess
     const show = await runCli(fixture, ["memory", "show", "one"]);
     expect(show.exitCode).toBe(0);
     expect(show.stdout).toContain("First fact");
-    // The project store's own memory_facts table is empty; the read went to the Hub file.
-    const local = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
-    expect(local.query("SELECT COUNT(*) AS n FROM memory_facts").get()).toEqual({ n: 0 });
+    // The project store's own memory table is empty; the read went to the Hub file.
+    const local = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
+    expect(local.query("SELECT COUNT(*) AS n FROM memory").get()).toEqual({ n: 0 });
     local.close();
 
     const write = await runCli(fixture, ["memory", "ingest", "--dry-run"]);
@@ -64,74 +64,20 @@ test("601 memory list|show read the Hub from a project cwd; doctor, not the Sess
   });
 });
 
-test("681 doctor prints LESSONS_PENDING and the session brief does not; REPEATED_FAILURE stays in the brief", async () => {
-  await withFixture(async (fixture) => {
-    await initializeGitRepository(fixture.repo);
-    const { path } = await prepareInstallFixture(fixture);
-    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
-    const quiet = await runCli(fixture, ["doctor"], { PATH: path });
-    expect(quiet.exitCode).toBe(0);
-    expect(quiet.stdout).not.toContain("LESSONS_PENDING");
-
-    const filed = await runCli(fixture, [
-      "lesson", "file", "a correction", "--target", "recipe work", "--expected", "one command",
-      "--why", "a relay card is a handoff", "--evidence", "w1",
-    ]);
-    expect(filed.exitCode).toBe(0);
-    const failing = idFrom(await runCli(fixture, ["work", "add", "failing lane", "--json"], session));
-    for (const note of ["failed: first", "failed: second", "failed: third"]) {
-      expect((await runCli(fixture, ["work", "note", failing, note], session)).exitCode).toBe(0);
-    }
-
-    const doctor = await runCli(fixture, ["doctor"], { PATH: path });
-    expect(doctor.exitCode).toBe(0);
-    expect(doctor.stdout).toContain(
-      "attention LESSONS_PENDING 1 lesson pending, oldest l1 (0 days); read them: maestro lesson list",
-    );
-    for (const args of [["hook", "record", "--event", "SessionStart"], ["brief", "--session"]]) {
-      const brief = await runCli(fixture, args, session);
-      expect(brief.exitCode).toBe(0);
-      expect(brief.stdout).not.toContain("LESSONS_PENDING");
-      expect(brief.stdout).toContain(`attention REPEATED_FAILURE work ${failing}`);
-    }
-    const raised = () => {
-      const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
-      try {
-        return {
-          events: database.query("SELECT COUNT(*) AS n FROM event_log WHERE type = 'attention.raise' AND payload LIKE '%LESSONS_PENDING%'").get(),
-          rows: database.query("SELECT COUNT(*) AS n FROM attention WHERE kind = 'LESSONS_PENDING'").get(),
-        };
-      } finally {
-        database.close();
-      }
-    };
-    expect(raised()).toEqual({ events: { n: 0 }, rows: { n: 0 } });
-    const attention = await runCli(fixture, ["attention"]);
-    expect(attention.stdout).toContain("attention LESSONS_PENDING 1 lesson pending");
-    expect(raised()).toEqual({ events: { n: 1 }, rows: { n: 1 } });
-  });
-});
-
-test("doctor that exits with an issue still names LESSONS_PENDING and the buffer count in its message, outside the issues", async () => {
+test("doctor that exits with an issue still names the buffer count in its message, outside the issues", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     await writeClaudeFact(fixture, "feedback_one.md", "one", "First fact");
     expect((await runCliAt(fixture, room, ["memory", "ingest"])).exitCode).toBe(0);
     await writeClaudeFact(fixture, "feedback_two.md", "two", "Second fact");
     await initializeGitRepository(fixture.repo);
-    const filed = await runCli(fixture, [
-      "lesson", "file", "a correction", "--target", "recipe work", "--expected", "one command",
-      "--why", "a relay card is a handoff", "--evidence", "w1",
-    ]);
-    expect(filed.exitCode).toBe(0);
 
     const doctor = await runCli(fixture, ["doctor"]);
     expect(doctor.exitCode).toBe(1);
     const error = JSON.parse(doctor.stderr.trim().split("\n").at(-1) as string).error;
     expect(error.code).toBe("DOCTOR_ISSUES");
-    expect(error.message).toContain("attention LESSONS_PENDING 1 lesson pending, oldest l1 (0 days); read them: maestro lesson list");
     expect(error.message).toContain("memory: 1 buffer facts not yet in the Hub; run: maestro memory ingest --dry-run");
-    expect(error.issues.map((issue: { message: string }) => issue.message).join("\n")).not.toMatch(/LESSONS_PENDING|buffer facts/);
+    expect(error.issues.map((issue: { message: string }) => issue.message).join("\n")).not.toMatch(/buffer facts/);
   });
 });
 
@@ -140,18 +86,18 @@ test("602 work show states what done will require while the work is open", async
     const added = await runCli(fixture, ["work", "add", "Gate preview", "--json"], session);
     const id = idFrom(added);
     const open = await runCli(fixture, ["work", "show", id]);
-    expect(open.stdout).toContain('gate: policy-proof gates work done: requires --check "<command>", --evidence "<evidence>" or paired --claim "<claim>" --proof "<proof>"');
-    expect(open.stdout).toContain("gate: policy-breakdown gates work start/list/done");
-    expect((await runCli(fixture, ["work", "done", id, "--evidence", "checked"], session)).exitCode).toBe(0);
+    expect(open.stdout).toContain(`close:\n  maestro work done ${id} --check "<command>"`);
+    expect(open.stdout).toContain(`  maestro work done ${id} --proof "<text>"`);
+    expect((await runCli(fixture, ["work", "done", id, "--proof", "checked"], session)).exitCode).toBe(0);
     const done = await runCli(fixture, ["work", "show", id]);
-    expect(done.stdout).not.toContain("gate:");
+    expect(done.stdout).not.toContain("close:");
   });
 });
 
 test("604 help marks the verbs observer mode admits", async () => {
   await withFixture(async (fixture) => {
     const root = await runCli(fixture, ["help"]);
-    expect(root.stdout).toMatch(/^  term {2,}.* \*$/m);
+    expect(root.stdout).toMatch(/^  search {2,}.* \*$/m);
     expect(root.stdout).toMatch(/^  install {2,}.*[^*]$/m);
     expect(root.stdout).toContain("  *  a verb it admits (on a root verb: at least one of its subverbs)");
     const work = await runCli(fixture, ["help", "work"]);
@@ -165,16 +111,16 @@ test("604 help marks the verbs observer mode admits", async () => {
   });
 });
 
-test("605 work done warns when tracked files are modified and the evidence names no commit", async () => {
+test("605 work done warns when tracked files are modified and the proof names no commit", async () => {
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
     await writeFile(join(fixture.repo, ".maestro", "config"), `${JSON.stringify({ plugins: [] })}\n\n`);
     const first = idFrom(await runCli(fixture, ["work", "add", "Dirty tree", "--json"], session));
-    const unlanded = await runCli(fixture, ["work", "done", first, "--evidence", "suite 12/0/0 on 2026-09-05"], session);
+    const unlanded = await runCli(fixture, ["work", "done", first, "--proof", "suite 12/0/0 on 2026-09-05"], session);
     expect(unlanded.exitCode).toBe(0);
-    expect(unlanded.stdout).toContain("warning: 1 tracked files are modified and the evidence names no commit");
+    expect(unlanded.stdout).toContain("warning: 1 tracked files are modified and the proof names no commit");
     const second = idFrom(await runCli(fixture, ["work", "add", "Landed", "--json"], session));
-    const landed = await runCli(fixture, ["work", "done", second, "--evidence", "landed as 4842209b on main"], session);
+    const landed = await runCli(fixture, ["work", "done", second, "--proof", "landed as 4842209b on main"], session);
     expect(landed.exitCode).toBe(0);
     expect(landed.stdout).not.toContain("warning:");
   });
@@ -186,11 +132,11 @@ test("606 brief --session prints the SessionStart brief the hook delivers", asyn
     const brief = await runCli(fixture, ["brief", "--session"], session);
     expect(brief.exitCode).toBe(0);
     expect(brief.stdout).toBe(hook.stdout);
-    expect(brief.stdout).toContain('maestro: tracked work is maestro work add "<title>" --start');
+    expect(brief.stdout).toContain('maestro: track work with maestro work add "<title>";');
     expect(brief.stdout).not.toContain("enabled policies");
     expect(brief.stdout).not.toContain("next:");
     const prompt = await runCli(fixture, ["hook", "record", "--event", "UserPromptSubmit"], session);
-    expect(prompt.stdout).not.toContain("tracked work");
+    expect(prompt.stdout).not.toContain("track work");
   });
 });
 
@@ -198,7 +144,7 @@ test("608 a stale Hub search index names the cause and the remedy", async () => 
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     expect((await runCliAt(fixture, room, ["decision", "draft", "Seat leases expire", "--rationale", "hub"], session)).exitCode).toBe(0);
-    const database = new Database(join(room, ".maestro", "maestro.db"));
+    const database = new Database(join(room, ".maestro", "store.db"));
     database.run("DELETE FROM search_index_state");
     database.close();
     const stale = await runCli(fixture, ["search", "Seat", "--json"]);
@@ -218,8 +164,8 @@ test("635 memory ingest|retract|render write the Hub from a project cwd through 
     expect(JSON.parse(ingested.stdout).data.counts).toEqual({ promoted: 1, updated: 0, skipped: 0, refused: 0 });
     const plain = await runCli(fixture, ["memory", "ingest"], session);
     expect(plain.stdout).toContain("promoted 0, updated 0, skipped 1, refused 0 (1 facts from");
-    const local = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
-    expect(local.query("SELECT COUNT(*) AS n FROM memory_facts").get()).toEqual({ n: 0 });
+    const local = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
+    expect(local.query("SELECT COUNT(*) AS n FROM memory").get()).toEqual({ n: 0 });
     local.close();
     expect((await runCliAt(fixture, room, ["memory", "show", "three"])).stdout).toContain("Third fact");
 
@@ -263,7 +209,7 @@ test("640 a read verb whose stdout pipe closes early exits 0 with no EPIPE stack
       new Response(piped.stderr).text(),
       piped.exited,
     ]);
-    expect(stdout.split("\n")[0]).toMatch(/^d1 \[draft\] 0 x/);
+    expect(stdout.split("\n")[0]).toMatch(/^d1 \[waiting\] 0 x/);
     expect(stderr).toBe("");
     expect(exitCode).toBe(0);
   });
@@ -357,7 +303,7 @@ test("643 memory retract and ingest re-render the injected index, or name the re
   });
 });
 
-test("644 a forwarded memory failure keeps its code and details behind stderr noise, and a Hub room that resolves elsewhere fails fast (UX F code findings)", async () => {
+test("644 a forwarded memory failure keeps its code and details behind stderr noise, and a Hub that resolves elsewhere fails fast (UX F code findings)", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     expect((await runCliAt(fixture, room, ["memory", "list"])).exitCode).toBe(0);
@@ -365,7 +311,7 @@ test("644 a forwarded memory failure keeps its code and details behind stderr no
     expect(missing.exitCode).toBe(1);
     const envelope = JSON.parse(missing.stderr.trim().split("\n").at(-1) ?? "{}");
     expect(envelope.error).toMatchObject({ code: "NOT_FOUND", key: "nope" });
-    expect(envelope.error.room).toBe(room);
+    expect(envelope.error.hub).toBe(room);
 
     const reentered = await runCli(fixture, ["memory", "ingest"], { ...session, MAESTRO_MEMORY_FORWARDED: "1" });
     expect(reentered.exitCode).toBe(1);
@@ -382,27 +328,27 @@ test("644 a forwarded memory failure keeps its code and details behind stderr no
   });
 });
 
-test("646 bundle show renders Hub decisions the SPEC lists as hub:<id>; the scaffold names the form (UX F6, d822)", async () => {
+test("646 topic show renders Hub decisions the SPEC lists as hub:<id>; the scaffold names the form (UX F6, d822)", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     const hubDecision = idFrom(await runCliAt(fixture, room, ["decision", "draft", "graph nodes run in-process", "--rationale", "hub-side"]));
     expect((await runCliAt(fixture, room, ["decision", "lock", hubDecision])).exitCode).toBe(0);
     const workId = idFrom(await runCli(fixture, ["work", "add", "build the graph engine"]));
     const local = idFrom(await runCli(fixture, ["decision", "draft", "store the graph in sqlite", "--work", workId]));
-    expect((await runCli(fixture, ["bundle", "open", "graph-engine", "--work", workId])).exitCode).toBe(0);
-    const spec = join(fixture.repo, ".maestro", "bundle", "graph-engine", "SPEC.md");
+    expect((await runCli(fixture, ["topic", "open", "graph-engine", "--work", workId])).exitCode).toBe(0);
+    const spec = join(fixture.repo, ".maestro", "topic", "graph-engine", "SPEC.md");
     expect(await readFile(spec, "utf8")).toContain("hub:<id>");
     await writeFile(spec, `# SPEC\n\n## Decisions\n\n- hub:${hubDecision}\n- hub:d99\n- ${local}\n`);
 
-    const shown = await runCli(fixture, ["bundle", "show", "graph-engine"]);
+    const shown = await runCli(fixture, ["topic", "show", "graph-engine"]);
     expect(shown.exitCode).toBe(0);
     const decisions = shown.stdout.split("--- decisions\n")[1] ?? "";
     expect(decisions.trimEnd().split("\n")).toEqual([
-      `${local} [draft] store the graph in sqlite`,
+      `${local} [waiting] store the graph in sqlite`,
       `hub:${hubDecision} [locked] graph nodes run in-process`,
       "hub:d99 not found in the Hub store",
     ]);
-    const json = JSON.parse((await runCli(fixture, ["bundle", "show", "graph-engine", "--json"])).stdout).data;
+    const json = JSON.parse((await runCli(fixture, ["topic", "show", "graph-engine", "--json"])).stdout).data;
     expect(json.hubDecisions).toEqual([
       { id: hubDecision, state: "locked", text: "graph nodes run in-process" },
       { id: "d99", state: null, text: null },
@@ -413,22 +359,22 @@ test("646 bundle show renders Hub decisions the SPEC lists as hub:<id>; the scaf
 test("647 decision show wraps long fields only for a terminal; piped output and --wide stay raw (UX F11, d823)", async () => {
   const long = `${"word ".repeat(40)}end`;
   const record: DecisionRecord = {
-    id: "d1", text: long, rationale: "short", dissent: null, reviewAt: null, needsOwner: false, state: "draft",
+    id: "d1", text: long, rationale: "short", dissent: null, state: "waiting",
     withdrawnAt: null, withdrawReason: null, parentId: null, workId: "w7", supersedesId: null, supersededById: null,
     createdAt: "2026-09-05T00:00:00.000Z", updatedAt: "2026-09-05T00:00:00.000Z",
   };
   const wrapped = formatDecision(record, 40).split("\n");
-  expect(wrapped[0]).toMatch(/^d1 \[draft\] word/);
+  expect(wrapped[0]).toMatch(/^d1 \[waiting\] word/);
   for (const line of wrapped) expect(line.length).toBeLessThanOrEqual(40);
   expect(wrapped.filter((line) => line.startsWith("  "))).not.toHaveLength(0);
-  expect(wrapped.join(" ").replaceAll(/\s+/g, " ")).toBe(`d1 [draft] ${long} rationale: short work: w7`);
-  expect(formatDecision(record, null)).toBe(`d1 [draft] ${long}\nrationale: short\nwork: w7`);
+  expect(wrapped.join(" ").replaceAll(/\s+/g, " ")).toBe(`d1 [waiting] ${long} rationale: short work: w7`);
+  expect(formatDecision(record, null)).toBe(`d1 [waiting] ${long}\nrationale: short\nwork: w7`);
 
   await withFixture(async (fixture) => {
     const id = idFrom(await runCli(fixture, ["decision", "draft", long, "--rationale", long]));
     // The test harness pipes stdout, so nothing wraps and every field is one line.
     const piped = await runCli(fixture, ["decision", "show", id]);
-    expect(piped.stdout).toBe(`${id} [draft] ${long}\nrationale: ${long}\n`);
+    expect(piped.stdout).toBe(`${id} [waiting] ${long}\nrationale: ${long}\n`);
     const wide = await runCli(fixture, ["decision", "show", id, "--wide"]);
     expect(wide.stdout).toBe(piped.stdout);
     expect((await runCli(fixture, ["help", "decision", "show"])).stdout).toContain("--wide");

@@ -1,6 +1,6 @@
 ---
 name: maestro-design
-description: Resolve material unknowns blocking the next authorized slice, using research, grilling, prototypes, models, or wayfinding. Record durable decisions and apply the shared workflow tier rule.
+description: Resolve material unknowns blocking the next authorized slice, using research, grilling, prototypes, models, or wayfinding. Record durable decisions and apply the shared record-depth rule.
 review-date: 2027-02-28
 ---
 <!-- maestro-skill-version: dev -->
@@ -27,8 +27,8 @@ that resolves it:
 | The effort exceeds one session and is wrapped in fog, or the user does not know what to do next | wayfind | [references/wayfinder.md](references/wayfinder.md) |
 
 Facts are yours to find; material product and scope choices are the user's.
-Never ask the user for anything you could look up. Modes compose: grill runs with the glossary in
-hand; wayfind dispatches grill, research, and prototype per child work item.
+Never ask the user for anything you could look up. Modes compose: grill runs with each word defined
+where it is used; wayfind dispatches grill, research, and prototype per child work item.
 Each design pass must close at least one fork; a pass that closes none
 surfaces the blocker to the user instead of looping.
 
@@ -67,12 +67,12 @@ dirty paths.
 Before proposing anything, search the store for precedent:
 
 ```
-maestro search "<topic keyword>"        # hits labeled work/decision/note/bundle
-maestro bundle show <id>                # deep-read a bundle hit
+maestro search "<topic keyword>"        # hits labeled work/note/decision/memory
+maestro topic show <slug>               # deep-read a past topic
 maestro decision list                   # locked choices that bind this scope
 ```
 
-A past bundle that settled the same fork is evidence; cite it instead of
+A past topic that settled the same fork is evidence; cite it instead of
 re-deriving the argument.
 
 ## Working method
@@ -80,13 +80,15 @@ re-deriving the argument.
 - Read the current `maestro work show`, linked decisions, notes, and source.
 - Present a blocking user-owned fork with a concrete recommendation;
   resolve reversible implementation details within the approved scope directly.
-- Record durable decisions under WORKFLOW.md's threshold:
+- Record durable decisions under WORKFLOW.md's threshold: the owner's pick
+  inside one feature goes in the topic's DECISIONS.md; a choice that binds
+  beyond one topic or supersedes an earlier ruling is
   `maestro decision add "<choice>" --rationale "<why, with the rejected alternative>" --work <id>`.
   Supersede an old decision with
   `--supersedes`; never rewrite its history.
 - Keep acceptance, non-goals, and authority visible on the work item.
-- A Full-tier `maestro bundle open <id> --work <workId>` tells the reviewer
-  above you that a design has begun.
+- `maestro topic open <slug> --work <workId>`, when SPEC.md and VERIFY.md
+  are called for, tells the reviewer above you that a design has begun.
 - Do not edit code during a design-only engagement.
 
 ## Council
@@ -107,35 +109,34 @@ settled are synthesized, never re-asked. An external claim entering a decision
 (API behavior, library semantics, versions) comes from research against
 primary sources, never from memory.
 
-Then exit by [Tiers](~/maestro/WORKFLOW.md#tiers):
+Then exit by [Record depth](~/maestro/WORKFLOW.md#record-depth):
 
-- Light: design ends with a work item with clear acceptance,
-  `maestro work add "<title>" --acceptance "<observable result>" --kind <kind>`,
-  plus any durable decisions. Kind routes the policies: `feature`, `task`,
-  `bug`, `chore`, `implement` are execution units; `idea` and `research` are
-  scope notes under a parent and never hold it open. The why lives in the
+- Tracked work: design ends with a work item with clear acceptance,
+  `maestro work add "<title>" --acceptance "<observable result>"`,
+  plus any durable decisions. The why lives in the
   title or acceptance; when it needs a paragraph, add
   `maestro work note <id> "why: <paragraph>"`, and record findings from the
   research mode as `research: <finding>` notes. No SPEC is required; the
-  work is verified inline by its playbook (`maestro recipe show <name>`). A
-  quickfix never reaches design.
-- Full: `maestro bundle open <id> --work <workId>`, opened in the
-  store whose checkout will change (a walk run in the Hub room still opens
-  its bundle where the code lives; note the bundle on the Hub map and the map
-  on the bundle's work item), then fill SPEC.md as a pure contract: Problem,
+  work is verified inline by its recipe (`maestro recipe show <name>`). A
+  one-sentence change never reaches design.
+- SPEC.md and VERIFY.md: `maestro topic open <slug> --work <workId>`, opened in the
+  store whose checkout will change (a walk run in the Hub still opens
+  its topic where the code lives; note the topic on the Hub map and the map
+  on the topic's work item), then fill SPEC.md as a pure contract: Problem,
   Solution, Scope, Anti-goals (each traces to a real risk in this repo and gets a matching
   VERIFY.md check; an anti-goal that cannot be checked is a wish, not a
   constraint), Decisions (ids only, Hub decisions as `hub:<id>`;
-  `maestro bundle show <id>` renders them). Plan checks using
+  `maestro topic show <slug>` renders them; the owner's picks inside the
+  feature go in DECISIONS.md). Plan checks using
   [Testing discipline](~/maestro/WORKFLOW.md#testing-discipline), including
   existing checks and necessary new tests, not a test quota. Draft VERIFY.md
-  from acceptance, relevant risks, and anti-goals; then write a `checkpoint:`
-  note (`state:`, `next:`) and the original authorization as a `grant:` note
-  on the work item, and run `maestro handoff <id>` to render NOTES.md,
-  `Base:` included.
+  from acceptance, relevant risks, and anti-goals; then write a checkpoint
+  (`maestro work note <id> --state "<text>" --next "<text>"`, the base on
+  `--state`) and the original authorization as the item's authority
+  (`maestro work note <id> --authority "<text>"`) on the work item.
 
 A SPEC that locks a decision on a derived artifact - a module map, a dependency
-graph, a measured table - ships that artifact in the bundle beside SPEC.md,
+graph, a measured table - ships that artifact in the topic beside SPEC.md,
 under `## Derived artifacts`, with the script or command that produced it and a
 plain statement of what the method over- or under-approximates. The conclusion
 is not the evidence: a stated table nobody can re-run reads as settled

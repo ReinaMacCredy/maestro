@@ -2,9 +2,7 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { AttentionKind } from "../src/plugins/attention.ts";
 import {
-  idFrom,
   prepareInstallFixture,
   runCli,
   runInstalledCliAt,
@@ -12,7 +10,6 @@ import {
   type CliResult,
   type Fixture,
   withFixture,
-  recordedPrompts,
 } from "./helpers.ts";
 
 interface HookConfig {
@@ -31,26 +28,7 @@ function errorFrom(result: CliResult): { code: string; message: string; verb?: s
 }
 
 function openDatabase(fixture: Fixture): Database {
-  return new Database(join(fixture.repo, ".maestro", "maestro.db"));
-}
-
-async function addWork(fixture: Fixture, title: string, parent?: string): Promise<string> {
-  return idFrom(
-    await runCli(fixture, [
-      "work",
-      "add",
-      title,
-      ...(parent ? ["--parent", parent] : []),
-    ]),
-  );
-}
-
-async function startWork(fixture: Fixture, work: string, holder: string): Promise<void> {
-  const started = await runCli(fixture, ["work", "start", work], {
-    MAESTRO_SESSION_ID: holder,
-    MAESTRO_SESSION_PID: String(process.pid),
-  });
-  expect(started.exitCode).toBe(0);
+  return new Database(join(fixture.repo, ".maestro", "store.db"));
 }
 
 async function seedRetiredHook(path: string, command: string): Promise<void> {
@@ -136,13 +114,6 @@ async function runConfiguredHook(
 
 test("256 msg send is absent and returns the ordinary UNKNOWN_VERB error", async () => {
   await withFixture(async (fixture) => {
-    const legacy = openDatabase(fixture);
-    legacy.exec(`
-      CREATE TABLE messages (id TEXT);
-      CREATE TABLE message_cursors (id TEXT);
-    `);
-    legacy.close();
-
     const sent = await runCli(fixture, ["msg", "send", "former-peer", "handoff context"]);
     const error = errorFrom(sent);
 
@@ -165,7 +136,7 @@ test("256 msg send is absent and returns the ordinary UNKNOWN_VERB error", async
   });
 });
 
-test("257 hook record still accepts --harness and a session id, records the prompt with no session id and writes no session row", async () => {
+test("257 hook record still accepts --harness and a session id, records no prompt and writes no session row", async () => {
   await withFixture(async (fixture) => {
     const environment = {
       HERDR_ENV: undefined,
@@ -188,7 +159,7 @@ test("257 hook record still accepts --harness and a session id, records the prom
     expect(started.stdout).not.toContain("pending message");
     expect(prompted.exitCode).toBe(0);
     expect(storeTables(fixture)).not.toContain("sessions");
-    expect(recordedPrompts(fixture, "")).toEqual(["record this prompt outside a pane"]);
+    expect(storeTables(fixture)).not.toContain("prompts");
   });
 });
 
@@ -240,7 +211,7 @@ test("350 installed hook configuration executes both current adapters, which pas
       });
       expect(hook.exitCode).toBe(0);
       expect(hook.stderr).toBe("");
-      expect(hook.stdout).toContain("maestro: tracked work");
+      expect(hook.stdout).toContain("maestro: track work");
       expect(hook.stdout).not.toContain("held work");
     }
     expect(storeTables(fixture)).not.toContain("sessions");
@@ -263,7 +234,7 @@ test("a hook file written by v0.127 still runs against this binary: it exits 0, 
           session_id: sessionId,
           source,
         });
-        expect(start).toEqual({ exitCode: 0, stderr: "", stdout: expect.stringContaining("maestro: tracked work") });
+        expect(start).toEqual({ exitCode: 0, stderr: "", stdout: expect.stringContaining("maestro: track work") });
         expect(start.stdout).not.toContain("held work");
         expect(start.stdout).not.toContain(sessionId);
       }
@@ -276,7 +247,7 @@ test("a hook file written by v0.127 still runs against this binary: it exits 0, 
     }
 
     expect(storeTables(fixture)).not.toContain("sessions");
-    expect(recordedPrompts(fixture, "")).toEqual(["v127 prompt from claude", "v127 prompt from codex"]);
+    expect(storeTables(fixture)).not.toContain("prompts");
   });
 });
 
@@ -289,146 +260,6 @@ test("259 supervisor start is absent and returns the ordinary UNKNOWN_VERB error
     expect(error.code).toBe("UNKNOWN_VERB");
     expect(error.verb).toBe("supervisor");
     expect(error.message).toContain("unknown verb: supervisor");
-  });
-});
-
-test("260 attention raises only its three kinds, even from a store that would have fed the retired five (d882, d892)", async () => {
-  await withFixture(async (fixture) => {
-    const stalled = await addWork(fixture, "stalled lane");
-    await startWork(fixture, stalled, "stalled-holder");
-
-    const repeated = await addWork(fixture, "repeatedly failing lane");
-    await startWork(fixture, repeated, "failure-holder");
-    for (const note of ["failed: first", "failed: second", "failed: third"]) {
-      expect(
-        (
-          await runCli(fixture, ["work", "note", repeated, note], {
-            MAESTRO_SESSION_ID: "failure-holder",
-            MAESTRO_SESSION_PID: String(process.pid),
-          })
-        ).exitCode,
-      ).toBe(0);
-    }
-
-    const decisionWork = await addWork(fixture, "owner decision needed");
-    const decision = idFrom(
-      await runCli(fixture, [
-        "decision",
-        "draft",
-        "choose the boundary",
-        "--needs-owner",
-        "--work",
-        decisionWork,
-      ]),
-    );
-
-    const reviewWork = await addWork(fixture, "locked decision due for review");
-    const reviewDecision = idFrom(
-      await runCli(fixture, [
-        "decision",
-        "draft",
-        "revisit the accepted boundary",
-        "--work",
-        reviewWork,
-      ]),
-    );
-    expect((await runCli(fixture, ["decision", "lock", reviewDecision])).exitCode).toBe(0);
-
-    const collisionParent = await addWork(fixture, "shared mutation scope");
-    await startWork(fixture, collisionParent, "lead-holder");
-    const collisionA = await addWork(fixture, "first colliding lane", collisionParent);
-    const collisionB = await addWork(fixture, "second colliding lane", collisionParent);
-    await startWork(fixture, collisionA, "collision-a");
-    await startWork(fixture, collisionB, "collision-b");
-
-    for (let index = 0; index < 5; index += 1) {
-      expect(
-        (
-          await runCli(fixture, [
-            "lesson",
-            "file",
-            `correction ${index}`,
-            "--target",
-            "recipe work",
-            "--expected",
-            "one command",
-            "--why",
-            "a relay card is a handoff",
-            "--evidence",
-            stalled,
-          ])
-        ).exitCode,
-      ).toBe(0);
-    }
-
-    const database = openDatabase(fixture);
-    try {
-      database
-        .query("UPDATE decisions SET created_at = ? WHERE id = ?")
-        .run(new Date(Date.now() - 25 * 60 * 60_000).toISOString(), decision);
-      database
-        .query("UPDATE decisions SET review_at = ? WHERE id = ?")
-        .run(new Date(Date.now() - 60_000).toISOString(), reviewDecision);
-    } finally {
-      database.close();
-    }
-
-    const attention = await runCli(
-      fixture,
-      ["attention", "--json"],
-      { MAESTRO_READ_ONLY: "1" },
-    );
-    const detections = (JSON.parse(attention.stdout) as {
-      data: {
-        detections: Array<{
-          fingerprint: string;
-          kind: string;
-          packet: string;
-          raised: boolean;
-          raisedAt: string;
-          subjectWork: string | null;
-          targets?: string[];
-        }>;
-      };
-    }).data.detections;
-    const expectedSubjects = {
-      HUMAN_DECISION_REQUIRED: decisionWork,
-      REPEATED_FAILURE: repeated,
-      LESSONS_PENDING: null,
-    } satisfies Record<AttentionKind, string | null>;
-    const expectedPacketHeads = {
-      HUMAN_DECISION_REQUIRED: `attention HUMAN_DECISION_REQUIRED decision ${decision}`,
-      REPEATED_FAILURE: `attention REPEATED_FAILURE work ${repeated}`,
-      LESSONS_PENDING: "attention LESSONS_PENDING 5 lessons pending, oldest l1 (0 days); " +
-        "read them: maestro lesson list",
-    } satisfies Record<AttentionKind, string>;
-    const observedKinds = [...new Set(detections.map((detection) => detection.kind))].sort();
-    const after = openDatabase(fixture);
-    try {
-      const attentionRows = after
-        .query<{ count: number }, []>("SELECT count(*) AS count FROM attention")
-        .get()?.count;
-
-      expect(attention.exitCode).toBe(0);
-      expect(observedKinds).toEqual(["HUMAN_DECISION_REQUIRED", "LESSONS_PENDING", "REPEATED_FAILURE"]);
-      for (const [kind, subjectWork] of Object.entries(expectedSubjects)) {
-        expect(detections).toContainEqual(expect.objectContaining({ kind, subjectWork }));
-        expect(detections.find((detection) => detection.kind === kind)?.packet.split("\n")[0])
-          .toBe(expectedPacketHeads[kind as AttentionKind]);
-      }
-      expect(detections.every((detection) => detection.raised === false)).toBe(true);
-      expect(detections.every((detection) => detection.raisedAt === "not recorded (read-only)"))
-        .toBe(true);
-      expect(detections.every((detection) => detection.targets === undefined)).toBe(true);
-      expect(attentionRows).toBe(0);
-    } finally {
-      after.close();
-    }
-    for (const flag of ["--stale", "--decision-stale"]) {
-      const refused = await runCli(fixture, ["attention", flag, "30"]);
-      expect(refused.exitCode).toBe(2);
-      expect(errorFrom(refused).code).toBe("UNKNOWN_FLAG");
-    }
   });
 });
 

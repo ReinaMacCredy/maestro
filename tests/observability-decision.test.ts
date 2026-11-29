@@ -1,12 +1,13 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { idFrom, runCli, withFixture } from "./helpers.ts";
+import { idFrom, runCli, runCliAt, withFixture } from "./helpers.ts";
 
 test("16 search JSON binds unique work, decision, and note tokens to explicit results", async () => {
   await withFixture(async (fixture) => {
     const work = idFrom(
-      await runCli(fixture, ["work", "add", "work-surface-ember", "--kind", "idea"]),
+      await runCli(fixture, ["work", "add", "work-surface-ember"]),
     );
     const decision = idFrom(
       await runCli(fixture, ["decision", "draft", "decision-surface-cobalt"]),
@@ -15,9 +16,9 @@ test("16 search JSON binds unique work, decision, and note tokens to explicit re
       .toBe(0);
 
     for (const [token, expected] of [
-      ["work-surface-ember", { id: work, kind: "idea" }],
+      ["work-surface-ember", { id: work, kind: "work" }],
       ["decision-surface-cobalt", { id: decision, kind: "decision" }],
-      ["note-surface-violet", { id: work, kind: "idea" }],
+      ["note-surface-violet", { id: work, kind: "work" }],
     ] satisfies Array<[string, { id: string; kind: string }]>) {
       const result = await runCli(fixture, ["search", token, "--json"]);
       expect(result.exitCode).toBe(0);
@@ -25,6 +26,64 @@ test("16 search JSON binds unique work, decision, and note tokens to explicit re
         data: { matches: Array<{ id: string; kind: string }> };
       }).data.matches;
       expect(matches).toContainEqual(expect.objectContaining(expected));
+    }
+  });
+});
+
+test("d925 R1 search reads the four records: work title, acceptance and proof, notes, decisions and active memory, and no event-log text", async () => {
+  await withFixture(async (fixture) => {
+    const buffer = join(fixture.home, ".claude", "projects", "-Users-x", "memory");
+    await mkdir(buffer, { recursive: true });
+    for (const [slug, description] of [["amber-rule", "memory-surface-amber"], ["slate-rule", "memory-retracted-slate"]]) {
+      await writeFile(
+        join(buffer, `${slug}.md`),
+        ["---", `name: ${slug}`, `description: ${description}`, "metadata:", "  type: feedback", "  modified: 2026-06-01T00:00:00.000Z", "---", "", "Body.", ""].join("\n"),
+      );
+    }
+    const room = join(fixture.home, "maestro");
+    await mkdir(room, { recursive: true });
+    for (const args of [["memory", "ingest", "--from", buffer], ["memory", "retract", "slate-rule", "--reason", "fixture"]]) {
+      expect({ args, code: (await runCliAt(fixture, room, args)).exitCode }).toEqual({ args, code: 0 });
+    }
+
+    const work = idFrom(await runCli(fixture, ["work", "add", "work-title-ember", "--acceptance", "work-acceptance-jade"]));
+    const closed = idFrom(await runCli(fixture, ["work", "add", "closed item"]));
+    const cancelled = idFrom(await runCli(fixture, ["work", "add", "cancelled item"]));
+    const decision = idFrom(await runCli(fixture, ["decision", "draft", "decision-surface-cobalt"]));
+    for (const args of [
+      ["work", "done", closed, "--proof", "work-proof-onyx"],
+      ["work", "note", work, "note-surface-violet"],
+      ["work", "cancel", cancelled, "--reason", "eventlog-only-zircon"],
+    ]) {
+      expect({ args, code: (await runCli(fixture, args)).exitCode }).toEqual({ args, code: 0 });
+    }
+
+    const search = async (token: string) => {
+      const result = await runCli(fixture, ["search", token, "--json"]);
+      expect({ token, code: result.exitCode }).toEqual({ token, code: 0 });
+      return (JSON.parse(result.stdout) as { data: { matches: Array<{ id: string; kind: string; store: string }> } }).data.matches
+        .map(({ id, kind, store }) => ({ id, kind, store }));
+    };
+    expect(await search("work-title-ember")).toEqual([{ id: work, kind: "work", store: "project" }]);
+    expect(await search("work-acceptance-jade")).toEqual([{ id: work, kind: "work", store: "project" }]);
+    expect(await search("work-proof-onyx")).toEqual([{ id: closed, kind: "work", store: "project" }]);
+    expect(await search("note-surface-violet")).toEqual([{ id: work, kind: "work", store: "project" }]);
+    expect(await search("decision-surface-cobalt")).toEqual([{ id: decision, kind: "decision", store: "project" }]);
+    expect(await search("memory-surface-amber")).toEqual([{ id: "m1", kind: "memory", store: "hub" }]);
+    expect(await search("memory-retracted-slate")).toEqual([]);
+    expect(await search("eventlog-only-zircon")).toEqual([]);
+
+    for (const [store, surfaces] of [
+      [join(fixture.repo, ".maestro", "store.db"), ["decision", "note", "work"]],
+      [join(room, ".maestro", "store.db"), ["memory"]],
+    ] as const) {
+      const database = new Database(store, { readonly: true });
+      try {
+        expect(database.query<{ surface: string }, []>("SELECT DISTINCT surface FROM search_index ORDER BY surface").all().map((row) => row.surface))
+          .toEqual([...surfaces]);
+      } finally {
+        database.close();
+      }
     }
   });
 });
@@ -61,34 +120,8 @@ test("19 locked decisions reject edits while superseding links and child visibil
   });
 });
 
-test("417 decision draft --needs-owner round-trips an explicit owner requirement", async () => {
+test("428 decision dissent round-trips through draft and lock, and the review date flags are refused (d892)", async () => {
   await withFixture(async (fixture) => {
-    const work = idFrom(await runCli(fixture, ["work", "add", "owner choice", "--kind", "idea"]));
-    const marked = idFrom(
-      await runCli(fixture, [
-        "decision",
-        "draft",
-        "the owner must choose",
-        "--needs-owner",
-        "--work",
-        work,
-      ]),
-    );
-    const ordinary = idFrom(
-      await runCli(fixture, ["decision", "draft", "ordinary technical choice", "--work", work]),
-    );
-
-    for (const [id, needsOwner] of [[marked, true], [ordinary, false]] as const) {
-      const shown = await runCli(fixture, ["decision", "show", id]);
-      expect(shown.exitCode).toBe(0);
-      expect(shown.stdout.includes("needs owner: yes")).toBe(needsOwner);
-    }
-  });
-});
-
-test("428 decision dissent round-trips through draft and lock, and a stored review date stays readable (d892)", async () => {
-  await withFixture(async (fixture) => {
-    const storedReview = "2026-09-01T00:00:00.000Z";
     const decision = idFrom(
       await runCli(fixture, [
         "decision",
@@ -98,17 +131,9 @@ test("428 decision dissent round-trips through draft and lock, and a stored revi
         "prefer the narrower boundary",
       ]),
     );
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
-    try {
-      database.query("UPDATE decisions SET review_at = ? WHERE id = ?").run(storedReview, decision);
-    } finally {
-      database.close();
-    }
-
     const drafted = await runCli(fixture, ["decision", "show", decision]);
     expect(drafted.exitCode).toBe(0);
     expect(drafted.stdout).toContain("dissent: prefer the narrower boundary");
-    expect(drafted.stdout).toContain(`review at: ${storedReview}`);
 
     for (const argv of [
       ["decision", "draft", "a scheduled review", "--review-at", "2027-03-01"],
@@ -132,11 +157,10 @@ test("428 decision dissent round-trips through draft and lock, and a stored revi
     const shown = await runCli(fixture, ["decision", "show", decision]);
     expect(shown.exitCode).toBe(0);
     expect(shown.stdout).toContain("dissent: retain the narrower alternative as dissent");
-    expect(shown.stdout).toContain(`review at: ${storedReview}`);
   });
 });
 
-test("451 decision withdraw preserves draft storage while every renderer reports withdrawn", async () => {
+test("451 decision withdraw stores the withdrawn state and every renderer reports it", async () => {
   await withFixture(async (fixture) => {
     const decision = idFrom(
       await runCli(fixture, ["decision", "draft", "duplicate council view"]),
@@ -178,7 +202,7 @@ test("451 decision withdraw preserves draft storage while every renderer reports
     }));
     expect(listedDecision?.withdrawnAt).toBeString();
 
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"), {
       readonly: true,
     });
     try {
@@ -189,7 +213,7 @@ test("451 decision withdraw preserves draft storage while every renderer reports
       }, [string]>(
         "SELECT state, withdraw_reason, withdrawn_at FROM decisions WHERE id = ?",
       ).get(decision)).toEqual(expect.objectContaining({
-        state: "draft",
+        state: "withdrawn",
         withdraw_reason: "duplicate of the locked reconciliation",
         withdrawn_at: expect.any(String),
       }));
@@ -293,7 +317,7 @@ test("452 withdrawn decisions refuse edits, locks, supersession, and invalid wit
 test("460 decision edit refuses a lost conditional update without appending an event", async () => {
   await withFixture(async (fixture) => {
     const decision = idFrom(await runCli(fixture, ["decision", "draft", "stable draft text"]));
-    const path = join(fixture.repo, ".maestro", "maestro.db");
+    const path = join(fixture.repo, ".maestro", "store.db");
     const database = new Database(path);
     database.run(`
       CREATE TRIGGER ignore_decision_edit
@@ -377,16 +401,15 @@ test("298 a replacement supersedes its predecessor only when the replacement loc
       secondReplacement,
     ]);
     expect(losingDraftResult.exitCode).toBe(0);
-    expect(losingDraftResult.stdout).toContain(`${secondReplacement} [draft]`);
+    expect(losingDraftResult.stdout).toContain(`${secondReplacement} [waiting]`);
   });
 });
 
 test("20 gate blocks return nonzero with a structured reason on stderr", async () => {
   await withFixture(async (fixture) => {
-    const work = idFrom(await runCli(fixture, ["work", "add", "gate", "--kind", "idea"]));
-    expect((await runCli(fixture, ["work", "start", work])).exitCode).toBe(0);
+    const work = idFrom(await runCli(fixture, ["work", "add", "gate"]));
 
-    const result = await runCli(fixture, ["work", "done", work, "--claim", "verified"]);
+    const result = await runCli(fixture, ["work", "done", work]);
     const error = JSON.parse(result.stderr.trim());
 
     expect(result.exitCode).not.toBe(0);
@@ -400,7 +423,7 @@ test("20 gate blocks return nonzero with a structured reason on stderr", async (
 
 test("21 --json list output is one compact single-line envelope", async () => {
   await withFixture(async (fixture) => {
-    expect((await runCli(fixture, ["work", "add", "dense", "--kind", "idea"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "add", "dense"])).exitCode).toBe(0);
 
     const result = await runCli(fixture, ["work", "list", "--json"]);
 
@@ -442,7 +465,7 @@ test("567 decision draft edits a field on an existing draft id and refuses a bar
 
     const onDraft = await runCli(fixture, ["decision", "draft", open, "--rationale", "a reason"]);
     expect(onDraft.exitCode).toBe(0);
-    expect(onDraft.stdout).toContain(`${open} [draft] the draft still open`);
+    expect(onDraft.stdout).toContain(`${open} [waiting] the draft still open`);
     expect(onDraft.stdout).toContain("rationale: a reason");
     const shown = await runCli(fixture, ["decision", "show", open]);
     expect(shown.stdout).toContain("the draft still open");
@@ -465,7 +488,7 @@ test("568 decision draft refuses the links an edit would drop (w562)", async () 
     );
     const open = idFrom(await runCli(fixture, ["decision", "draft", "the draft still open"]));
 
-    // The edit UPDATE sets text, rationale, dissent and needs_owner
+    // The edit UPDATE sets text, rationale and dissent
     // and nothing else, so these three were parsed and discarded in silence.
     for (const flag of [["--supersedes", target], ["--parent", parent], ["--work", work]]) {
       const refused = await runCli(fixture, [
@@ -488,9 +511,9 @@ test("568 decision draft refuses the links an edit would drop (w562)", async () 
   });
 });
 
-test("d884 decision add records and locks in one command; a draft for the owner stays on draft", async () => {
+test("d884 decision add records and locks in one command; --needs-owner is retired", async () => {
   await withFixture(async (fixture) => {
-    const work = idFrom(await runCli(fixture, ["work", "add", "the card", "--kind", "idea"]));
+    const work = idFrom(await runCli(fixture, ["work", "add", "the card"]));
     const first = await runCli(fixture, ["decision", "add", "keep the store in one file"]);
     expect(first.exitCode).toBe(0);
     const predecessor = idFrom(first);
@@ -526,7 +549,7 @@ test("d884 decision add records and locks in one command; a draft for the owner 
 
     const forOwner = await runCli(fixture, ["decision", "add", "ask about retention", "--needs-owner"]);
     expect(forOwner.exitCode).not.toBe(0);
-    expect(forOwner.stderr).toContain("decision draft");
+    expect(JSON.parse(forOwner.stderr).error.code).toBe("RETIRED");
     expect(forOwner.stderr).toContain("--needs-owner");
 
     const emptyAdd = await runCli(fixture, ["decision", "add", ""]);

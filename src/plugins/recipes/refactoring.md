@@ -27,7 +27,7 @@ This recipe is for the focused-to-medium change.
      (`~/maestro/WORKFLOW.md#testing-discipline`). If the area has no
      coverage, write the pin before touching structure. Type check and lint
      are not a pin.
-   - In a bundle, each guard is a VERIFY.md scenario. Without a bundle, the
+   - In a topic, each guard is a VERIFY.md scenario. Without a topic, the
      guards go in the work item's acceptance.
 2. Name the structure the code is missing, per **Model the Domain**
    (PRINCIPLES.md). Boring code stays when the shape is already clear and

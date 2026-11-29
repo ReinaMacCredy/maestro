@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { hostEnvironment, idFrom, prepareInstallFixture, runCli, withFixture, workEvents } from "./helpers.ts";
+import { hostEnvironment, idFrom, prepareInstallFixture, runCli, withFixture } from "./helpers.ts";
 
 test("91 an empty work list points at work add", async () => {
   await withFixture(async (fixture) => {
@@ -14,7 +14,7 @@ test("91 an empty work list points at work add", async () => {
 
 test("92 gate envelope carries origin without a duplicated reason", async () => {
   await withFixture(async (fixture) => {
-    const gated = idFrom(await runCli(fixture, ["work", "add", "gated root", "--kind", "feature"]));
+    const gated = idFrom(await runCli(fixture, ["work", "add", "gated root"]));
     const blocked = await runCli(fixture, ["work", "done", gated]);
     expect(blocked.exitCode).not.toBe(0);
     const gateError = (JSON.parse(blocked.stderr) as { error: Record<string, unknown> }).error;
@@ -29,14 +29,14 @@ test("92 gate envelope carries origin without a duplicated reason", async () => 
 
 test("93 breakdown structure is visible: show lists children, list indents them and gates the parent", async () => {
   await withFixture(async (fixture) => {
-    const parent = idFrom(await runCli(fixture, ["work", "add", "parent feature", "--kind", "feature"]));
+    const parent = idFrom(await runCli(fixture, ["work", "add", "parent feature"]));
     const child = idFrom(
-      await runCli(fixture, ["work", "add", "child task", "--kind", "task", "--parent", parent]),
+      await runCli(fixture, ["work", "add", "child task", "--parent", parent]),
     );
 
     const show = await runCli(fixture, ["work", "show", parent]);
     expect(show.exitCode).toBe(0);
-    expect(show.stdout).toContain(`child: ${child} [open] child task`);
+    expect(show.stdout).toContain(`children:\n  ${child} [open] child task`);
 
     const list = await runCli(fixture, ["work", "list"]);
     expect(list.exitCode).toBe(0);
@@ -53,41 +53,25 @@ test("93 breakdown structure is visible: show lists children, list indents them 
   });
 });
 
-test("94 a parent with open children cannot start or complete", async () => {
+test("94 a parent with open children cannot complete", async () => {
   await withFixture(async (fixture) => {
-    const parent = idFrom(await runCli(fixture, ["work", "add", "parent feature", "--kind", "feature"]));
+    const parent = idFrom(await runCli(fixture, ["work", "add", "parent feature"]));
     const child = idFrom(
-      await runCli(fixture, ["work", "add", "child task", "--kind", "task", "--parent", parent]),
+      await runCli(fixture, ["work", "add", "child task", "--parent", parent]),
     );
 
-    const start = await runCli(fixture, ["work", "start", parent]);
-    expect(start.exitCode).not.toBe(0);
-    const startError = (JSON.parse(start.stderr) as { error: Record<string, unknown> }).error;
-    expect(startError.code).toBe("GATE_BLOCKED");
-    expect(startError.origin).toBe("policy-breakdown");
-    expect(String(startError.message)).toContain(child);
-    expect(String(startError.message)).toContain(`maestro work start ${child}`);
-
-    // Reach the done gate via a parent started before its child existed.
-    const grown = idFrom(
-      await runCli(fixture, ["work", "add", "grown scope", "--kind", "task"]),
-    );
-    expect((await runCli(fixture, ["work", "start", grown])).exitCode).toBe(0);
-    const late = idFrom(
-      await runCli(fixture, ["work", "add", "late child", "--kind", "task", "--parent", grown]),
-    );
-    const done = await runCli(fixture, ["work", "done", grown, "--evidence", "done"]);
+    const done = await runCli(fixture, ["work", "done", parent, "--proof", "done"]);
     expect(done.exitCode).not.toBe(0);
     const doneError = (JSON.parse(done.stderr) as { error: Record<string, unknown> }).error;
     expect(doneError.code).toBe("GATE_BLOCKED");
-    expect(String(doneError.message)).toContain(late);
+    expect(doneError.origin).toBe("policy-breakdown");
+    expect(String(doneError.message)).toContain(child);
+    expect(String(doneError.message)).toContain(`maestro work show ${child}`);
 
-    // Completing the child reopens the parent path.
-    expect((await runCli(fixture, ["work", "start", late])).exitCode).toBe(0);
     expect(
-      (await runCli(fixture, ["work", "done", late, "--evidence", "child done"])).exitCode,
+      (await runCli(fixture, ["work", "done", child, "--proof", "child done"])).exitCode,
     ).toBe(0);
-    expect((await runCli(fixture, ["work", "done", grown, "--evidence", "done"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "done", parent, "--proof", "done"])).exitCode).toBe(0);
   });
 });
 
@@ -110,7 +94,7 @@ test("97 [lint] maestro-work points at the close rule, which names the text evid
   const workflow = await Bun.file(join(import.meta.dir, "..", "src", "plugins", "resources", "WORKFLOW.md")).text();
   expect(skill).toContain("(~/maestro/WORKFLOW.md#completion-and-delivery)");
   expect(workflow).toContain("## Completion and delivery");
-  expect(workflow.replaceAll(/\s+/g, " ")).toContain("A close with `--evidence` text alone is recorded as text.");
+  expect(workflow.replaceAll(/\s+/g, " ")).toContain("A `--proof` close after a failed check is stamped as text after a failed check.");
 });
 
 
@@ -118,12 +102,11 @@ test("97 [lint] maestro-work points at the close rule, which names the text evid
 test("100 completing already-done work fails INVALID_STATE, not a lease dead-end", async () => {
   await withFixture(async (fixture) => {
     const item = idFrom(
-      await runCli(fixture, ["work", "add", "one shot", "--kind", "task"]),
+      await runCli(fixture, ["work", "add", "one shot"]),
     );
-    expect((await runCli(fixture, ["work", "start", item])).exitCode).toBe(0);
-    expect((await runCli(fixture, ["work", "done", item, "--evidence", "done"])).exitCode).toBe(0);
+    expect((await runCli(fixture, ["work", "done", item, "--proof", "done"])).exitCode).toBe(0);
 
-    const again = await runCli(fixture, ["work", "done", item, "--evidence", "again"]);
+    const again = await runCli(fixture, ["work", "done", item, "--proof", "again"]);
     expect(again.exitCode).not.toBe(0);
     const error = (JSON.parse(again.stderr) as { error: Record<string, unknown> }).error;
     expect(error.code).toBe("INVALID_STATE");
@@ -134,7 +117,7 @@ test("100 completing already-done work fails INVALID_STATE, not a lease dead-end
 
 test("101 NOT_FOUND names the listing command", async () => {
   await withFixture(async (fixture) => {
-    const missing = await runCli(fixture, ["work", "start", "w99"]);
+    const missing = await runCli(fixture, ["work", "show", "w99"]);
     expect(missing.exitCode).not.toBe(0);
     const error = (JSON.parse(missing.stderr) as { error: Record<string, unknown> }).error;
     expect(error.code).toBe("NOT_FOUND");
@@ -179,7 +162,7 @@ test("102b UNKNOWN_FLAG redacts a value glued to the flag with = in the message 
 // <token>` made the token a positional and UNKNOWN_ARGUMENT echoed it.
 test("102c UNKNOWN_ARGUMENT never echoes a positional that follows a valueless flag, naming the flag instead", async () => {
   await withFixture(async (fixture) => {
-    const spaced = await runCli(fixture, ["bundle", "list", "--all", "sk-ant-oat01-SEC7-fixture"]);
+    const spaced = await runCli(fixture, ["decision", "list", "--all", "sk-ant-oat01-SEC7-fixture"]);
     expect(spaced.exitCode).toBe(2);
     const error = (JSON.parse(spaced.stderr) as { error: Record<string, unknown> }).error;
     expect(error.code).toBe("UNKNOWN_ARGUMENT");
@@ -207,13 +190,13 @@ test("103 plugin list states what each policy requires", async () => {
     }).data.plugins;
     const requiresFor = (name: string) =>
       plugins.find((plugin) => plugin.name === name)?.requires ?? "";
-    expect(requiresFor("policy-proof")).toContain("--evidence");
-    expect(requiresFor("policy-proof")).toContain("--claim");
-    expect(requiresFor("policy-breakdown")).toContain("open write-like children");
+    expect(requiresFor("policy-proof")).toContain("--check");
+    expect(requiresFor("policy-proof")).toContain("--proof");
+    expect(requiresFor("policy-breakdown")).toContain("every open child holds its parent");
 
     const text = await runCli(fixture, ["plugin", "list"]);
-    expect(text.stdout).toContain("open write-like children");
-    expect(text.stdout).toContain("--evidence");
+    expect(text.stdout).toContain("every open child holds its parent");
+    expect(text.stdout).toContain("--check");
   });
 });
 
@@ -237,16 +220,15 @@ test("107 install reports harness wiring and names the legacy managed block only
   });
 });
 
-test("108 help documents the kind vocabulary and the gates work list shows", async () => {
+test("108 help documents the gates work list shows", async () => {
   await withFixture(async (fixture) => {
     const help = await runCli(fixture, ["help", "work"]);
     expect(help.exitCode).toBe(0);
-    expect(help.stdout).toContain("feature|task|bug|chore|implement|idea|research");
-    expect(help.stdout).toContain("List open and active work with blockers, gates and the age of each active item's last event");
+    expect(help.stdout).toContain("List open work with the gate that holds each parent");
   });
 });
 
-test("109 any session cancels active work, including work whose starter died", async () => {
+test("109 any session cancels open work another session added", async () => {
   await withFixture(async (fixture) => {
     const current = {
       MAESTRO_SESSION_ID: "current-session",
@@ -256,50 +238,29 @@ test("109 any session cancels active work, including work whose starter died", a
       MAESTRO_SESSION_ID: "other-session",
       MAESTRO_SESSION_PID: String(process.pid),
     };
-    const deadStarter = Bun.spawn(["sleep", "30"]);
-    try {
-      const stale = idFrom(await runCli(fixture, ["work", "add", "starter died", "--kind", "idea"], current));
-      expect(
-        (await runCli(fixture, ["work", "start", stale], {
-          MAESTRO_SESSION_ID: "dead-starter",
-          MAESTRO_SESSION_PID: String(deadStarter.pid),
-        })).exitCode,
-      ).toBe(0);
-      deadStarter.kill();
-      await deadStarter.exited;
-      expect(
-        (await runCli(fixture, ["work", "cancel", stale, "--reason", "starter died"], current))
-          .exitCode,
-      ).toBe(0);
-
-      const active = idFrom(
-        await runCli(fixture, ["work", "add", "abandoned attempt", "--kind", "idea"], current),
-      );
-      expect((await runCli(fixture, ["work", "start", active], current)).exitCode).toBe(0);
-      const abandoned = await runCli(
-        fixture,
-        ["work", "cancel", active, "--reason", "approach is invalid"],
-        peer,
-      );
-      expect(abandoned.exitCode).toBe(0);
-      const shown = await runCli(fixture, ["work", "show", active], current);
-      expect(shown.stdout).toContain(`[cancelled] abandoned attempt`);
-      expect(shown.stdout).toContain("cancel reason: approach is invalid");
-    } finally {
-      deadStarter.kill();
-    }
+    const open = idFrom(
+      await runCli(fixture, ["work", "add", "abandoned attempt"], current),
+    );
+    const abandoned = await runCli(
+      fixture,
+      ["work", "cancel", open, "--reason", "approach is invalid"],
+      peer,
+    );
+    expect(abandoned.exitCode).toBe(0);
+    const shown = await runCli(fixture, ["work", "show", open], current);
+    expect(shown.stdout).toContain(`[cancelled] abandoned attempt`);
+    expect(shown.stdout).toContain("cancel reason: approach is invalid");
   });
 });
 
 
 test("110 terminal parents refuse new children and point at top-level work", async () => {
   await withFixture(async (fixture) => {
-    const done = idFrom(await runCli(fixture, ["work", "add", "finished parent", "--kind", "idea"]));
-    expect((await runCli(fixture, ["work", "start", done])).exitCode).toBe(0);
-    expect((await runCli(fixture, ["work", "done", done, "--evidence", "finished"])).exitCode).toBe(0);
+    const done = idFrom(await runCli(fixture, ["work", "add", "finished parent"]));
+    expect((await runCli(fixture, ["work", "done", done, "--proof", "finished"])).exitCode).toBe(0);
 
     const cancelled = idFrom(
-      await runCli(fixture, ["work", "add", "cancelled parent", "--kind", "idea"]),
+      await runCli(fixture, ["work", "add", "cancelled parent"]),
     );
     expect(
       (await runCli(fixture, ["work", "cancel", cancelled, "--reason", "obsolete"])).exitCode,
@@ -312,8 +273,6 @@ test("110 terminal parents refuse new children and point at top-level work", asy
         `child of ${state}`,
         "--parent",
         parent,
-        "--kind",
-        "task",
       ]);
       expect(child.exitCode).not.toBe(0);
       const error = (JSON.parse(child.stderr) as { error: { code: string; message: string } }).error;
@@ -330,7 +289,7 @@ test("110 terminal parents refuse new children and point at top-level work", asy
 
 test("111 work show renders recorded notes", async () => {
   await withFixture(async (fixture) => {
-    const id = idFrom(await runCli(fixture, ["work", "add", "learning loop", "--kind", "idea"]));
+    const id = idFrom(await runCli(fixture, ["work", "add", "learning loop"]));
     expect((await runCli(fixture, ["work", "note", id, "first correction"])).exitCode).toBe(0);
     expect((await runCli(fixture, ["work", "note", id, "second correction"])).exitCode).toBe(0);
 
@@ -357,23 +316,6 @@ test("112 help documents --json on every command, read and write alike", async (
       expect(help.exitCode).toBe(0);
       expect(help.stdout).toContain("--json");
     }
-  });
-});
-
-test("113 proof without a claim names the missing matching claim", async () => {
-  await withFixture(async (fixture) => {
-    const id = idFrom(await runCli(fixture, ["work", "add", "orphan proof", "--kind", "idea"]));
-    expect((await runCli(fixture, ["work", "start", id])).exitCode).toBe(0);
-
-    const result = await runCli(fixture, ["work", "done", id, "--proof", "a test passed"]);
-    expect(result.exitCode).not.toBe(0);
-    const error = (JSON.parse(result.stderr) as {
-      error: { code: string; message: string; origin: string };
-    }).error;
-    expect(error.code).toBe("GATE_BLOCKED");
-    expect(error.origin).toBe("policy-proof");
-    expect(error.message).toContain("--proof requires a matching --claim");
-    expect(error.message).not.toContain("each claim requires");
   });
 });
 
@@ -449,18 +391,17 @@ test("116 repository install from the installed runtime avoids machine-global wr
   });
 });
 
-test("117 work list tells a closed ledger and active work apart from an empty one", async () => {
+test("117 work list tells a closed ledger and open work apart from an empty one", async () => {
   await withFixture(async (fixture) => {
-    const done = idFrom(await runCli(fixture, ["work", "add", "finished", "--kind", "idea"]));
-    expect((await runCli(fixture, ["work", "start", done])).exitCode).toBe(0);
-    expect((await runCli(fixture, ["work", "done", done, "--evidence", "finished"])).exitCode).toBe(0);
+    const done = idFrom(await runCli(fixture, ["work", "add", "finished"]));
+    expect((await runCli(fixture, ["work", "done", done, "--proof", "finished"])).exitCode).toBe(0);
 
     const doneOnly = await runCli(fixture, ["work", "list"]);
     expect(doneOnly.exitCode).toBe(0);
     expect(doneOnly.stdout).toBe("1 done not shown; maestro work list --all\n");
 
     const cancelled = idFrom(
-      await runCli(fixture, ["work", "add", "abandoned", "--kind", "idea"]),
+      await runCli(fixture, ["work", "add", "abandoned"]),
     );
     expect(
       (await runCli(fixture, ["work", "cancel", cancelled, "--reason", "obsolete"])).exitCode,
@@ -468,160 +409,23 @@ test("117 work list tells a closed ledger and active work apart from an empty on
     const mixedTerminal = await runCli(fixture, ["work", "list"]);
     expect(mixedTerminal.stdout).toBe("1 done, 1 cancelled not shown; maestro work list --all\n");
 
-    const active = idFrom(
-      await runCli(fixture, ["work", "add", "an active card", "--kind", "idea"]),
+    const open = idFrom(
+      await runCli(fixture, ["work", "add", "an open card"]),
     );
-    expect((await runCli(fixture, ["work", "start", active])).exitCode).toBe(0);
-    const started = await runCli(fixture, ["work", "list"]);
-    expect(started.stdout).toContain(`${active} [active] an active card  last event 0m ago`);
-    expect(started.stdout).not.toContain("work add");
-  });
-});
-
-test("118 explicit blockers prevent start and stay visible in work list", async () => {
-  await withFixture(async (fixture) => {
-    const parent = idFrom(
-      await runCli(fixture, ["work", "add", "parent feature", "--kind", "feature"]),
-    );
-    const tests = idFrom(
-      await runCli(fixture, ["work", "add", "red tests", "--kind", "task", "--parent", parent]),
-    );
-    const implementation = idFrom(
-      await runCli(fixture, [
-        "work",
-        "add",
-        "implementation",
-        "--kind",
-        "implement",
-        "--parent",
-        parent,
-        "--blocked-by",
-        tests,
-      ]),
-    );
-    const verification = idFrom(
-      await runCli(fixture, [
-        "work",
-        "add",
-        "verification",
-        "--kind",
-        "task",
-        "--parent",
-        parent,
-        "--blocked-by",
-        implementation,
-      ]),
-    );
-
-    const blockedStart = await runCli(fixture, ["work", "start", implementation]);
-    expect(blockedStart.exitCode).not.toBe(0);
-    const startError = (JSON.parse(blockedStart.stderr) as {
-      error: { blockers: string[]; code: string; command: string; message: string };
-    }).error;
-    expect(startError.code).toBe("BLOCKED");
-    expect(startError.blockers).toEqual([tests]);
-    expect(startError.command).toBe(`maestro work start ${tests}`);
-    expect(startError.message).toContain(tests);
-
-    const verificationStart = await runCli(fixture, ["work", "start", verification]);
-    const verificationError = (JSON.parse(verificationStart.stderr) as {
-      error: { blockers: string[]; code: string; command: string };
-    }).error;
-    expect(verificationError.code).toBe("BLOCKED");
-    expect(verificationError.blockers).toEqual([implementation]);
-    expect(verificationError.command).toBe("maestro work list");
-
-    const listed = await runCli(fixture, ["work", "list", "--json"]);
-    expect(listed.exitCode).toBe(0);
-    const works = (JSON.parse(listed.stdout) as {
-      data: {
-        works: Array<{
-          blockedBy: Array<{ id: string; state: string }>;
-          gate: { origin: string } | null;
-          id: string;
-        }>;
-      };
-    }).data.works;
-    const startable = works.filter((work) => work.blockedBy.length === 0 && work.gate === null);
-    expect(startable.map((work) => work.id)).toEqual([tests]);
-    expect(works.find((work) => work.id === parent)?.gate?.origin).toBe("policy-breakdown");
-    expect(works.find((work) => work.id === implementation)?.blockedBy)
-      .toEqual([{ id: tests, state: "open" }]);
-    expect(works.find((work) => work.id === verification)?.blockedBy)
-      .toEqual([{ id: implementation, state: "open" }]);
-
-    const human = await runCli(fixture, ["work", "list"]);
-    expect(human.stdout).toContain(`${implementation} [open] implementation  blocked by ${tests} [open]`);
-    expect(human.stdout).toContain(`${verification} [open] verification  blocked by ${implementation} [open]`);
-    expect(workEvents(fixture, implementation)).not.toContain("work.start");
-  });
-});
-
-test("119 work list and work start point at finishing an active child", async () => {
-  await withFixture(async (fixture) => {
-    const parent = idFrom(
-      await runCli(fixture, ["work", "add", "parent feature", "--kind", "feature"]),
-    );
-    const tests = idFrom(
-      await runCli(fixture, ["work", "add", "red tests", "--kind", "task", "--parent", parent]),
-    );
-    const implementation = idFrom(
-      await runCli(fixture, [
-        "work",
-        "add",
-        "implementation",
-        "--kind",
-        "implement",
-        "--parent",
-        parent,
-        "--blocked-by",
-        tests,
-      ]),
-    );
-    const verification = idFrom(
-      await runCli(fixture, [
-        "work",
-        "add",
-        "verification",
-        "--kind",
-        "task",
-        "--parent",
-        parent,
-        "--blocked-by",
-        implementation,
-      ]),
-    );
-    expect((await runCli(fixture, ["work", "start", tests])).exitCode).toBe(0);
-    expect((await runCli(fixture, ["work", "done", tests, "--evidence", "red tests"])).exitCode).toBe(0);
-    expect((await runCli(fixture, ["work", "start", implementation])).exitCode).toBe(0);
-
     const listed = await runCli(fixture, ["work", "list"]);
-    expect(listed.exitCode).toBe(0);
-    expect(listed.stdout).toContain(`maestro work done ${implementation}`);
-    expect(listed.stdout).not.toContain(`maestro work start ${implementation}`);
-
-    const json = await runCli(fixture, ["work", "list", "--json"]);
-    const works = (JSON.parse(json.stdout) as {
-      data: { works: Array<{ gate: { reason: string } | null; id: string }> };
-    }).data.works;
-    expect(works.find((work) => work.id === parent)?.gate?.reason).toContain(
-      `maestro work done ${implementation}`,
-    );
-    const verificationStart = await runCli(fixture, ["work", "start", verification]);
-    expect((JSON.parse(verificationStart.stderr) as { error: { command: string } }).error.command)
-      .toBe(`maestro work done ${implementation}`);
+    expect(listed.stdout).toContain(`${open} [open] an open card`);
+    expect(listed.stdout).not.toContain("work add");
   });
 });
 
 test("120 policy-breakdown exposes structured child blockers and one recovery command", async () => {
   await withFixture(async (fixture) => {
     const parent = idFrom(
-      await runCli(fixture, ["work", "add", "parent feature", "--kind", "feature"]),
+      await runCli(fixture, ["work", "add", "parent feature"]),
     );
     const child = idFrom(
-      await runCli(fixture, ["work", "add", "active child", "--kind", "task", "--parent", parent]),
+      await runCli(fixture, ["work", "add", "open child", "--parent", parent]),
     );
-    expect((await runCli(fixture, ["work", "start", child])).exitCode).toBe(0);
 
     const listed = await runCli(fixture, ["work", "list", "--json"]);
     expect(listed.exitCode).toBe(0);
@@ -631,9 +435,9 @@ test("120 policy-breakdown exposes structured child blockers and one recovery co
       };
     }).data.works.find((work) => work.id === parent)?.gate;
     expect(parentGate?.origin).toBe("policy-breakdown");
-    expect(parentGate?.command).toBe(`maestro work done ${child}`);
+    expect(parentGate?.command).toBe(`maestro work show ${child}`);
 
-    const blocked = await runCli(fixture, ["work", "start", parent]);
+    const blocked = await runCli(fixture, ["work", "done", parent, "--proof", "done"]);
     expect(blocked.exitCode).not.toBe(0);
     const error = (JSON.parse(blocked.stderr) as {
       error: {
@@ -645,57 +449,7 @@ test("120 policy-breakdown exposes structured child blockers and one recovery co
     }).error;
     expect(error.code).toBe("GATE_BLOCKED");
     expect(error.origin).toBe("policy-breakdown");
-    expect(error.blockers).toEqual([{ id: child, state: "active" }]);
-    expect(error.command).toBe(`maestro work done ${child}`);
-  });
-});
-
-test("121 work show preserves declared blockers after they resolve", async () => {
-  await withFixture(async (fixture) => {
-    const blocker = idFrom(
-      await runCli(fixture, [
-        "work",
-        "add",
-        "red tests",
-        "--kind",
-        "task",
-      ]),
-    );
-    const implementation = idFrom(
-      await runCli(fixture, [
-        "work",
-        "add",
-        "implementation",
-        "--kind",
-        "implement",
-        "--blocked-by",
-        blocker,
-      ]),
-    );
-
-    const open = await runCli(fixture, ["work", "show", implementation, "--json"]);
-    expect(open.exitCode).toBe(0);
-    const openBlockers = (JSON.parse(open.stdout) as {
-      data: { blockers: Array<{ id: string; state: string; title: string }> };
-    }).data.blockers;
-    expect(openBlockers).toEqual([
-      expect.objectContaining({ id: blocker, state: "open", title: "red tests" }),
-    ]);
-
-    expect((await runCli(fixture, ["work", "start", blocker])).exitCode).toBe(0);
-    expect(
-      (await runCli(fixture, ["work", "done", blocker, "--evidence", "red tests"])).exitCode,
-    ).toBe(0);
-    const resolved = await runCli(fixture, ["work", "show", implementation, "--json"]);
-    expect(resolved.exitCode).toBe(0);
-    const resolvedBlockers = (JSON.parse(resolved.stdout) as {
-      data: { blockers: Array<{ id: string; state: string; title: string }> };
-    }).data.blockers;
-    expect(resolvedBlockers).toEqual([
-      expect.objectContaining({ id: blocker, state: "done", title: "red tests" }),
-    ]);
-
-    const rendered = await runCli(fixture, ["work", "show", implementation]);
-    expect(rendered.stdout).toContain(`blocker: ${blocker} [done] red tests`);
+    expect(error.blockers).toEqual([{ id: child, state: "open" }]);
+    expect(error.command).toBe(`maestro work show ${child}`);
   });
 });

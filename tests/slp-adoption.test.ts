@@ -5,7 +5,6 @@ import {
   idFrom,
   prepareInstallFixture,
   runCli,
-  runTool,
   storeTables,
   type Fixture,
   withFixture,
@@ -23,47 +22,8 @@ async function addWork(fixture: Fixture, title: string, parent?: string): Promis
   return idFrom(await runCli(fixture, args));
 }
 
-async function startWork(
-  fixture: Fixture,
-  id: string,
-  holder: string,
-  pid = process.pid,
-): Promise<void> {
-  const started = await runCli(fixture, ["work", "start", id], session(holder, pid));
-  expect(started.exitCode).toBe(0);
-}
-
 function openDatabase(fixture: Fixture): Database {
-  return new Database(join(fixture.repo, ".maestro", "maestro.db"));
-}
-
-async function retiredSupervisorSnapshot(fixture: Fixture) {
-  const processList = await runTool(["ps", "-axo", "pid=,command="], fixture.repo);
-  expect(processList.exitCode).toBe(0);
-  const processes = processList.stdout
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => /\bmaestro(?:\.ts)?\s+supervisor(?:\s|$)/.test(line))
-    .sort();
-  const database = openDatabase(fixture);
-  let tables: Array<{ name: string }>;
-  try {
-    tables = database
-      .query<{ name: string }, []>(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('messages', 'message_cursors') ORDER BY name",
-      )
-      .all();
-  } finally {
-    database.close();
-  }
-  return {
-    files: {
-      log: await Bun.file(join(fixture.repo, ".maestro", "supervisor.log")).exists(),
-      state: await Bun.file(join(fixture.repo, ".maestro", "supervisor.json")).exists(),
-    },
-    processes,
-    tables,
-  };
+  return new Database(join(fixture.repo, ".maestro", "store.db"));
 }
 
 test("133 install materializes the dispatch, handback, dependency, and episode contracts", async () => {
@@ -123,7 +83,7 @@ test("134 install materializes layered proof, failed traces, learning, and triag
       "NOT TESTED",
       "Assumptions not verified",
       "Residual risks",
-      '"failed: ',
+      '--failed "',
     ]) {
       expect(skill).toContain(required);
     }
@@ -170,7 +130,7 @@ test("135 install materializes intake, council reconcile, and handoff doctrine",
       expect(leadDraft).toContain(`\`${axis}\``);
     }
 
-    const bundle = await Bun.file(join(skillsRoot, "maestro-bundle", "SKILL.md")).text();
+    const bundle = await Bun.file(join(skillsRoot, "maestro-topic", "SKILL.md")).text();
     for (const required of [
       "break-before-make",
       "owner changes",
@@ -183,24 +143,6 @@ test("135 install materializes intake, council reconcile, and handoff doctrine",
   });
 });
 
-test("136 bundle open scaffolds the NOTES handoff packet after Next Action", async () => {
-  await withFixture(async (fixture) => {
-    const opened = await runCli(fixture, ["bundle", "open", "slp-handoff"]);
-    expect(opened.exitCode).toBe(0);
-
-    const notes = await Bun.file(
-      join(fixture.repo, ".maestro", "bundle", "slp-handoff", "NOTES.md"),
-    ).text();
-    const nextAction = notes.indexOf("## Next Action");
-    const authority = notes.indexOf("## Authority");
-    const failed = notes.indexOf("## Failed approaches");
-    const doNotRepeat = notes.indexOf("## Do not repeat");
-    expect(authority).toBeGreaterThan(nextAction);
-    expect(failed).toBeGreaterThan(authority);
-    expect(doNotRepeat).toBeGreaterThan(failed);
-  });
-});
-
 test("137 SessionStart carries the finding rule and UserPromptSubmit carries session state alone", async () => {
   await withFixture(async (fixture) => {
     const session = {
@@ -210,7 +152,7 @@ test("137 SessionStart carries the finding rule and UserPromptSubmit carries ses
     const start = await runCli(fixture, ["hook", "record", "--event", "SessionStart"], session);
     expect(start.exitCode).toBe(0);
     expect(start.stdout).toContain(
-      "  a finding is a note or a report, never a new card; rules: ~/maestro/WORKFLOW.md\n",
+      "  a finding is a note or a report, never a new work item; rules: ~/maestro/WORKFLOW.md\n",
     );
 
     const prompt = await runCli(
@@ -222,237 +164,6 @@ test("137 SessionStart carries the finding rule and UserPromptSubmit carries ses
     // The policy list, the next verb and the recipe pointer are stated once on
     // SessionStart; a prompt-time brief carries only what changes between turns.
     expect(prompt.stdout).toBe("");
-  });
-});
-
-test("139 attention records findings without delivery targets or mailbox tables", async () => {
-  await withFixture(async (fixture) => {
-    const retired = openDatabase(fixture);
-    retired.exec(`
-      CREATE TABLE messages (id TEXT);
-      CREATE TABLE message_cursors (id TEXT);
-    `);
-    retired.close();
-
-    const work = await addWork(fixture, "decision without recipient");
-    expect(
-      (await runCli(fixture, ["decision", "draft", "owner fork without recipient", "--needs-owner", "--work", work]))
-        .exitCode,
-    ).toBe(0);
-
-    const attention = await runCli(fixture, ["attention", "--json"], session("scanner-session"));
-    expect(attention.exitCode).toBe(0);
-    const detection = (JSON.parse(attention.stdout) as {
-      data: { detections: Array<Record<string, unknown>> };
-    }).data.detections[0];
-    expect(detection).not.toHaveProperty("targets");
-    const recorded = openDatabase(fixture);
-    try {
-      expect(recorded.query<{ count: number }, []>("SELECT count(*) AS count FROM attention").get()?.count)
-        .toBe(1);
-      expect(
-        recorded
-          .query<{ name: string }, []>(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('messages', 'message_cursors') ORDER BY name",
-          )
-          .all(),
-      ).toEqual([]);
-    } finally {
-      recorded.close();
-    }
-  });
-});
-
-test("140 attention fingerprints are one-shot and existing raises stay listed", async () => {
-  await withFixture(async (fixture) => {
-    const work = await addWork(fixture, "deduplicated failure");
-    await startWork(fixture, work, "subject-session");
-    for (const text of ["failed: first", "failed: second", "failed: third"]) {
-      expect((await runCli(fixture, ["work", "note", work, text], session("subject-session"))).exitCode)
-        .toBe(0);
-    }
-
-    const first = await runCli(fixture, ["attention"], session("scanner-session"));
-    const second = await runCli(fixture, ["attention"], session("scanner-session"));
-    expect(first.exitCode).toBe(0);
-    expect(second.exitCode).toBe(0);
-    expect(second.stdout).toMatch(/raised \d{4}-\d{2}-\d{2}T/);
-
-    const database = openDatabase(fixture);
-    try {
-      expect(database.query<{ count: number }, []>("SELECT count(*) AS count FROM attention").get()?.count)
-        .toBe(1);
-    } finally {
-      database.close();
-    }
-  });
-});
-
-test("141 attention raises REPEATED_FAILURE only for the third failed note since start", async () => {
-  await withFixture(async (fixture) => {
-    const work = await addWork(fixture, "three failed passes");
-    await startWork(fixture, work, "worker-session");
-    for (const text of ["failed: first", "failed: second", "failed: third", "failed: fourth"]) {
-      expect((await runCli(fixture, ["work", "note", work, text], session("worker-session"))).exitCode)
-        .toBe(0);
-    }
-    const attention = await runCli(fixture, ["attention"], session("scanner-session"));
-    expect(attention.exitCode).toBe(0);
-    expect(attention.stdout).toContain(`attention REPEATED_FAILURE work ${work}`);
-
-    const database = openDatabase(fixture);
-    try {
-      const third = database
-        .query<{ id: number }, [string]>(
-          "SELECT id FROM work_notes WHERE work_id = ? AND text LIKE 'failed: %' ORDER BY id LIMIT 1 OFFSET 2",
-        )
-        .get(work);
-      expect(
-        database.query<{ fingerprint: string }, []>(
-          "SELECT fingerprint FROM attention WHERE kind = 'REPEATED_FAILURE'",
-        ).get()?.fingerprint,
-      ).toBe(`repeat:${work}:${third?.id}`);
-    } finally {
-      database.close();
-    }
-  });
-
-  for (const notes of [
-    ["failed: first", "failed: second"],
-    ["failed:first", "failed:second", "failed:third"],
-    ["Failed: first", "Failed: second", "Failed: third"],
-    ["failed first", "failed second", "ordinary failure"],
-  ]) {
-    await withFixture(async (fixture) => {
-      const work = await addWork(fixture, "non-qualifying failures");
-      await startWork(fixture, work, "worker-session");
-      for (const text of notes) {
-        await runCli(fixture, ["work", "note", work, text], session("worker-session"));
-      }
-      const attention = await runCli(fixture, ["attention"], session("scanner-session"));
-      expect(attention.exitCode).toBe(0);
-      expect(attention.stdout).not.toContain("REPEATED_FAILURE");
-    });
-  }
-});
-
-test("416 attention raises HUMAN_DECISION_REQUIRED immediately only for marked drafts", async () => {
-  await withFixture(async (fixture) => {
-    const work = await addWork(fixture, "owner decision needed");
-    const ordinary = idFrom(
-      await runCli(fixture, ["decision", "draft", "ordinary fork", "--work", work]),
-    );
-    const marked = idFrom(
-      await runCli(fixture, [
-        "decision",
-        "draft",
-        "owner must choose",
-        "--needs-owner",
-        "--work",
-        work,
-      ]),
-    );
-
-    const attention = await runCli(fixture, ["attention", "--json"], session("scanner-session"));
-    expect(attention.exitCode).toBe(0);
-    const detections = (JSON.parse(attention.stdout) as {
-      data: {
-        detections: Array<{
-          fingerprint: string;
-          kind: string;
-          packet: string;
-          subjectWork: string | null;
-        }>;
-      };
-    }).data.detections.filter((detection) => detection.kind === "HUMAN_DECISION_REQUIRED");
-    expect(detections).toHaveLength(1);
-    expect(detections[0]).toEqual(expect.objectContaining({
-      fingerprint: `human-decision:${marked}`,
-      subjectWork: work,
-    }));
-    for (const required of [
-      `attention HUMAN_DECISION_REQUIRED decision ${marked}`,
-      "  observed:",
-      "  evidence:",
-      "  unknown:",
-      "  question:",
-      `  smallest action: maestro decision show ${marked}`,
-      "  human decision needed: yes",
-    ]) {
-      expect(detections[0]?.packet).toContain(required);
-    }
-    expect(detections[0]?.packet).not.toContain(ordinary);
-
-    const hook = await runCli(
-      fixture,
-      ["hook", "record", "--event", "UserPromptSubmit"],
-      session("scanner-session"),
-    );
-    expect(hook.exitCode).toBe(0);
-    expect(hook.stdout).toContain(`attention HUMAN_DECISION_REQUIRED decision ${marked}`);
-  });
-});
-
-test("453 withdrawn drafts raise no human-decision attention", async () => {
-  await withFixture(async (fixture) => {
-    const work = await addWork(fixture, "withdrawn owner decision");
-    const decision = idFrom(
-      await runCli(fixture, [
-        "decision",
-        "draft",
-        "owner choice that lost",
-        "--needs-owner",
-        "--work",
-        work,
-      ]),
-    );
-    expect((await runCli(fixture, [
-      "decision",
-      "withdraw",
-      decision,
-      "--reason",
-      "a different option was locked",
-    ])).exitCode).toBe(0);
-
-    const attention = await runCli(
-      fixture,
-      ["attention", "--json"],
-      session("scanner-session"),
-    );
-    expect(attention.exitCode).toBe(0);
-    const detections = (JSON.parse(attention.stdout) as {
-      data: { detections: Array<{ kind: string; packet: string }> };
-    }).data.detections;
-    expect(
-      detections
-        .filter((detection) => detection.kind === "HUMAN_DECISION_REQUIRED")
-        .map((detection) => detection.packet),
-    ).not.toContainEqual(expect.stringContaining(`decision ${decision}`));
-  });
-});
-
-test("144 attention --json computes findings without background state", async () => {
-  await withFixture(async (fixture) => {
-    const before = await retiredSupervisorSnapshot(fixture);
-    const work = await addWork(fixture, "json failure");
-    await startWork(fixture, work, "worker-session");
-    for (const text of ["failed: first", "failed: second", "failed: third"]) {
-      await runCli(fixture, ["work", "note", work, text], session("worker-session"));
-    }
-    const attention = await runCli(
-      fixture,
-      ["attention", "--json"],
-      session("scanner-session"),
-    );
-    expect(attention.exitCode).toBe(0);
-    const envelope = JSON.parse(attention.stdout) as {
-      data: { detections: Array<{ kind: string; raised: boolean }> };
-      ok: boolean;
-    };
-    expect(envelope.ok).toBe(true);
-    expect(envelope.data.detections[0]?.kind).toBe("REPEATED_FAILURE");
-    expect(envelope.data.detections[0]?.raised).toBe(true);
-    expect(await retiredSupervisorSnapshot(fixture)).toEqual(before);
   });
 });
 
@@ -514,7 +225,6 @@ test("148 install retires maestro's Claude PreToolUse group and keeps foreign on
 test("pstack-port: a stale PreToolUse hook from an older install records nothing and prints nothing (d875)", async () => {
   await withFixture(async (fixture) => {
     const work = await addWork(fixture, "held while a sub-agent spawns");
-    await startWork(fixture, work, "stale-hook-holder");
     const fired = await runCli(
       fixture,
       ["hook", "record", "--event", "PreToolUse", "--harness", "claude"],
@@ -527,13 +237,12 @@ test("pstack-port: a stale PreToolUse hook from an older install records nothing
   });
 });
 
-test("150 install stays inert and read-time attention preserves work and decisions", async () => {
+test("150 install stays inert and preserves work and decisions", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     const work = await addWork(fixture, "immutable attention subject");
-    await startWork(fixture, work, "worker-session");
-    for (const text of ["failed: first", "failed: second", "failed: third"]) {
-      await runCli(fixture, ["work", "note", work, text], session("worker-session"));
+    for (const text of ["first", "second", "third"]) {
+      await runCli(fixture, ["work", "note", work, "--failed", text], session("worker-session"));
     }
     await runCli(fixture, ["decision", "draft", "unchanged draft", "--work", work]);
     const snapshot = () => {
@@ -551,10 +260,6 @@ test("150 install stays inert and read-time attention preserves work and decisio
     const beforeInstall = snapshot();
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
     expect(snapshot()).toEqual(beforeInstall);
-
-    const beforeAttention = snapshot();
-    expect((await runCli(fixture, ["attention"], session("scanner-session"))).exitCode).toBe(0);
-    expect(snapshot()).toEqual(beforeAttention);
   });
 });
 

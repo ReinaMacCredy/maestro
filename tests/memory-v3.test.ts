@@ -1,9 +1,20 @@
 import { Database } from "bun:sqlite";
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { realpathSync } from "node:fs";
-import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { readdirSync, realpathSync } from "node:fs";
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addLinkedWorktree, initializeGitRepository, prepareInstallFixture, runCli, runCliAt, seedTerms, withFixture, type Fixture } from "./helpers.ts";
+import { memoryProject } from "../src/plugins/memory/project.ts";
+import {
+  addLinkedWorktree,
+  initializeGitRepository,
+  prepareInstallFixture,
+  runCli,
+  runCliAt,
+  runOlderCliAt,
+  withFixture,
+  type Fixture,
+} from "./helpers.ts";
 
 setDefaultTimeout(15_000);
 
@@ -121,6 +132,27 @@ test("570 memory ingest gates: dry-run writes nothing, a fact with no evidence i
 
     const retract = await runCliAt(fixture, room, ["memory", "retract", "astra-brand-icon", "--reason", "icon decided"]);
     expect(retract.exitCode).toBe(0);
+    const retracted = JSON.parse((await runCliAt(fixture, room, ["memory", "show", "astra-brand-icon", "--json"])).stdout).data.fact;
+    expect(retracted).toMatchObject({ state: "retracted", supersededById: null, retiredReason: "icon decided" });
+    expect((await runCli(fixture, ["memory", "show", "astra-brand-icon"])).stdout.split("\n")[0]).toBe(
+      `${retracted.id} [retracted] astra-brand-icon (project, codex-adhoc)`,
+    );
+    expect((await runCli(fixture, ["memory", "list", "--all"])).stdout).toContain(
+      `${retracted.id} [retracted] astra-brand-icon (project): Astra brand decision\n`,
+    );
+    expect((await runCli(fixture, ["memory", "list"])).stdout).not.toContain("astra-brand-icon");
+    const twice = await runCliAt(fixture, room, ["memory", "retract", "astra-brand-icon", "--reason", "again"]);
+    expect(twice.stderr).toContain(`${retracted.id} is already retracted`);
+    await writeClaudeFact(
+      fixture,
+      "project_icon.md",
+      { name: "icon-redux", description: "The icon again", modified: "2026-07-02T00:00:00.000Z", supersedes: "astra-brand-icon", type: "project" },
+      "Body.",
+    );
+    const over = JSON.parse((await runCliAt(fixture, room, ["memory", "ingest", "--json"])).stdout).data.actions
+      .find((action: { slug: string }) => action.slug === "icon-redux");
+    expect(over).toMatchObject({ action: "refused", reason: `supersedes ${retracted.id}, already superseded by a retraction` });
+    expect(JSON.parse((await runCliAt(fixture, room, ["memory", "show", "astra-brand-icon", "--json"])).stdout).data.fact.state).toBe("retracted");
     const again = await runCliAt(fixture, room, ["memory", "ingest", "--json"]);
     const refused = JSON.parse(again.stdout).data.actions.find((action: { slug: string }) => action.slug === "astra-brand-icon");
     expect(refused.action).toBe("refused");
@@ -198,8 +230,8 @@ test("571 R3 memory render: deterministic for a fixed store, lists every active 
     // change that bypasses the memory verbs leaves the render stale.
     await runCliAt(fixture, room, ["memory", "retract", "hub-store", "--reason", "test"]);
     expect((await runCliAt(fixture, room, ["memory", "render", "--check"])).exitCode).toBe(0);
-    const database = new Database(join(room, ".maestro", "maestro.db"));
-    database.query("UPDATE memory_facts SET description = 'edited behind the render' WHERE slug = 'ask-with-cards'").run();
+    const database = new Database(join(room, ".maestro", "store.db"));
+    database.query("UPDATE memory SET description = 'edited behind the render' WHERE slug = 'ask-with-cards'").run();
     database.close();
     const stale = await runCliAt(fixture, room, ["memory", "render", "--check"]);
     expect(stale.exitCode).not.toBe(0);
@@ -207,60 +239,36 @@ test("571 R3 memory render: deterministic for a fixed store, lists every active 
   });
 });
 
-test("572 R4 cross-store search: one maestro search in a project returns a project term and a Hub decision, labelled by store", async () => {
+test("572 R4 cross-store search: one maestro search in a project returns a project work item and a Hub decision, labelled by store", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     const drafted = await runCliAt(fixture, room, [
       "decision", "draft", "Seat leases expire after one silent hour", "--rationale", "hub-side rule",
     ]);
     expect(drafted.exitCode).toBe(0);
-    await seedTerms(fixture, [
-      { id: "t1", name: "Seat", definition: "One SLP role occupying one Herdr pane; a Seat holds at most one lease" },
-    ]);
+    expect((await runCli(fixture, ["work", "add", "Seat: one SLP role occupying one Herdr pane"])).exitCode).toBe(0);
 
     const search = await runCli(fixture, ["search", "Seat", "--json"]);
     expect(search.exitCode).toBe(0);
     const matches = JSON.parse(search.stdout).data.matches as Array<Record<string, string>>;
-    expect(matches).toContainEqual(expect.objectContaining({ id: "t1", kind: "term", store: "project" }));
+    expect(matches).toContainEqual(expect.objectContaining({ id: "w1", kind: "work", store: "project" }));
     expect(matches).toContainEqual(expect.objectContaining({ id: "d1", kind: "decision", store: "hub" }));
 
     const text = await runCli(fixture, ["search", "Seat"]);
-    expect(text.stdout).toContain("t1 (term, Seat)");
-    expect(text.stdout).toContain("[hub] d1 (decision, draft)");
+    expect(text.stdout).toContain("w1 (work, open)");
+    expect(text.stdout).toContain("[hub] d1 (decision, waiting)");
 
     const local = await runCli(fixture, ["search", "Seat", "--json", "--local"]);
-    expect(JSON.parse(local.stdout).data.matches.map((match: { id: string }) => match.id)).toEqual(["t1"]);
+    expect(JSON.parse(local.stdout).data.matches.map((match: { id: string }) => match.id)).toEqual(["w1"]);
 
-    // From the Hub itself the room is not searched twice.
+    // From the Hub itself the Hub is not searched twice.
     const fromHub = await runCliAt(fixture, room, ["search", "Seat", "--json"]);
     const hubIds = JSON.parse(fromHub.stdout).data.matches.map((match: { id: string; store: string }) => `${match.store}:${match.id}`);
     expect(hubIds).toEqual(["project:d1"]);
   });
 });
 
-test("573 term show resolves name or id, and terms survive a search index rebuild", async () => {
-  await withFixture(async (fixture) => {
-    await seedTerms(fixture, [
-      { id: "t1", name: "Lane", definition: "A dispatch shape: scout, decision, delivery, challenge, shadow" },
-    ]);
-    const byName = await runCli(fixture, ["term", "show", "Lane"]);
-    expect(byName.stdout).toContain("t1 Lane: A dispatch shape: scout");
-    const byId = await runCli(fixture, ["term", "show", "t1", "--json"]);
-    expect(JSON.parse(byId.stdout).data.term).toMatchObject({ id: "t1", name: "Lane" });
-    const list = await runCli(fixture, ["term", "list", "--json"]);
-    expect(JSON.parse(list.stdout).data.terms).toHaveLength(1);
-
-    // A fresh process re-indexes terms on apply, so a rebuilt search index still finds them.
-    const { Database } = await import("bun:sqlite");
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
-    database.run("DELETE FROM search_index_state");
-    database.close();
-    const found = await runCli(fixture, ["search", "shadow", "--local", "--json"]);
-    expect(JSON.parse(found.stdout).data.matches).toContainEqual(expect.objectContaining({ id: "t1", kind: "term" }));
-  });
-});
-
-test("578 superseded and retracted memory facts leave the search index at once, in the room and through a project's Hub read", async () => {
+test("578 superseded and retracted memory facts leave the search index at once, in the Hub and through a project's Hub read", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     await writeClaudeFact(
@@ -294,21 +302,21 @@ test("578 superseded and retracted memory facts leave the search index at once, 
   });
 });
 
-test("579 search fails closed when the Hub room cannot be read, --local still answers, and a fresh install searches cleanly", async () => {
+test("579 search fails closed when the Hub cannot be read, --local still answers, and a fresh install searches cleanly", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     expect((await runCliAt(fixture, room, ["decision", "draft", "Seat leases expire", "--rationale", "hub"])).exitCode).toBe(0);
-    await seedTerms(fixture, [{ id: "t1", name: "Seat", definition: "One role in one pane" }]);
+    expect((await runCli(fixture, ["work", "add", "Seat: one role in one pane"])).exitCode).toBe(0);
     expect(JSON.parse((await runCli(fixture, ["search", "Seat", "--json"])).stdout).data.matches).toHaveLength(2);
 
-    await writeFile(join(room, ".maestro", "maestro.db"), "not a sqlite database");
+    await writeFile(join(room, ".maestro", "store.db"), "not a sqlite database");
     const broken = await runCli(fixture, ["search", "Seat", "--json"]);
     expect(broken.exitCode).toBe(1);
     expect(broken.stderr).toContain("HUB_UNAVAILABLE");
     expect(broken.stderr).toContain("--local");
     const local = await runCli(fixture, ["search", "Seat", "--json", "--local"]);
     expect(local.exitCode).toBe(0);
-    expect(JSON.parse(local.stdout).data.matches.map((match: { id: string }) => match.id)).toEqual(["t1"]);
+    expect(JSON.parse(local.stdout).data.matches.map((match: { id: string }) => match.id)).toEqual(["w1"]);
   });
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
@@ -325,10 +333,9 @@ test("580 --limit bounds the combined project-plus-Hub list, project hits first,
     for (const text of ["Seat lease one", "Seat lease two", "Seat lease three"]) {
       expect((await runCliAt(fixture, room, ["decision", "draft", text, "--rationale", "hub"])).exitCode).toBe(0);
     }
-    await seedTerms(
-      fixture,
-      ["Seat", "SeatLease", "SeatPane"].map((name, index) => ({ id: `t${index + 1}`, name, definition: "A Seat thing" })),
-    );
+    for (const title of ["Seat one", "Seat two", "Seat three"]) {
+      expect((await runCli(fixture, ["work", "add", title])).exitCode).toBe(0);
+    }
     const limited = await runCli(fixture, ["search", "Seat", "--limit", "4", "--json"]);
     expect(limited.exitCode).toBe(0);
     const matches = JSON.parse(limited.stdout).data.matches as Array<{ id: string; store: string }>;
@@ -373,7 +380,7 @@ test("611 a buffer fact whose slug takes the generated fact id shape is refused 
   });
 });
 
-test("675 memory kind changes a fact's kind, records memory.kind, and re-renders the index from the room and through a project", async () => {
+test("675 memory kind changes a fact's kind, records memory.kind, and re-renders the index from the Hub and through a project", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     await writeClaudeFact(
@@ -387,7 +394,7 @@ test("675 memory kind changes a fact's kind, records memory.kind, and re-renders
     const index = join(room, "MEMORY.md");
     expect(await readFile(index, "utf8")).not.toContain("- dcg-hook-blocked-commands:");
     const kindEvents = () => {
-      const database = new Database(join(room, ".maestro", "maestro.db"), { readonly: true });
+      const database = new Database(join(room, ".maestro", "store.db"), { readonly: true });
       try {
         return database
           .query<{ payload: string }, []>("SELECT payload FROM event_log WHERE type = 'memory.kind' ORDER BY id")
@@ -478,8 +485,110 @@ test("676 the session brief names the repository's 8 newest project facts and co
     const none = await runCliAt(fixture, other, ["brief", "--session"]);
     expect(none.exitCode).toBe(0);
     expect(none.stdout).not.toContain("project memory");
+
+    const database = new Database(join(room, ".maestro", "store.db"));
+    database.query("UPDATE memory SET project = ? WHERE slug = 'scratch-fact'").run(realpathSync(repository));
+    database.query("UPDATE memory SET project = NULL WHERE slug = 'fact-10'").run();
+    database.close();
+    const byColumn = await runCliAt(fixture, repository, ["brief", "--session"]);
+    expect(byColumn.stdout.split("\n")).toContain(
+      "project memory (10): scratch-fact, fact-09, fact-08, fact-07, fact-06, fact-05, fact-04, fact-03 +2; maestro memory show <slug>",
+    );
   });
 });
+
+test("d925 R1 memoryProject keys a Claude project buffer to the one checkout its encoded name decodes to", async () => {
+  const tree = realpathSync(await mkdtemp(join(tmpdir(), "maestro-project-")));
+  try {
+    const home = join(tree, "home");
+    const encoded = (path: string) => path.replace(/[^A-Za-z0-9]/g, "-");
+    const buffer = (directory: string) => join(home, ".claude", "projects", encoded(directory), "memory", "fact.md");
+    for (const directory of ["my-app", "a-b", join("a", "b"), "plain", "linked"]) await mkdir(join(tree, directory), { recursive: true });
+    for (const checkout of ["my-app", "a-b"]) await mkdir(join(tree, checkout, ".git"));
+    await writeFile(join(tree, "linked", ".git"), "gitdir: /elsewhere/.git/worktrees/linked\n");
+
+    expect(memoryProject(buffer(join(tree, "my-app")))).toBe(join(tree, "my-app"));
+    expect(memoryProject(buffer(join(tree, "linked")))).toBe(join(tree, "linked"));
+    expect(memoryProject(buffer(join(tree, "a-b")))).toBeNull();
+    expect(memoryProject(buffer(join(tree, "plain")))).toBeNull();
+    expect(memoryProject(buffer(join(tree, "missing")))).toBeNull();
+    expect(memoryProject(join(tree, "scratch", encoded(join(tree, "my-app")), "memory", "fact.md"))).toBeNull();
+    expect(memoryProject(join(home, ".claude", "projects", encoded(join(tree, "my-app")), "fact.md"))).toBeNull();
+    expect(memoryProject(join(home, ".codex", "memories", "extensions", "ad_hoc", "notes", "fact.md"))).toBeNull();
+  } finally {
+    await rm(tree, { recursive: true, force: true });
+  }
+});
+
+test("d925 R1 memory ingest keys a Claude project buffer of a git checkout to it, leaves every other buffer global, and an update recomputes the key", async () => {
+  await withFixture(async (fixture) => {
+    const room = await hub(fixture);
+    const checkout = join(fixture.root, "my-app");
+    await initializeGitRepository(checkout);
+    const plain = join(fixture.root, "plain notes");
+    await mkdir(plain, { recursive: true });
+    const encoded = (path: string) => realpathSync(path).replace(/[^A-Za-z0-9]/g, "-");
+    const projects = join(fixture.home, ".claude", "projects");
+    const own = join(projects, encoded(checkout), "memory");
+    const loose = join(projects, encoded(plain), "memory");
+    const homeLevel = join(projects, encoded(fixture.home), "memory");
+    const codex = join(fixture.home, ".codex", "memories", "extensions", "ad_hoc", "notes");
+    const modified = "2026-09-04T00:00:00.000Z";
+    await writeClaudeFact(fixture, "project_app.md", { name: "app-fact", description: "The app ships weekly", modified, type: "project" }, "Body.", own);
+    await writeClaudeFact(fixture, "project_plain.md", { name: "plain-fact", description: "Notes are plain", modified, type: "project" }, "Body.", loose);
+    await writeClaudeFact(fixture, "user_home.md", { name: "home-fact", description: "Reina works from home", modified, type: "user" }, "Body.", homeLevel);
+    await mkdir(codex, { recursive: true });
+    await writeFile(join(codex, "20260810T232139+0700-codex-fact.md"), "# Codex keeps a note\n\n- Body.\n");
+    const from = [own, loose, homeLevel, codex].flatMap((directory) => ["--from", directory]);
+    expect((await runCliAt(fixture, room, ["memory", "ingest", ...from])).exitCode).toBe(0);
+
+    const show = async (slug: string) => JSON.parse((await runCli(fixture, ["memory", "show", slug, "--json"])).stdout).data.fact;
+    expect((await show("app-fact")).project).toBe(realpathSync(checkout));
+    for (const slug of ["plain-fact", "home-fact", "codex-fact"]) expect({ slug, project: (await show(slug)).project }).toEqual({ slug, project: null });
+    expect((await runCli(fixture, ["memory", "show", "app-fact"])).stdout).toContain(`\nproject: ${realpathSync(checkout)}\n`);
+    expect((await runCli(fixture, ["memory", "show", "plain-fact"])).stdout).not.toContain("project: ");
+
+    await initializeGitRepository(plain);
+    await writeClaudeFact(fixture, "project_plain.md", { name: "plain-fact", description: "Notes are plain", modified, type: "project" }, "Body, revised.", loose);
+    const updated = await runCliAt(fixture, room, ["memory", "ingest", ...from]);
+    expect(updated.stdout).toMatch(/^updated m\d+ plain-fact .*body changed$/m);
+    expect((await show("plain-fact")).project).toBe(realpathSync(plain));
+  });
+});
+
+test("d925 R1 a Hub that maestro update has not rebuilt fails memory verbs, prints one brief line, fails search with the fix, and gets no store.db", async () => {
+  await withFixture(async (fixture) => {
+    const room = await hub(fixture);
+    const older = await runOlderCliAt(fixture, room, ["decision", "add", "Seat leases expire", "--rationale", "hub-side rule"]);
+    expect(older.exitCode).toBe(0);
+    await initializeGitRepository(fixture.repo);
+    const envelope = (stderr: string) => JSON.parse(stderr.trim().split("\n").at(-1) ?? "{}").error;
+
+    for (const args of [["memory", "list"], ["memory", "show", "any-fact"], ["memory", "list", "--all"], ["memory", "ingest", "--dry-run"]]) {
+      const refused = await runCli(fixture, args);
+      expect({ args, code: refused.exitCode, error: envelope(refused.stderr).code }).toEqual({ args, code: 1, error: "HUB_NEEDS_UPDATE" });
+    }
+
+    const line = "memory: the Hub store has not been rebuilt; run maestro update";
+    const brief = await runCli(fixture, ["brief", "--session"]);
+    expect(brief.exitCode).toBe(0);
+    expect(brief.stdout.split("\n").filter((text) => text.startsWith("memory") || text.startsWith("project memory"))).toEqual([line]);
+
+    const search = await runCli(fixture, ["search", "Seat", "--json"]);
+    expect(search.exitCode).toBe(1);
+    expect(envelope(search.stderr)).toMatchObject({
+      code: "HUB_UNAVAILABLE",
+      detail: "its store has not been rebuilt; run maestro update",
+      message: `the Hub at ${room} could not be searched (its store has not been rebuilt; run maestro update); pass --local to search this store only`,
+    });
+    expect((await runCli(fixture, ["search", "Seat", "--local"])).exitCode).toBe(0);
+
+    const doctor = await runCli(fixture, ["doctor"]);
+    expect(`${doctor.stdout}${doctor.stderr}`).toContain(line);
+
+    expect(readdirSync(join(room, ".maestro")).filter((name) => name.startsWith("store.db"))).toEqual([]);
+  });
+}, 60_000);
 
 test("677 memory ingest and render print the index size in bytes and listed facts, and past 14,336 bytes one advisory line that refuses nothing", async () => {
   await withFixture(async (fixture) => {
@@ -559,7 +668,7 @@ test("678 a kind set with memory kind survives an ingest that updates the fact's
     const shown = JSON.parse((await runCliAt(fixture, room, ["memory", "show", "m1", "--json"])).stdout).data.fact;
     expect(shown).toMatchObject({ body: "Body, revised.", kind: "reference", state: "active" });
     expect(await readFile(join(room, "MEMORY.md"), "utf8")).toContain("- dcg-hook-blocked-commands:");
-    const database = new Database(join(room, ".maestro", "maestro.db"), { readonly: true });
+    const database = new Database(join(room, ".maestro", "store.db"), { readonly: true });
     try {
       expect(database.query("SELECT id FROM event_log WHERE type = 'memory.kind'").all()).toHaveLength(1);
     } finally {
@@ -630,7 +739,7 @@ test("680 memory list --stale lists active facts whose code spans name a maestro
     expect((await runCliAt(fixture, room, ["memory", "retract", "old-feature-verb", "--reason", "gone"])).exitCode).toBe(0);
     expect((await runCliAt(fixture, room, ["memory", "render"])).exitCode).toBe(0);
 
-    const store = join(room, ".maestro", "maestro.db");
+    const store = join(room, ".maestro", "store.db");
     const events = () => {
       const database = new Database(store, { readonly: true });
       try {
@@ -662,7 +771,7 @@ test("680 memory list --stale lists active facts whose code spans name a maestro
     const observer = await runCli(fixture, ["memory", "list", "--stale"], { MAESTRO_READ_ONLY: "1" });
     expect(observer.exitCode).toBe(1);
     expect(observer.stdout).toBe("");
-    expect(observer.stderr).toContain("install, topic");
+    expect(observer.stderr).toContain("and install is not loaded");
     expect(observer.stderr).toContain("MAESTRO_READ_ONLY=1");
     expect(observer.stderr).toContain("maestro memory list --stale");
     expect((await runCli(fixture, ["memory", "list"], { MAESTRO_READ_ONLY: "1" })).exitCode).toBe(0);

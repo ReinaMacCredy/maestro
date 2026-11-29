@@ -21,104 +21,110 @@ JSON success envelope; a failure prints the JSON error envelope on stderr.
 ### `work`
 
 ```sh
-maestro work add "<title>" [--start] [--kind <kind>] [--parent <id>] [--blocked-by <id>]... [--acceptance "<condition>"]
-maestro work start <id>
+maestro work add "<title>" [--parent <id>] [--acceptance "<condition>"] [--authority "<text>"]
 maestro work note <id> "<text>" [--file <path>]
+maestro work note <id> --state "<text>" --next "<text>" [--avoid "<text>"]
+maestro work note <id> --failed "<text>"
+maestro work note <id> --authority "<text>"
 maestro work done <id> --check "<command>"
-maestro work done <id> --evidence "<text>"
-maestro work done <id> --claim "<claim>" --proof "<proof>" [--candidate <commit>]
+maestro work done <id> --proof "<text>"
 maestro work show <id> [--notes <n>|all]
 maestro work list [--all] [--parent <id>]
 maestro work cancel <id> --reason "<why>"
-maestro work block <id> --by <work-id>
-maestro work unblock <id> --by <work-id>
 ```
 
-- `add` creates an open work item (a card). `--start` also marks it active, as
-  `work start` does. `--kind` is one of `feature`, `task`
-  (the default), `bug`, `chore`, `implement`, `idea`, or `research`.
-- `start` marks the item active.
+- `add` creates an open work item, worked on directly; work has no kind and
+  no start step. `--authority` records what the owner allows on the item and is
+  also written as an authority note.
 - `note` appends a note without changing state; `--file` reads the body from a
   file.
-- `done` completes an open or active item. `--check` runs the
+- `note` takes one form per call. `--state` with `--next`, and `--avoid` when
+  something must not be repeated, records a checkpoint, the resume source
+  `work show` prints; `--failed` records an attempt that did not work and why;
+  `--authority` sets the item's authority.
+- `done` completes an open item. `--check` runs the
   command in the repository root and records its exit code, duration, commit
-  and whether the tree was clean (`proof kind: check`); a failing check is
-  recorded and the item still closes. `--evidence` records text
-  (`proof kind: text`). `--claim` and `--proof` are repeatable and paired.
-  With `policy-proof` on, one of the three forms is required.
-- `show` prints one item with its gates, blockers, evidence, children, and the
-  last five notes.
-- `list` prints open and active items with blockers, gates and the age of
-  each active item's last event, then one line counting done and cancelled
-  items. `--all` lists every item; `--parent <id>` lists one item's
-  children in every state. JSON: `{ works: [...], counts: { open, active,
-  done, cancelled } }`.
-- `cancel` closes open or active work and its open or active descendants with
+  and whether the tree was clean; a failing check leaves the item open, records
+  a failed note and prints `<id> stays open: check exited N`, and from the
+  third failed note on one item adds `stop and report to the owner before
+  another attempt`. `--proof` records text when no command can show it; after
+  a failed check it is stamped `text after a failed check`.
+  With `policy-proof` on, one of the two forms is required.
+- `show` prints one item with its acceptance, authority (`none recorded: ask
+  before editing` when none is recorded), proof, checkpoint, children, failed
+  checks, the last five notes, and how to close it.
+- `list` prints open items with the gate that holds each parent, then one line
+  counting done and cancelled items. `--all` lists every item;
+  `--parent <id>` lists one item's children in every state. JSON:
+  `{ works: [...], counts: { open, done, cancelled } }`.
+- `cancel` closes open work and its open descendants with
   a recorded reason.
-- `block` and `unblock` add or remove a blocker after creation under the same
-  checks as `work add --blocked-by`.
+- Blockers are retired; order work with `--parent` or with the next line of a
+  checkpoint. Every open child holds its parent while `policy-breakdown` is on.
 
 ### `decision`
 
 ```sh
 maestro decision add "<text>" [--rationale "<why>"] [--work <id>] [--supersedes <id>] [--parent <id>] [--dissent "<view>"]
-maestro decision draft "<text>" [--needs-owner] [--rationale "<why>"] [--work <id>] [--supersedes <id>] [--parent <id>] [--dissent "<view>"]
+maestro decision draft "<text>" [--rationale "<why>"] [--work <id>] [--supersedes <id>] [--parent <id>] [--dissent "<view>"]
 maestro decision draft <id> "<replacement text>"
 maestro decision lock <id> [--dissent "<view>"]
 maestro decision withdraw <id> [--reason "<why>"]
 maestro decision show <id> [--wide]
-maestro decision list [--all] [--work <id>]
+maestro decision list [--all] [--state <state>] [--work <id>]
 ```
 
 - `add` records a decision and locks it in one command.
-- `draft` creates or edits a draft that waits on the owner; `--needs-owner`
-  makes `maestro attention` report it. `lock` locks it; `withdraw` drops a
-  draft that will not be locked.
+- `draft` creates or edits a decision that waits on the owner; the session
+  brief and `maestro brief` list it. `lock` locks it; `withdraw` drops a
+  waiting decision that will not be locked.
 - `--supersedes` replaces a locked decision. Supersession takes effect when the
   replacement is locked.
 - `list` prints the 20 most recently updated decisions, newest first, with the
-  total. `--all` lists every decision in id order; `--work` lists the ones
-  linked to one item.
+  total. `--all` lists every decision in id order; `--state` lists every
+  decision in one state (`waiting`, `locked`, `superseded` or `withdrawn`);
+  `--work` lists the ones linked to one item.
 
-### `bundle` and `handoff`
+### `topic`
 
 ```sh
-maestro bundle open <id> [--work <work-id>]...
-maestro bundle check <id> [--final]
-maestro bundle close <id>
-maestro bundle show <id>
-maestro bundle list [--all]
-maestro handoff <bundle-id>
+maestro topic path <slug>
+maestro topic open <slug> [--work <work-id>]...
+maestro topic check <slug> [--final]
+maestro topic close <slug>
+maestro topic show <slug>
+maestro topic list [--open]
 ```
 
-- `open` scaffolds `SPEC.md`, `NOTES.md`, and `VERIFY.md` under
-  `.maestro/bundle/<id>` and links the named work items.
+`path` creates `.maestro/topic/<slug>` and prints its absolute path, the place
+for files an agent makes while discussing or researching a topic (demos,
+reports, notes, captures). The folder is outside Git. `list` prints one line
+per topic with its file count.
+
+- `open` scaffolds `SPEC.md` and `VERIFY.md` under
+  `.maestro/topic/<slug>`, never over a file, records the topic as open and
+  links the named work items. It is for high-risk scope, coordinated writers
+  or the user's ask.
 - `check` fails only when a SPEC unit has no VERIFY row; `--final` also fails
   when a row has no result.
-- A bundle archives itself when `work done` closes the last open item linked
+- A topic closes itself when `work done` closes the last open item linked
   to it; VERIFY rows with no result are reported, not blocking. `close`
-  snapshots the three files into the store and archives the bundle by hand.
-- `show` prints the three files, linked work and decisions.
-- `list` prints active bundles, most recently updated first, then a count of
-  archived ones; `--all` lists those too.
-- `handoff` renders a bundle's `NOTES.md` from the store and Git; a re-run
-  refreshes what it rendered and keeps hand-edited sections. To hand a section
-  back, replace its body with `<!-- handoff: unfilled -->`.
+  snapshots `SPEC.md`, `VERIFY.md`, `NOTES.md` and `DECISIONS.md` into the
+  store and closes the topic by hand; the folder stays.
+- `show` prints `SPEC.md`, `VERIFY.md` and `DECISIONS.md`, the topic's other
+  files, linked work and decisions.
+- `list` prints every topic in slug order with its file count, and the state
+  and work of each recorded topic; `--open` lists only the open ones.
+- `NOTES.md` in a topic folder is a free file nobody renders. The resume
+  source is the checkpoint on the work item, written with
+  `maestro work note <id> --state "<text>" --next "<text>"` and read with
+  `maestro work show <id>`.
 
-### `lesson`
+### Corrections to maestro
 
-```sh
-maestro lesson file "<what happened>" --target "<doctrine>" --expected "<what should have happened>" --why "<why>" --evidence <id> [--project <name>]
-maestro lesson list [--all] [--project <name>]
-maestro lesson show <id>
-maestro lesson process <id> --commit <commit>
-maestro lesson process <id> --answer "<why no edit>"
-```
-
-A lesson records a correction to a recipe, rule, template or skill. `file`
-requires `--target`, `--expected`, `--why`, and at least one `--evidence` work
-or decision id. `process` marks a lesson answered by the commit that carries
-the edit, or by the reason no edit was made. Nothing deletes a lesson.
+A correction to maestro itself, to a recipe, rule, template or skill, is a
+finding in the session report; the owner decides whether it becomes work in
+the maestro repository.
 
 ### `search`
 
@@ -126,22 +132,17 @@ the edit, or by the reason no edit was made. Nothing deletes a lesson.
 maestro search "<query>" [--limit <n>] [--local]
 ```
 
-Searches work, decisions, notes, terms, bundles, memory facts, recorded
-prompts, event history and imported legacy records in the project store, then
-the Hub room at `~/maestro`; Hub hits carry `store: hub` (`[hub]` in text).
-`--limit` bounds the combined list, project hits first. A Hub room that exists
+Searches work (title, acceptance and proof), work notes, decisions and active
+memory facts in the project store, then
+the Hub at `~/maestro`; Hub hits carry `store: hub` (`[hub]` in text).
+`--limit` bounds the combined list, project hits first. A Hub that exists
 but cannot be read fails the search with `HUB_UNAVAILABLE`; `--local` skips
 the Hub and searches this store only.
 
-### `term`
+### Glossary
 
-```sh
-maestro term list
-maestro term show <name>
-```
-
-Reads the glossary kept in the store. `maestro search` finds terms next to the
-work and decisions that use them.
+The glossary is retired; define a word where it is used. `maestro search`
+finds a word in the work, notes and decisions that use it.
 
 ### `memory`
 
@@ -163,37 +164,28 @@ next ingest would promote.
 - `render [--check] [--force] [--out <path>]` writes `~/maestro/MEMORY.md`
   from the store and refuses to overwrite a hand edit.
 
-### `topic`
-
-```sh
-maestro topic path <slug>
-maestro topic list
-```
-
-`path` creates `.maestro/topic/<slug>` and prints its absolute path, the place
-for files an agent makes while discussing or researching a topic (demos,
-reports, notes, captures). The folder is outside Git. `list` prints one line
-per topic with its file count.
-
 ## Observation
 
-### `attention`
+### Attention signals
 
-`maestro attention` scans the store when called and prints three kinds of
-finding: `HUMAN_DECISION_REQUIRED` (a draft marked `--needs-owner` on
-unfinished work), `LESSONS_PENDING`, and `REPEATED_FAILURE`. It changes no
-work and runs no watcher.
+Attention signals are printed where they apply: the session brief prints
+`<id> waits on the owner: <text>` for a waiting decision, and a failing
+`maestro work done <id> --check` prints `<id> stays open: check exited N`,
+adding `stop and report to the owner before another attempt` from the third
+failed note on one item. Nothing runs a watcher.
 
 ### `brief`
 
-`maestro brief` summarizes registered repositories without changing their
-stores. `maestro brief --session` prints the SessionStart brief, the
+`maestro brief` lists the decisions that wait on the owner in every
+registered repository without changing their stores.
+`maestro brief --session` prints the SessionStart brief, the
 text the hooks and `maestro mcp serve` deliver.
 
-### `legacy`
+### Older store file
 
-`maestro legacy show <id> [--file <path>]` reads a card imported from the
-Rust line, with its files.
+Imported legacy records stay in the older store file `.maestro/maestro.db`.
+This build keeps its store in `.maestro/store.db` and never writes the older
+file.
 
 ## Methods and plugins
 
@@ -217,16 +209,16 @@ session brief as its initialize instructions. It offers no tools.
 ### `install`, `update`, and `uninstall`
 
 - `maestro install` installs the runtime, wires the current repository, and
-  creates or refreshes the Hub room.
+  creates or refreshes the Hub.
 - `maestro update` fast-forwards the recorded source and resynchronizes the
   runtime.
 - `maestro uninstall` removes managed repository wiring without deleting its
-  data or the Hub room.
+  data or the Hub.
 
-### `room`
+### `hub`
 
-`maestro room forget <path>` removes one repository from the Hub registry
-without uninstalling it. `room mark` is run by the installer only.
+`maestro hub forget <path>` removes one repository from the Hub registry
+without uninstalling it. `hub mark` is run by the installer only.
 
 ### `doctor`, `version`, and `hook`
 

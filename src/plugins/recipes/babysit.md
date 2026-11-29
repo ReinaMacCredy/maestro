@@ -32,7 +32,7 @@ without asking. Nothing merges here under any grant.
    checks. If you catch yourself upstack while the frontier is red, stop and
    go back down.
 3. Keep one babysitter per stack. Before you start, read `maestro work list`
-   and check that no active card already babysits it.
+   and check that no open work item already babysits it.
 4. Never change the stack's shape. No base retarget, rebase, stack-wide push
    or force-push from inside a babysit. Fix on the owning branch, report
    anything rebase-shaped to the owner, and let them do it.
@@ -116,9 +116,10 @@ without asking. Nothing merges here under any grant.
    to merge, land or ship does, and that request routes to
    `maestro recipe show shipping`. Report each escalation and keep working
    the rest. Once the frontier is merge-ready, or another actor has
-   finished the queue, sweep the run's triage decisions once. File each
-   team-useful dismissal pattern as a lesson with
-   `maestro lesson file "<pattern>" --target "babysit recipe, Review-bot triage"`.
+   finished the queue, sweep the run's triage decisions once. Report each
+   team-useful dismissal pattern as a finding in the run's report, naming
+   "babysit recipe, Review-bot triage" as what it would change; the owner
+   decides whether it becomes work in the maestro repository.
    Never keep it only in private memory.
 
 ## Review-bot triage

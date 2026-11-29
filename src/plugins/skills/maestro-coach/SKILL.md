@@ -1,6 +1,6 @@
 ---
 name: maestro-coach
-description: Decision support and grounded teaching for the human. Invoke when the user signals a message did not land ("wait, what?", "I don't understand", "explain it like I'm five", "which is better?", "I'm not sure") about a question or fork they have been asked, or when they hand over a locked decision, a lesson, or a bundle and want to learn the concept behind it. Also triggers on Vietnamese phrasings such as giải thích chi tiết, giải thích rõ hơn, rõ hơn, tôi không hiểu, cái nào tốt hơn.
+description: Decision support and grounded teaching for the human. Invoke when the user signals a message did not land ("wait, what?", "I don't understand", "explain it like I'm five", "which is better?", "I'm not sure") about a question or fork they have been asked, or when they hand over a locked decision, a finding, or a topic and want to learn the concept behind it. Also triggers on Vietnamese phrasings such as giải thích chi tiết, giải thích rõ hơn, rõ hơn, tôi không hiểu, cái nào tốt hơn.
 review-date: 2027-02-28
 ---
 <!-- maestro-skill-version: dev -->
@@ -8,7 +8,7 @@ review-date: 2027-02-28
 # maestro-coach
 
 Help the human decide and learn. Never decide for them, never drift into
-lecture. Read-only; any tier may use it.
+lecture. Read-only; any work, tracked or not, may use it.
 
 Folds rules from pstack's teach (Lauren Tan, MIT; notice in THIRD_PARTY.md).
 
@@ -20,7 +20,7 @@ Any skill has put a question to the user and the user signals confusion.
    because someone else owns the decision, route to `maestro-questionnaire`.
 2. Re-pitch as if to someone with zero background: short sentences, one
    concrete analogy or image per option, no jargon before step 3 names it.
-   Use the repo's own vocabulary (`maestro term list`) when it exists;
+   Use the repo's own vocabulary, defined where it is used, when it exists;
    explain each option with its concrete consequence in this repository,
    not textbook generalities.
 3. Name the underlying software-engineering concepts by their real names
@@ -32,11 +32,11 @@ Any skill has put a question to the user and the user signals confusion.
 
 ## Grounded-teach mode
 
-The user hands over a decision id, a lesson, a work note, or a bundle.
+The user hands over a decision id, a finding, a work note, or a topic.
 
 1. Read the source: `maestro decision show <id>` (ruling, rationale, rejected
-   alternative), `maestro bundle show <id>` for its SPEC and NOTES, or the
-   code the lesson points at. When the source is code rather than a record,
+   alternative), `maestro topic show <slug>` for its SPEC.md, VERIFY.md and
+   DECISIONS.md, or the code the finding points at. When the source is code rather than a record,
    trace how it runs with file:line citations and, when the reasons are the
    point, read its history (`git log -p`, `git blame`, the PRs behind it).
    Keep what an author stated apart from what you infer; a hedge there is a
@@ -45,7 +45,7 @@ The user hands over a decision id, a lesson, a work note, or a bundle.
    (about to change it, reviewing it, debugging it, new to it). Read that
    from the conversation; never quiz it out of them. Skip what they plainly
    know and put the depth where their question is.
-3. Teach the general concept behind it; the lesson is the example, not the
+3. Teach the general concept behind it; the record is the example, not the
    syllabus. ("sticky positioning belongs to question rows" leads to CSS
    sticky and stacking contexts, demonstrated on this repo's component.)
    For each part, say the problem it solves and how it actually works. A list

@@ -65,58 +65,6 @@ test("B3.10 concurrent shared-store startup and work creation avoid locks and du
   });
 }, 120_000);
 
-test("290 concurrent starts from two worktrees both mark the card active and print the same lines, and the store holds one audit event", async () => {
-  await withFixture(async (fixture) => {
-    await initializeGitRepository(fixture.repo);
-    const worktree = join(fixture.root, "lease-worktree");
-    await addLinkedWorktree(fixture.repo, worktree);
-    const parent = idFrom(await runCli(fixture, ["work", "add", "lease parent"]));
-
-    for (let trial = 0; trial < 6; trial += 1) {
-      const target = idFrom(
-        await runCli(fixture, ["work", "add", `lease target ${trial}`, "--parent", parent]),
-      );
-      const contenders = [`lease-${trial}-a`, `lease-${trial}-b`];
-      const results = await Promise.all([
-        runFixturePluginCliAt(
-          fixture,
-          fixture.repo,
-          ["start-delay"],
-          ["work", "start", target],
-          sessionEnvironment(contenders[0] as string),
-        ),
-        runFixturePluginCliAt(
-          fixture,
-          worktree,
-          ["start-delay"],
-          ["work", "start", target],
-          sessionEnvironment(contenders[1] as string),
-        ),
-      ]);
-      expect(results.map((result) => result.exitCode)).toEqual([0, 0]);
-      const startedText = `${target} started\nclose: maestro work done ${target} --check "<command>"\n`;
-      expect(results.map((result) => result.stdout)).toEqual([startedText, startedText]);
-
-      const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
-        readonly: true,
-      });
-      const persisted = database
-        .query<{ held_by: string | null; state: string }, [string]>(
-          "SELECT state, held_by FROM work WHERE id = ?",
-        )
-        .get(target);
-      const events = database
-        .query<{ count: number }, [string]>(
-          "SELECT COUNT(*) AS count FROM event_log WHERE type = 'work.start' AND entity_id = ?",
-        )
-        .get(target)?.count;
-      database.close();
-      expect(persisted).toEqual({ held_by: null, state: "active" });
-      expect(events).toBe(1);
-    }
-  });
-}, 120_000);
-
 test("291 concurrent decision allocation stays serialized", async () => {
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
@@ -138,7 +86,7 @@ test("291 concurrent decision allocation stays serialized", async () => {
     );
     expect(new Set(decisions.map(idFrom)).size).toBe(2);
 
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"), {
       readonly: true,
     });
     const eventCounts = database
@@ -159,60 +107,33 @@ test("291 concurrent decision allocation stays serialized", async () => {
 
 test("292 delayed work transitions cannot commit after their authorizing state changes", async () => {
   await withFixture(async (fixture) => {
-    const startThenCancel = idFrom(
-      await runCli(fixture, ["work", "add", "start then cancel"]),
-    );
-    const delayedStart = runFixturePluginCliAt(
-      fixture,
-      fixture.repo,
-      ["transition-delay"],
-      ["work", "start", startThenCancel],
-      { ...sessionEnvironment("start-lane"), MAESTRO_TEST_DELAY_EVENT: "work.start" },
-    );
-    await Bun.sleep(75);
-    const cancellation = await runCli(
-      fixture,
-      ["work", "cancel", startThenCancel, "--reason", "cancelled during start gate"],
-      sessionEnvironment("cancel-lane"),
-    );
-    const started = await delayedStart;
-    expect(cancellation.exitCode).toBe(0);
-    expect(started.exitCode).not.toBe(0);
-    const cancelled = JSON.parse(
-      (await runCli(fixture, ["work", "show", startThenCancel, "--json"])).stdout,
-    ) as { data: { work: { state: string } } };
-    expect(cancelled.data.work).toEqual(expect.objectContaining({ state: "cancelled" }));
-
-    const cancelThenStart = idFrom(
-      await runCli(fixture, ["work", "add", "cancel then start"]),
+    const cancelThenDone = idFrom(
+      await runCli(fixture, ["work", "add", "cancel then done"]),
     );
     const delayedCancel = runFixturePluginCliAt(
       fixture,
       fixture.repo,
       ["transition-delay"],
-      ["work", "cancel", cancelThenStart, "--reason", "cancelled during start"],
+      ["work", "cancel", cancelThenDone, "--reason", "cancelled during done"],
       { ...sessionEnvironment("cancel-lane"), MAESTRO_TEST_DELAY_EVENT: "work.cancel" },
     );
     await Bun.sleep(75);
-    const claimed = await runCli(
+    const finished = await runCli(
       fixture,
-      ["work", "start", cancelThenStart],
-      sessionEnvironment("new-holder"),
+      ["work", "done", cancelThenDone, "--proof", "source: focused race"],
+      sessionEnvironment("done-lane"),
     );
-    const cancelledAfterClaim = await delayedCancel;
-    expect(claimed.exitCode).toBe(0);
-    expect(cancelledAfterClaim.exitCode).not.toBe(0);
-    const active = JSON.parse(
-      (await runCli(fixture, ["work", "show", cancelThenStart, "--json"])).stdout,
+    const cancelledAfterDone = await delayedCancel;
+    expect(finished.exitCode).toBe(0);
+    expect(cancelledAfterDone.exitCode).not.toBe(0);
+    const closed = JSON.parse(
+      (await runCli(fixture, ["work", "show", cancelThenDone, "--json"])).stdout,
     ) as { data: { work: { state: string } } };
-    expect(active.data.work).toEqual(expect.objectContaining({ state: "active" }));
+    expect(closed.data.work).toEqual(expect.objectContaining({ state: "done" }));
 
     const doneThenCancel = idFrom(
       await runCli(fixture, ["work", "add", "done then cancel"]),
     );
-    expect(
-      (await runCli(fixture, ["work", "start", doneThenCancel], sessionEnvironment("done-lane"))).exitCode,
-    ).toBe(0);
     const delayedDone = runFixturePluginCliAt(
       fixture,
       fixture.repo,
@@ -221,10 +142,8 @@ test("292 delayed work transitions cannot commit after their authorizing state c
         "work",
         "done",
         doneThenCancel,
-        "--claim",
-        "transition finished",
         "--proof",
-        "source: focused race",
+        "transition finished: source: focused race",
       ],
       { ...sessionEnvironment("done-lane"), MAESTRO_TEST_DELAY_EVENT: "work.done" },
     );
@@ -249,7 +168,7 @@ test("292 delayed work transitions cannot commit after their authorizing state c
           fixture,
           fixture.repo,
           ["transition-delay"],
-          ["work", "done", doneTwice, "--claim", `finished by ${lane}`, "--proof", "source: focused race"],
+          ["work", "done", doneTwice, "--proof", `finished by ${lane}: source: focused race`],
           { MAESTRO_TEST_DELAY_EVENT: "work.done" },
         ),
       ),
@@ -258,7 +177,7 @@ test("292 delayed work transitions cannot commit after their authorizing state c
     const losers = finishes.filter((result) => result.exitCode !== 0);
     expect(losers).toHaveLength(1);
     expect(JSON.parse(losers[0]!.stderr).error.code).toBe("INVALID_STATE");
-    const raced = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+    const raced = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
     try {
       expect(
         raced
@@ -273,56 +192,3 @@ test("292 delayed work transitions cannot commit after their authorizing state c
   });
 }, 120_000);
 
-test("306 concurrent attention scans raise one row and one event", async () => {
-  await withFixture(async (fixture) => {
-    await initializeGitRepository(fixture.repo);
-    const worktree = join(fixture.root, "attention-worktree");
-    await addLinkedWorktree(fixture.repo, worktree);
-    const work = idFrom(await runCli(fixture, ["work", "add", "attention race"]));
-    const decision = idFrom(
-      await runCli(fixture, ["decision", "draft", "owner attention race", "--needs-owner", "--work", work]),
-    );
-    const databasePath = join(fixture.repo, ".maestro", "maestro.db");
-
-    const scans = await Promise.all([
-      runCli(
-        fixture,
-        ["attention", "--json"],
-        sessionEnvironment("attention-a"),
-      ),
-      runCliAt(
-        fixture,
-        worktree,
-        ["attention", "--json"],
-        sessionEnvironment("attention-b"),
-      ),
-    ]);
-    expect(scans.map((result) => result.exitCode)).toEqual([0, 0]);
-    const raised = scans.map((result) => {
-      const envelope = JSON.parse(result.stdout) as {
-        data: { detections: Array<{ fingerprint: string; raised: boolean }> };
-      };
-      return envelope.data.detections.find(
-        (detection) => detection.fingerprint === `human-decision:${decision}`,
-      )?.raised;
-    });
-    expect(raised.sort()).toEqual([false, true]);
-
-    const stored = new Database(databasePath, { readonly: true });
-    expect(
-      stored
-        .query<{ count: number }, [string]>(
-          "SELECT COUNT(*) AS count FROM attention WHERE fingerprint = ?",
-        )
-        .get(`human-decision:${decision}`)?.count,
-    ).toBe(1);
-    expect(
-      stored
-        .query<{ count: number }, [string]>(
-          "SELECT COUNT(*) AS count FROM event_log WHERE type = 'attention.raise' AND entity_id = ?",
-        )
-        .get(decision)?.count,
-    ).toBe(1);
-    stored.close();
-  });
-}, 120_000);

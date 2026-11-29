@@ -40,9 +40,9 @@ const recipeNames = [
 async function snapshotTree(root: string): Promise<Map<string, string>> {
   const snapshot = new Map<string, string>();
   const runtimeStoreFiles = new Set([
-    ".maestro/maestro.db",
-    ".maestro/maestro.db-shm",
-    ".maestro/maestro.db-wal",
+    ".maestro/store.db",
+    ".maestro/store.db-shm",
+    ".maestro/store.db-wal",
   ]);
   const visit = async (directory: string): Promise<void> => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -132,15 +132,13 @@ test("d902 a checkout config that still names a deleted policy loads quietly", a
       "policy-lifecycle",
     ];
     await writeConfig(fixture, deleted.map((name) => ({ name, disabled: false })));
-    const parent = idFrom(await runCli(fixture, ["work", "add", "parent feature", "--kind", "feature"]));
+    const parent = idFrom(await runCli(fixture, ["work", "add", "parent feature"]));
     const id = idFrom(
-      await runCli(fixture, ["work", "add", "plain fix", "--kind", "bug", "--parent", parent]),
+      await runCli(fixture, ["work", "add", "plain fix", "--parent", parent]),
     );
     const results = [
-      await runCli(fixture, ["work", "start", id]),
-      await runCli(fixture, ["work", "done", id, "--evidence", "suite green"]),
-      await runCli(fixture, ["work", "start", parent]),
-      await runCli(fixture, ["work", "done", parent, "--evidence", "child closed"]),
+      await runCli(fixture, ["work", "done", id, "--proof", "suite green"]),
+      await runCli(fixture, ["work", "done", parent, "--proof", "child closed"]),
       await runCli(fixture, ["hook", "record", "--event", "SessionStart"]),
       await runCli(fixture, ["work", "list"]),
     ];

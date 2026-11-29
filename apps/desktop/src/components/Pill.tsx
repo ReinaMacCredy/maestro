@@ -6,17 +6,17 @@ export function Pill({ counts, state, pinned, expanded, onClick }: { counts: Cou
     <button type="button" className={`pill ${pinned ? "pinned" : ""}`} data-state={state} aria-expanded={expanded} aria-controls="panel" onClick={onClick}>
       <span className="dot" />
       <span>
-        <span className="n">{counts.active}</span> active
+        <span className="n">{counts.open}</span> open
       </span>
       <span className="sep">·</span>
       <span>
         <span className="n">{counts.ready}</span> ready
       </span>
-      {counts.attention ? (
+      {counts.owner ? (
         <>
           <span className="sep">·</span>
           <span className="bang">
-            <span className="n">{counts.attention}</span> !
+            <span className="n">{counts.owner}</span> !
           </span>
         </>
       ) : null}

@@ -90,21 +90,17 @@ test("34 [lint] per-verb help is registry-driven for built-in and plugin verbs",
     expect(helpWork.exitCode).toBe(0);
     expect(flagWork.exitCode).toBe(0);
     expect(flagWork.stdout).toBe(helpWork.stdout);
-    for (const subverb of ["add", "start", "note", "done", "show", "list"]) {
+    for (const subverb of ["add", "note", "done", "show", "list"]) {
       expect(helpWork.stdout).toMatch(new RegExp(`^  ${subverb} {2,}\\S`, "m"));
     }
     for (const flag of [
-      "--claim",
+      "--check",
       "--proof",
-      "--evidence",
       "--parent",
-      "--kind",
     ]) {
       expect(helpWork.stdout).toContain(flag);
     }
-    expect(helpWork.stdout).toContain("Record a completion claim.");
-    expect(helpWork.stdout).toContain("Record proof paired with a claim.");
-    expect(helpWork.stdout).toContain("Record opaque completion evidence.");
+    expect(helpWork.stdout).toContain("Record text as the proof when no command can show it.");
 
     const pluginHelp = await runFixturePluginCliAt(fixture, fixture.repo, ["greet"], ["help", "greet"]);
     expect(pluginHelp.exitCode).toBe(0);

@@ -568,7 +568,7 @@ before the treatment, and the scaffold before the feature. Each commit lands
 on its own and the sequence reads as an argument. When a commit, push, or PR
 may happen is set by `~/maestro/WORKFLOW.md#concurrency-and-git`.
 
-For Full-tier work the units live in the bundle SPEC's `## Units` contract
+For work with a topic the units live in its SPEC's `## Units` contract
 (`maestro recipe show multi-phase-plan`).
 
 It complements **Prove It Works**, which keeps each check real, and **Build

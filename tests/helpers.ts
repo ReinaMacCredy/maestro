@@ -1,6 +1,6 @@
 import { expect } from "bun:test";
 import { Database } from "bun:sqlite";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -172,6 +172,73 @@ async function spawnCli(
   return { exitCode, stdout, stderr };
 }
 
+const lastGenerationOneCommit = "9cddedfc0effbb04b3eaa48e57e7edbe6ed9ee6e";
+let olderTree: Promise<string> | undefined;
+
+// Generation-1 stores in tests are written by the release that wrote them, never hand-built.
+export function olderMaestroTree(): Promise<string> {
+  olderTree ??= (async () => {
+    const tree = join(tmpdir(), `maestro-tree-${lastGenerationOneCommit}`);
+    if (existsSync(join(tree, "bin", "maestro.ts"))) return tree;
+    const staging = await mkdtemp(join(tmpdir(), "maestro-tree-"));
+    const archive = join(staging, "tree.tar");
+    for (const command of [
+      ["git", "archive", "--format=tar", "-o", archive, lastGenerationOneCommit],
+      ["tar", "-xf", archive, "-C", staging],
+    ]) {
+      const result = await runTool(command, join(import.meta.dir, ".."));
+      if (result.exitCode !== 0) throw new Error(`${command.join(" ")}: ${result.stderr}`);
+    }
+    await rm(archive);
+    try {
+      await rename(staging, tree);
+    } catch (error) {
+      if (!existsSync(join(tree, "bin", "maestro.ts"))) throw error;
+      await rm(staging, { recursive: true, force: true });
+    }
+    return tree;
+  })();
+  return olderTree;
+}
+
+export async function runOlderCli(
+  fixture: Fixture,
+  args: string[],
+  env: Record<string, string | undefined> = {},
+): Promise<CliResult> {
+  return runOlderCliAt(fixture, fixture.repo, args, env);
+}
+
+export async function runOlderCliAt(
+  fixture: Fixture,
+  cwd: string,
+  args: string[],
+  env: Record<string, string | undefined> = {},
+): Promise<CliResult> {
+  return spawnCli(fixture, [process.execPath, join(await olderMaestroTree(), "bin", "maestro.ts"), ...args], cwd, env);
+}
+
+export async function runTreeCliAt(
+  fixture: Fixture,
+  tree: string,
+  cwd: string,
+  args: string[],
+  env: Record<string, string | undefined> = {},
+  stdin?: string,
+): Promise<CliResult> {
+  return spawnCli(fixture, [process.execPath, join(tree, "bin", "maestro.ts"), ...args], cwd, env, stdin);
+}
+
+export async function runShellAt(
+  fixture: Fixture,
+  cwd: string,
+  command: string,
+  env: Record<string, string | undefined> = {},
+  stdin?: string,
+): Promise<CliResult> {
+  return spawnCli(fixture, ["/bin/sh", "-c", command], cwd, env, stdin);
+}
+
 export async function prepareInstallFixture(
   fixture: Fixture,
   shimSource = "#!/bin/sh\necho legacy-maestro\n",
@@ -225,7 +292,7 @@ export async function seedRetiredSlpFiles(home: string, repo: string): Promise<R
 
   const decoys = new Map([
     [join(seatRoot, "notes.txt"), "a sibling of the seats\n"],
-    [join(home, ".maestro", "maestro.db"), "home store bytes\n"],
+    [join(home, ".maestro", "store.db"), "home store bytes\n"],
     [join(home, ".maestro", "trust.json"), '{"trusted":true}\n'],
     [join(codex, "maestro-mine.config.toml"), 'model = "gpt-5"\nmodel_provider = "mine"\n'],
     [join(codex, "config.toml"), 'model = "gpt-5"\n'],
@@ -401,44 +468,8 @@ export async function runFixturePluginCliAt(
   );
 }
 
-export async function seedTerms(
-  fixture: Fixture,
-  terms: Array<{ definition: string; id: string; name: string }>,
-): Promise<void> {
-  await runCli(fixture, ["version"]);
-  const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
-  try {
-    const now = new Date().toISOString();
-    for (const term of terms) {
-      database
-        .query(
-          "INSERT INTO terms (id, name, definition, work_id, created_at, updated_at) VALUES (?, ?, ?, NULL, ?, ?)",
-        )
-        .run(term.id, term.name, term.definition, now, now);
-      database
-        .query("INSERT INTO search_index(surface, entity_id, text) VALUES ('term', ?, ?)")
-        .run(term.id, `${term.name} ${term.definition}`);
-    }
-  } finally {
-    database.close();
-  }
-}
-
-export function recordedPrompts(fixture: Fixture, sessionId?: string): string[] {
-  const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
-  try {
-    return database
-      .query<{ session_id: string; text: string }, []>("SELECT session_id, text FROM prompts ORDER BY id")
-      .all()
-      .filter((row) => sessionId === undefined || row.session_id === sessionId)
-      .map((row) => row.text);
-  } finally {
-    database.close();
-  }
-}
-
 export function storeTables(fixture: Fixture): string[] {
-  const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+  const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
   try {
     return database
       .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -450,7 +481,7 @@ export function storeTables(fixture: Fixture): string[] {
 }
 
 export function workEvents(fixture: Fixture, id: string): string {
-  const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+  const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
   try {
     return database
       .query<{ id: number; payload: string; type: string }, [string]>(
