@@ -7,11 +7,9 @@ import type { PluginContext } from "../../kernel/loader.ts";
 import type { DecisionService } from "../decision.ts";
 import { oneLine } from "../observability.ts";
 import {
-  blockerDetails,
   blockIfNeeded,
   latestCheckpoints,
   requireWork,
-  unresolvedBlockers,
   type GateResult,
   type WorkGateInput,
   type WorkRecord,
@@ -46,14 +44,6 @@ function requireStartable(context: PluginContext, id: string): WorkRecord {
       "INVALID_STATE",
       `${id} is cancelled (${work.cancelReason ?? "no reason recorded"}); add a new work item instead`,
     );
-  }
-  const blockers = unresolvedBlockers(context, id);
-  if (blockers.length > 0) {
-    const details = blockerDetails(context, id, blockers);
-    throw new CliError("BLOCKED", details.reason, {
-      blockers: details.blockers,
-      command: details.command,
-    });
   }
   return work;
 }

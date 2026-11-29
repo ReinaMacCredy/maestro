@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { idFrom, runCli, withFixture, workEvents, type Fixture } from "./helpers.ts";
+import { idFrom, runCli, withFixture, type Fixture } from "./helpers.ts";
 
 async function noPsEnvironment(fixture: Fixture): Promise<Record<string, string>> {
   const path = join(fixture.root, "no-ps-bin");
@@ -186,68 +186,7 @@ test("636 --json is honored by every verb, decision draft and lock included", as
   });
 });
 
-test("637 work block and unblock edit blockers after creation with work add's checks", async () => {
-  await withFixture(async (fixture) => {
-    const first = idFrom(await runCli(fixture, ["work", "add", "first", "--kind", "idea"]));
-    const second = idFrom(await runCli(fixture, ["work", "add", "second", "--kind", "idea"]));
-
-    const missing = await runCli(fixture, ["work", "block", second, "--by", "w99"]);
-    expect(missing.exitCode).not.toBe(0);
-    expect((JSON.parse(missing.stderr) as { error: { code: string } }).error.code).toBe("NOT_FOUND");
-    const self = await runCli(fixture, ["work", "block", second, "--by", second]);
-    expect(self.exitCode).not.toBe(0);
-    expect((JSON.parse(self.stderr) as { error: { code: string } }).error.code).toBe(
-      "INVALID_ARGUMENT",
-    );
-
-    const blocked = await runCli(fixture, ["work", "block", second, "--by", first, "--json"]);
-    expect(blocked.exitCode).toBe(0);
-    expect(
-      (JSON.parse(blocked.stdout) as { data: { blockers: Array<{ id: string }> } }).data.blockers
-        .map((blocker) => blocker.id),
-    ).toEqual([first]);
-    const again = await runCli(fixture, ["work", "block", second, "--by", first]);
-    expect(again.exitCode).not.toBe(0);
-    expect((JSON.parse(again.stderr) as { error: { code: string } }).error.code).toBe(
-      "INVALID_STATE",
-    );
-    const cycle = await runCli(fixture, ["work", "block", first, "--by", second]);
-    expect(cycle.exitCode).not.toBe(0);
-    expect((JSON.parse(cycle.stderr) as { error: { code: string } }).error.code).toBe(
-      "INVALID_ARGUMENT",
-    );
-
-    const start = await runCli(fixture, ["work", "start", second]);
-    expect(start.exitCode).not.toBe(0);
-    const startError = (JSON.parse(start.stderr) as { error: { blockers: string[]; code: string } })
-      .error;
-    expect(startError.code).toBe("BLOCKED");
-    expect(startError.blockers).toEqual([first]);
-    expect((await runCli(fixture, ["work", "show", second])).stdout).toContain(
-      `blocker: ${first} [open] first`,
-    );
-    expect(workEvents(fixture, second)).toContain("work.block");
-
-    const notBlocked = await runCli(fixture, ["work", "unblock", first, "--by", second]);
-    expect(notBlocked.exitCode).not.toBe(0);
-    expect((JSON.parse(notBlocked.stderr) as { error: { code: string } }).error.code).toBe(
-      "NOT_FOUND",
-    );
-    const unblocked = await runCli(fixture, ["work", "unblock", second, "--by", first]);
-    expect(unblocked.exitCode).toBe(0);
-    expect(unblocked.stdout).toContain(`${second} unblocked; no blockers left`);
-    expect((await runCli(fixture, ["work", "start", second])).exitCode).toBe(0);
-
-    expect((await runCli(fixture, ["work", "done", second, "--evidence", "ok"])).exitCode).toBe(0);
-    const closed = await runCli(fixture, ["work", "block", second, "--by", first]);
-    expect(closed.exitCode).not.toBe(0);
-    expect((JSON.parse(closed.stderr) as { error: { code: string } }).error.code).toBe(
-      "INVALID_STATE",
-    );
-  });
-});
-
-test("638 work list names the blockers of an open item and the gate that refuses one", async () => {
+test("638 work list names the gate that refuses an open item", async () => {
   await withFixture(async (fixture) => {
     const parent = idFrom(
       await runCli(fixture, ["work", "add", "parent feature", "--kind", "feature"]),
@@ -258,7 +197,6 @@ test("638 work list names the blockers of an open item and the gate that refuses
     const implementation = idFrom(
       await runCli(fixture, [
         "work", "add", "implementation", "--kind", "implement", "--parent", parent,
-        "--blocked-by", tests,
       ]),
     );
 
@@ -268,21 +206,19 @@ test("638 work list names the blockers of an open item and the gate that refuses
       `${parent} [open] parent feature`,
       `  gated by policy-breakdown: ${parent} has open children: ${tests}, ${implementation}; finish them first: maestro work start ${tests}`,
       `  ${tests} [open] red tests`,
-      `  ${implementation} [open] implementation  blocked by ${tests} [open]`,
+      `  ${implementation} [open] implementation`,
       "",
     ]);
 
     const json = JSON.parse((await runCli(fixture, ["work", "list", "--json"])).stdout) as {
       data: {
         works: Array<{
-          blockedBy: Array<{ id: string; state: string }>;
           gate: { command: string | null; origin: string; reason: string } | null;
           id: string;
         }>;
       };
     };
     const byId = new Map(json.data.works.map((work) => [work.id, work]));
-    expect(byId.get(implementation)?.blockedBy).toEqual([{ id: tests, state: "open" }]);
     expect(byId.get(implementation)?.gate).toBeNull();
     expect(byId.get(parent)?.gate).toEqual({
       command: `maestro work start ${tests}`,
@@ -294,7 +230,6 @@ test("638 work list names the blockers of an open item and the gate that refuses
     expect((await runCli(fixture, ["work", "done", tests, "--evidence", "red"])).exitCode).toBe(0);
     const after = await runCli(fixture, ["work", "list"]);
     expect(after.stdout).toContain(`${implementation} [open] implementation\n`);
-    expect(after.stdout).not.toContain("blocked by");
     expect(after.stdout).toContain("1 done not shown; maestro work list --all");
   });
 });

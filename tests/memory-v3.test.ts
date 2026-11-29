@@ -3,7 +3,7 @@ import { expect, setDefaultTimeout, test } from "bun:test";
 import { realpathSync } from "node:fs";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { addLinkedWorktree, initializeGitRepository, prepareInstallFixture, runCli, runCliAt, seedTerms, withFixture, type Fixture } from "./helpers.ts";
+import { addLinkedWorktree, initializeGitRepository, prepareInstallFixture, runCli, runCliAt, withFixture, type Fixture } from "./helpers.ts";
 
 setDefaultTimeout(15_000);
 
@@ -207,56 +207,32 @@ test("571 R3 memory render: deterministic for a fixed store, lists every active 
   });
 });
 
-test("572 R4 cross-store search: one maestro search in a project returns a project term and a Hub decision, labelled by store", async () => {
+test("572 R4 cross-store search: one maestro search in a project returns a project work item and a Hub decision, labelled by store", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     const drafted = await runCliAt(fixture, room, [
       "decision", "draft", "Seat leases expire after one silent hour", "--rationale", "hub-side rule",
     ]);
     expect(drafted.exitCode).toBe(0);
-    await seedTerms(fixture, [
-      { id: "t1", name: "Seat", definition: "One SLP role occupying one Herdr pane; a Seat holds at most one lease" },
-    ]);
+    expect((await runCli(fixture, ["work", "add", "Seat: one SLP role occupying one Herdr pane"])).exitCode).toBe(0);
 
     const search = await runCli(fixture, ["search", "Seat", "--json"]);
     expect(search.exitCode).toBe(0);
     const matches = JSON.parse(search.stdout).data.matches as Array<Record<string, string>>;
-    expect(matches).toContainEqual(expect.objectContaining({ id: "t1", kind: "term", store: "project" }));
+    expect(matches).toContainEqual(expect.objectContaining({ id: "w1", kind: "task", store: "project" }));
     expect(matches).toContainEqual(expect.objectContaining({ id: "d1", kind: "decision", store: "hub" }));
 
     const text = await runCli(fixture, ["search", "Seat"]);
-    expect(text.stdout).toContain("t1 (term, Seat)");
+    expect(text.stdout).toContain("w1 (task, open)");
     expect(text.stdout).toContain("[hub] d1 (decision, draft)");
 
     const local = await runCli(fixture, ["search", "Seat", "--json", "--local"]);
-    expect(JSON.parse(local.stdout).data.matches.map((match: { id: string }) => match.id)).toEqual(["t1"]);
+    expect(JSON.parse(local.stdout).data.matches.map((match: { id: string }) => match.id)).toEqual(["w1"]);
 
     // From the Hub itself the room is not searched twice.
     const fromHub = await runCliAt(fixture, room, ["search", "Seat", "--json"]);
     const hubIds = JSON.parse(fromHub.stdout).data.matches.map((match: { id: string; store: string }) => `${match.store}:${match.id}`);
     expect(hubIds).toEqual(["project:d1"]);
-  });
-});
-
-test("573 term show resolves name or id, and terms survive a search index rebuild", async () => {
-  await withFixture(async (fixture) => {
-    await seedTerms(fixture, [
-      { id: "t1", name: "Lane", definition: "A dispatch shape: scout, decision, delivery, challenge, shadow" },
-    ]);
-    const byName = await runCli(fixture, ["term", "show", "Lane"]);
-    expect(byName.stdout).toContain("t1 Lane: A dispatch shape: scout");
-    const byId = await runCli(fixture, ["term", "show", "t1", "--json"]);
-    expect(JSON.parse(byId.stdout).data.term).toMatchObject({ id: "t1", name: "Lane" });
-    const list = await runCli(fixture, ["term", "list", "--json"]);
-    expect(JSON.parse(list.stdout).data.terms).toHaveLength(1);
-
-    // A fresh process re-indexes terms on apply, so a rebuilt search index still finds them.
-    const { Database } = await import("bun:sqlite");
-    const database = new Database(join(fixture.repo, ".maestro", "store.db"));
-    database.run("DELETE FROM search_index_state");
-    database.close();
-    const found = await runCli(fixture, ["search", "shadow", "--local", "--json"]);
-    expect(JSON.parse(found.stdout).data.matches).toContainEqual(expect.objectContaining({ id: "t1", kind: "term" }));
   });
 });
 
@@ -298,7 +274,7 @@ test("579 search fails closed when the Hub room cannot be read, --local still an
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     expect((await runCliAt(fixture, room, ["decision", "draft", "Seat leases expire", "--rationale", "hub"])).exitCode).toBe(0);
-    await seedTerms(fixture, [{ id: "t1", name: "Seat", definition: "One role in one pane" }]);
+    expect((await runCli(fixture, ["work", "add", "Seat: one role in one pane"])).exitCode).toBe(0);
     expect(JSON.parse((await runCli(fixture, ["search", "Seat", "--json"])).stdout).data.matches).toHaveLength(2);
 
     await writeFile(join(room, ".maestro", "store.db"), "not a sqlite database");
@@ -308,7 +284,7 @@ test("579 search fails closed when the Hub room cannot be read, --local still an
     expect(broken.stderr).toContain("--local");
     const local = await runCli(fixture, ["search", "Seat", "--json", "--local"]);
     expect(local.exitCode).toBe(0);
-    expect(JSON.parse(local.stdout).data.matches.map((match: { id: string }) => match.id)).toEqual(["t1"]);
+    expect(JSON.parse(local.stdout).data.matches.map((match: { id: string }) => match.id)).toEqual(["w1"]);
   });
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
@@ -325,10 +301,9 @@ test("580 --limit bounds the combined project-plus-Hub list, project hits first,
     for (const text of ["Seat lease one", "Seat lease two", "Seat lease three"]) {
       expect((await runCliAt(fixture, room, ["decision", "draft", text, "--rationale", "hub"])).exitCode).toBe(0);
     }
-    await seedTerms(
-      fixture,
-      ["Seat", "SeatLease", "SeatPane"].map((name, index) => ({ id: `t${index + 1}`, name, definition: "A Seat thing" })),
-    );
+    for (const title of ["Seat one", "Seat two", "Seat three"]) {
+      expect((await runCli(fixture, ["work", "add", title])).exitCode).toBe(0);
+    }
     const limited = await runCli(fixture, ["search", "Seat", "--limit", "4", "--json"]);
     expect(limited.exitCode).toBe(0);
     const matches = JSON.parse(limited.stdout).data.matches as Array<{ id: string; store: string }>;

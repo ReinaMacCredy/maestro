@@ -1,6 +1,5 @@
 import type { BuiltInPlugin } from "../kernel/loader.ts";
 import { registerWorkAdd } from "./work/add.ts";
-import { registerWorkBlockers } from "./work/blockers.ts";
 import { registerWorkCancel } from "./work/cancel.ts";
 import { registerWorkDone } from "./work/done.ts";
 import { registerWorkStart } from "./work/lease.ts";
@@ -29,11 +28,6 @@ export const workPlugin: BuiltInPlugin = {
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
-      CREATE TABLE IF NOT EXISTS work_blockers (
-        work_id TEXT NOT NULL REFERENCES work(id),
-        blocker_id TEXT NOT NULL REFERENCES work(id),
-        PRIMARY KEY(work_id, blocker_id)
-      );
       CREATE TABLE IF NOT EXISTS work_notes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         work_id TEXT NOT NULL REFERENCES work(id),
@@ -59,7 +53,6 @@ export const workPlugin: BuiltInPlugin = {
     registerWorkStart(context, service);
     registerWorkNote(context);
     registerWorkDone(context, service);
-    registerWorkBlockers(context, service);
     registerWorkCancel(context, service);
     registerWorkShow(context, service);
     registerWorkList(context);

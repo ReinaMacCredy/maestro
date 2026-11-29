@@ -1,5 +1,3 @@
-index sqlite_autoindex_attention_1
-  (implicit)
 index sqlite_autoindex_bundle_work_1
   (implicit)
 index sqlite_autoindex_bundles_1
@@ -8,30 +6,14 @@ index sqlite_autoindex_decisions_1
   (implicit)
 index sqlite_autoindex_id_counters_1
   (implicit)
-index sqlite_autoindex_legacy_cards_1
-  (implicit)
-index sqlite_autoindex_legacy_decisions_1
-  (implicit)
-index sqlite_autoindex_legacy_files_1
-  (implicit)
-index sqlite_autoindex_lessons_1
-  (implicit)
 index sqlite_autoindex_memory_facts_1
   (implicit)
 index sqlite_autoindex_memory_facts_2
   (implicit)
 index sqlite_autoindex_meta_1
   (implicit)
-index sqlite_autoindex_terms_1
-  (implicit)
-index sqlite_autoindex_terms_2
-  (implicit)
 index sqlite_autoindex_work_1
   (implicit)
-index sqlite_autoindex_work_blockers_1
-  (implicit)
-table attention
-  CREATE TABLE attention ( id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, fingerprint TEXT NOT NULL UNIQUE, subject_work TEXT, subject_session TEXT, packet TEXT NOT NULL, created_at TEXT NOT NULL )
 table bundle_work
   CREATE TABLE bundle_work ( bundle_id TEXT NOT NULL REFERENCES bundles(id), work_id TEXT NOT NULL, PRIMARY KEY(bundle_id, work_id) )
 table bundles
@@ -42,20 +24,10 @@ table event_log
   CREATE TABLE event_log ( id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, entity_type TEXT, entity_id TEXT, session_id TEXT, payload TEXT NOT NULL, created_at TEXT NOT NULL )
 table id_counters
   CREATE TABLE id_counters (prefix TEXT PRIMARY KEY, value INTEGER NOT NULL)
-table legacy_cards
-  CREATE TABLE legacy_cards ( id TEXT PRIMARY KEY NOT NULL, source TEXT NOT NULL DEFAULT 'store', card_type TEXT NOT NULL, parent TEXT, status TEXT NOT NULL, title TEXT NOT NULL, record_file TEXT NOT NULL, card_yaml TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, imported_at TEXT NOT NULL )
-table legacy_decisions
-  CREATE TABLE legacy_decisions ( id TEXT PRIMARY KEY NOT NULL, source TEXT NOT NULL DEFAULT 'store', card_id TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, source_path TEXT NOT NULL, decision_yaml TEXT NOT NULL )
-table legacy_files
-  CREATE TABLE legacy_files ( card_id TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'store', path TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL, text_content TEXT, PRIMARY KEY (card_id, path), FOREIGN KEY (card_id) REFERENCES legacy_cards(id) ON DELETE CASCADE )
-table lessons
-  CREATE TABLE lessons ( id TEXT PRIMARY KEY, target TEXT NOT NULL, happened TEXT NOT NULL, expected TEXT NOT NULL, why TEXT NOT NULL, evidence TEXT NOT NULL, project TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending', 'processed')), commit_sha TEXT, answer TEXT, processed_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table memory_facts
   CREATE TABLE memory_facts ( id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, description TEXT NOT NULL, body TEXT NOT NULL, source TEXT NOT NULL, source_path TEXT NOT NULL, content_hash TEXT NOT NULL, recorded_at TEXT, state TEXT NOT NULL CHECK(state IN ('active', 'superseded')), supersedes_id TEXT REFERENCES memory_facts(id), superseded_by_id TEXT REFERENCES memory_facts(id), retired_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table meta
   CREATE TABLE meta ( key TEXT PRIMARY KEY, value TEXT NOT NULL )
-table prompts
-  CREATE TABLE prompts ( id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL )
 table search_index
   CREATE VIRTUAL TABLE search_index USING fts5( surface UNINDEXED, entity_id UNINDEXED, text )
 table search_index_config
@@ -72,12 +44,8 @@ table search_index_state
   CREATE TABLE search_index_state ( version INTEGER NOT NULL )
 table sqlite_sequence
   CREATE TABLE sqlite_sequence(name,seq)
-table terms
-  CREATE TABLE terms ( id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, definition TEXT NOT NULL, work_id TEXT REFERENCES work(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table work
   CREATE TABLE work ( id TEXT PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('open', 'active', 'done')), parent_id TEXT REFERENCES work(id), acceptance TEXT, atomic_reason TEXT, evidence TEXT, held_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL , cancelled_at TEXT, cancel_reason TEXT, reclaimed_from TEXT, reclaimed_by TEXT, reclaim_reason TEXT, candidate TEXT)
-table work_blockers
-  CREATE TABLE work_blockers ( work_id TEXT NOT NULL REFERENCES work(id), blocker_id TEXT NOT NULL REFERENCES work(id), PRIMARY KEY(work_id, blocker_id) )
 table work_notes
   CREATE TABLE work_notes ( id INTEGER PRIMARY KEY AUTOINCREMENT, work_id TEXT NOT NULL REFERENCES work(id), text TEXT NOT NULL, created_at TEXT NOT NULL )
 trigger event_log_no_delete
@@ -94,8 +62,6 @@ trigger search_log_insert
   CREATE TRIGGER search_log_insert AFTER INSERT ON event_log BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('log', CAST(new.id AS TEXT), new.type || ' ' || new.payload); END
 trigger search_note_insert
   CREATE TRIGGER search_note_insert AFTER INSERT ON work_notes BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('note', CAST(new.id AS TEXT), new.text); END
-trigger search_prompt_insert
-  CREATE TRIGGER search_prompt_insert AFTER INSERT ON prompts BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('prompt', CAST(new.id AS TEXT), new.text); END
 trigger search_work_insert
   CREATE TRIGGER search_work_insert AFTER INSERT ON work BEGIN INSERT INTO search_index(surface, entity_id, text) VALUES ('work', new.id, new.title || ' ' || COALESCE(new.acceptance, '') || ' ' || COALESCE(new.evidence, '')); END
 trigger search_work_update

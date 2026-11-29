@@ -104,24 +104,27 @@ Empty required arguments are refused.
 ## Verb tour
 
 - `maestro work add|start|note|done|show|list|cancel` runs the work lifecycle;
-  `maestro work block|unblock` manage blockers.
+  blockers are retired, so order work with `--parent` or with the next line of
+  a checkpoint.
 - `maestro decision add|draft|lock|withdraw|show|list` records choices.
 - `maestro bundle open|close|list|show|check` runs design bundles;
   `maestro handoff` renders a bundle's NOTES.md from the store and Git,
   refreshes what it rendered and keeps hand-edited sections.
-- `maestro attention` lists what needs a person in this repository, and
-  `maestro brief` summarizes every registered repository.
+- Attention signals are printed where they apply, in the session brief and in
+  `maestro work done`, and `maestro brief` summarizes every registered
+  repository.
 - `maestro search` finds work, decisions, notes, terms, bundles, and memory
   facts here and in the Hub room.
-- `maestro lesson file|list|show|process` keeps the ledger of corrections.
-- `maestro term list|show` reads the glossary, and
+- A correction to maestro is a finding in the session report; the owner
+  decides whether it becomes work in the maestro repository.
+- The glossary is retired, so define a word where it is used, and
   `maestro memory ingest|list|show|retract|render` runs the global memory in
   the Hub room.
 - `maestro topic path|list` keeps files an agent makes while researching in
   `.maestro/topic`, outside Git.
 - `maestro recipe list|show` serves methods, and
   `maestro plugin list|enable|disable` turns built-in plugins on or off.
-- `maestro legacy show` reads cards imported from the Rust line.
+- Imported legacy records stay in the older store file `.maestro/maestro.db`.
 - `maestro install`, `maestro update`, `maestro uninstall`, `maestro doctor`,
   and `maestro version` manage the installed runtime.
 

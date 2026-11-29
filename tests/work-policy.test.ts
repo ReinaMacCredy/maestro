@@ -104,39 +104,6 @@ test("--atomic-reason is an unknown flag and a stored atomic reason still shows 
   });
 });
 
-test("633 work list names the blocker of blocked work and clears it after its blocker completes", async () => {
-  await withFixture(async (fixture) => {
-    const first = idFrom(await runCli(fixture, ["work", "add", "first", "--kind", "idea"]));
-    const second = idFrom(
-      await runCli(fixture, ["work", "add", "second", "--kind", "idea", "--blocked-by", first]),
-    );
-    type Listed = { blockedBy: Array<{ id: string; state: string }>; gate: unknown; id: string };
-    const listed = async (): Promise<Map<string, Listed>> => {
-      const result = await runCli(fixture, ["work", "list", "--json"]);
-      expect(result.exitCode).toBe(0);
-      const works = (JSON.parse(result.stdout).data as { works: Listed[] }).works;
-      return new Map(works.map((work) => [work.id, work]));
-    };
-
-    const before = await listed();
-    expect(before.get(first)).toEqual(expect.objectContaining({ blockedBy: [], gate: null }));
-    expect(before.get(second)?.blockedBy).toEqual([{ id: first, state: "open" }]);
-    const refused = await runCli(fixture, ["work", "start", second]);
-    expect((JSON.parse(refused.stderr) as { error: { command: string; message: string } }).error)
-      .toEqual(expect.objectContaining({
-        command: `maestro work start ${first}`,
-        message:
-          `${second} is blocked by unresolved work: ${first} [open]; ` +
-          `run: maestro work start ${first}`,
-      }));
-
-    expect((await runCli(fixture, ["work", "start", first])).exitCode).toBe(0);
-    expect((await runCli(fixture, ["work", "done", first, "--evidence", "finished"])).exitCode).toBe(0);
-    const after = await listed();
-    expect(after.get(second)).toEqual(expect.objectContaining({ blockedBy: [], gate: null }));
-  });
-});
-
 test("67 work list separates startable work from policy-breakdown gated work", async () => {
   await withFixture(async (fixture) => {
     const gated = idFrom(
@@ -469,16 +436,6 @@ test("work add --start creates the card and starts it in one command (d919)", as
   });
 });
 
-test("work add --start refuses like work start and leaves no card behind (d919)", async () => {
-  await withFixture(async (fixture) => {
-    const blocker = idFrom(await runCli(fixture, ["work", "add", "first"]));
-    const blocked = await runCli(fixture, ["work", "add", "second", "--blocked-by", blocker, "--start"]);
-    expect(JSON.parse(blocked.stderr).error.code).toBe("BLOCKED");
-    const listed = JSON.parse((await runCli(fixture, ["work", "list", "--all", "--json"])).stdout);
-    expect(listed.data.works.map((work: { id: string }) => work.id)).toEqual([blocker]);
-  });
-});
-
 function doneRow(fixture: Fixture, id: string): { events: Array<{ payload: string; type: string }>; row: { held_by: string | null; state: string } | null } {
   const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
   try {
@@ -518,18 +475,6 @@ test("541 work done closes a card another session started (w548/d720)", async ()
     expect(closed.exitCode).toBe(0);
     expect(closed.stdout).toStartWith(`${work} done`);
     expect(doneRow(fixture, work).row).toEqual({ held_by: null, state: "done" });
-  });
-});
-
-test("542 work done answers to blockers on an open card (w548/d720)", async () => {
-  await withFixture(async (fixture) => {
-    const blocker = idFrom(await runCli(fixture, ["work", "add", "blocker"]));
-    const blocked = idFrom(await runCli(fixture, ["work", "add", "blocked card", "--blocked-by", blocker]));
-    const done = await runCli(fixture, ["work", "done", blocked, "--claim", "skipped ahead", "--proof", "source: none"]);
-    expect(done.exitCode).not.toBe(0);
-    expect(done.stderr).toContain("BLOCKED");
-    expect(done.stderr).toContain(blocker);
-    expect(doneRow(fixture, blocked).row).toEqual({ held_by: null, state: "open" });
   });
 });
 

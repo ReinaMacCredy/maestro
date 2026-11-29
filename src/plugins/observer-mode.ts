@@ -5,8 +5,6 @@ const observerPlugins = new Set([
   "bundle",
   "coordination",
   "decision",
-  "legacy",
-  "lesson",
   "lifecycle",
   "mcp",
   "memory",
@@ -15,8 +13,7 @@ const observerPlugins = new Set([
   "policy-breakdown",
   "policy-proof",
   "recipe",
-  "term",
-  "attention",
+  "retired",
   "version",
   "work",
 ]);

@@ -24,9 +24,7 @@ async function seed(fixture: Fixture): Promise<Seeded> {
   const parent = await add(fixture, "parser rewrite", ["--kind", "feature"]);
   const reader = await add(fixture, "split the reader", ["--kind", "task", "--parent", parent]);
   const offByOne = await add(fixture, "fix the off-by-one", ["--kind", "bug", "--parent", parent]);
-  const waiting = await add(fixture, "wait for the reader", [
-    "--kind", "task", "--parent", parent, "--blocked-by", reader, "--blocked-by", offByOne,
-  ]);
+  const waiting = await add(fixture, "wait for the reader", ["--kind", "task", "--parent", parent]);
   const chore = await add(fixture, "old chore", ["--kind", "idea"]);
   const dropped = await add(fixture, "dropped idea", ["--kind", "idea"]);
   expect((await runCli(fixture, ["work", "start", reader], session("holder-live"))).exitCode).toBe(0);
@@ -35,7 +33,7 @@ async function seed(fixture: Fixture): Promise<Seeded> {
   return { parent, reader, offByOne, waiting, chore, dropped };
 }
 
-test("work list prints open and active items in tree order with last-event ages, blockers, gates and a count line (d893, d896)", async () => {
+test("work list prints open and active items in tree order with last-event ages, gates and a count line (d893, d896)", async () => {
   await withFixture(async (fixture) => {
     const { parent, reader, offByOne, waiting } = await seed(fixture);
 
@@ -49,7 +47,7 @@ test("work list prints open and active items in tree order with last-event ages,
       `${parent} [open] parser rewrite`,
       `  ${reader} [active] split the reader  last event 0m ago`,
       `  ${offByOne} [open] fix the off-by-one`,
-      `  ${waiting} [open] wait for the reader  blocked by ${reader} [active], ${offByOne} [open]`,
+      `  ${waiting} [open] wait for the reader`,
       "1 done, 1 cancelled not shown; maestro work list --all",
       "",
     ]);
@@ -66,7 +64,7 @@ test("work list --all lists every item with the same detail and no count line (d
     expect(lines).toContain(`${chore} [done] old chore`);
     expect(lines).toContain(`${dropped} [cancelled] dropped idea`);
     expect(lines).toContain(`  ${reader} [active] split the reader  last event 0m ago`);
-    expect(lines.some((line) => line.startsWith(`  ${waiting} [open] wait for the reader  blocked by`))).toBe(true);
+    expect(lines).toContain(`  ${waiting} [open] wait for the reader`);
     expect(lines[1]).toStartWith(`  gated by policy-breakdown: ${parent} has open children`);
     expect(listed.stdout).not.toContain("not shown");
   });
@@ -82,7 +80,7 @@ test("work list --parent lists the children of one item in every state (d893)", 
     expect(listed.stdout).toBe([
       `${reader} [active] split the reader  last event 0m ago`,
       `${offByOne} [cancelled] fix the off-by-one`,
-      `${waiting} [open] wait for the reader  blocked by ${reader} [active]`,
+      `${waiting} [open] wait for the reader`,
       "",
     ].join("\n"));
 
@@ -145,7 +143,7 @@ test("work list prints the age of each active card's last event, and an active c
   });
 });
 
-test("work list --json keeps every work field and adds blockedBy, gate and counts (d893)", async () => {
+test("work list --json keeps every work field and adds gate and counts (d893)", async () => {
   await withFixture(async (fixture) => {
     const { parent, reader, waiting, offByOne } = await seed(fixture);
 
@@ -158,21 +156,17 @@ test("work list --json keeps every work field and adds blockedBy, gate and count
     expect(data.works.map((work) => work.id)).toEqual([parent, reader, offByOne, waiting]);
     for (const work of data.works) {
       expect(Object.keys(work).sort()).toEqual([
-        "acceptance", "atomicReason", "blockedBy", "cancelReason", "candidate", "createdAt",
+        "acceptance", "atomicReason", "cancelReason", "candidate", "createdAt",
         "evidence", "gate", "id", "kind", "parentId", "state", "title", "updatedAt",
       ]);
     }
     const byId = new Map(data.works.map((work) => [work.id, work]));
-    expect(byId.get(waiting)?.blockedBy).toEqual([
-      { id: reader, state: "active" },
-      { id: offByOne, state: "open" },
-    ]);
     expect(byId.get(parent)?.gate).toEqual({
       command: expect.any(String),
       origin: "policy-breakdown",
       reason: expect.stringContaining(`${parent} has open children`),
     });
-    expect(byId.get(offByOne)).toEqual(expect.objectContaining({ blockedBy: [], gate: null }));
+    expect(byId.get(offByOne)).toEqual(expect.objectContaining({ gate: null }));
   });
 });
 

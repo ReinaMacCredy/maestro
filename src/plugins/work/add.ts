@@ -2,16 +2,14 @@ import {
   CliError,
   requiredPosition,
   stringOption,
-  stringOptions,
   type CliInvocation,
   type CliResult,
 } from "../../kernel/cli.ts";
 import type { PluginContext } from "../../kernel/loader.ts";
+import { blockerReply, retired } from "../retired.ts";
 import {
-  blockerDetails,
   blockIfNeeded,
   requireWork,
-  unresolvedBlockers,
   type GateResult,
   type WorkAddGateInput,
   type WorkGateInput,
@@ -32,6 +30,7 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
             "--mode is not an option (room d126): items carry no collaboration tag",
           );
         }
+        if (invocation.options["blocked-by"] !== undefined) throw retired("work add --blocked-by", blockerReply);
         return addWork(invocation);
       },
       {
@@ -43,11 +42,7 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
             value: true,
           },
           "--parent": { description: "Attach the item beneath a parent work ID.", value: true },
-          "--blocked-by": {
-            description: "Add a blocking work ID.",
-            value: true,
-            multiple: true,
-          },
+          "--blocked-by": { hidden: true, value: true, multiple: true },
           "--acceptance": { description: "Record the observable acceptance condition.", value: true },
           "--start": { description: "Also start the new item, as work start does." },
           "--mode": { hidden: true, value: true },
@@ -62,8 +57,6 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
     const start = invocation.options.start === true;
     const title = requiredPosition(invocation, 0, "work title");
     const parentId = stringOption(invocation, "parent") ?? null;
-    const blockers = stringOptions(invocation, "blocked-by");
-    for (const blocker of blockers) requireWork(context, blocker);
     let id = "";
     const now = new Date().toISOString();
     const kind = stringOption(invocation, "kind") ?? "task";
@@ -93,19 +86,7 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
              VALUES (?, ?, ?, 'open', ?, ?, ?, ?)`,
         )
         .run(id, title, kind, parentId, acceptance, now, now);
-      const insertBlocker = context.store.database.query(
-        "INSERT INTO work_blockers (work_id, blocker_id) VALUES (?, ?)",
-      );
-      for (const blocker of blockers) insertBlocker.run(id, blocker);
       if (start) {
-        const unresolved = unresolvedBlockers(context, id);
-        if (unresolved.length > 0) {
-          const details = blockerDetails(context, id, unresolved);
-          throw new CliError("BLOCKED", details.reason, {
-            blockers: details.blockers,
-            command: details.command,
-          });
-        }
         blockIfNeeded(
           await context.events.waterfall<WorkGateInput, GateResult>(
             "work.start",
@@ -128,7 +109,7 @@ export function registerWorkAdd(context: PluginContext, service: WorkService): v
       type: "work.add",
       entityType: "work",
       entityId: id,
-      payload: { title, kind, parentId, acceptance, blockers },
+      payload: { title, kind, parentId, acceptance },
     });
     if (!start) return { data: { work: service.get(id) }, text: `${id} added: ${title}` };
     context.log.append({

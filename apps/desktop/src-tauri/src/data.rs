@@ -176,15 +176,11 @@ fn snapshot_repo(bin: &Path, repo: &Path) -> RepoSnapshot {
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_else(|| repo.display().to_string());
     let mut snap = RepoSnapshot { repo: name, path: repo.display().to_string(), at: now_iso(), ..Default::default() };
-    let (attention, work, decision) = std::thread::scope(|scope| {
-        let attention = scope.spawn(|| run_verb(bin, repo, &["attention", "--json"]));
+    let (work, decision) = std::thread::scope(|scope| {
         let work = scope.spawn(|| run_verb(bin, repo, &["work", "list", "--json"]));
         // The bounded default keeps the 20 most recently updated, so an old draft would drop out of the cards.
         let decision = scope.spawn(|| run_verb(bin, repo, &["decision", "list", "--json"]));
         (
-            attention
-                .join()
-                .unwrap_or_else(|_| Err("verb thread panicked".into())),
             work.join()
                 .unwrap_or_else(|_| Err("verb thread panicked".into())),
             decision
@@ -202,10 +198,8 @@ fn snapshot_repo(bin: &Path, repo: &Path) -> RepoSnapshot {
             }
         }
     };
-    let attention = take(attention);
     let work = take(work);
     let decision = take(decision);
-    snap.findings = arr(&attention, "detections");
     snap.works = arr(&work, "works");
     snap.counts = work.get("counts").and_then(|c| serde_json::from_value(c.clone()).ok()).unwrap_or_default();
     snap.decisions = arr(&decision, "decisions");

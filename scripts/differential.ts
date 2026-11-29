@@ -221,7 +221,7 @@ async function compareStep(
   let newResult = await run(newSide, step, step.argv);
   const flagRules = applicable.filter((candidate) => candidate.kind === "flag-gone");
   for (const rule of flagRules) rule.used += 1;
-  const rejected = /UNKNOWN_FLAG/.test(newResult.stdout + newResult.stderr);
+  const rejected = /UNKNOWN_FLAG|"RETIRED"/.test(newResult.stdout + newResult.stderr);
   if (flagRules.length > 0 && rejected) {
     let stripped = step.argv;
     for (const rule of flagRules) {
@@ -334,11 +334,9 @@ async function checkStore(store: string, oldSide: Side, newSide: Side, rules: Ru
     failures.push(`${label}: maestro update did not rebuild the store: ${excerpt(updated.stdout + updated.stderr)}`);
     return failures;
   }
-  const reads: string[][] = [["work", "list"], ["decision", "list"], ["bundle", "list"], ["lesson", "list"], ["term", "list"], ["search", "the"]];
+  const reads: string[][] = [["work", "list"], ["decision", "list"], ["bundle", "list"], ["search", "the"]];
   for (const id of sampledIds(store, "work", 25)) reads.push(["work", "show", id]);
   for (const id of sampledIds(store, "decisions", 25)) reads.push(["decision", "show", id]);
-  for (const id of sampledIds(store, "terms", 10)) reads.push(["term", "show", id]);
-  for (const id of sampledIds(store, "lessons", 10)) reads.push(["lesson", "show", id]);
   for (const argv of reads) {
     const failure = await compareStep(rules, oldSide, newSide, { actor: "reader", argv, source: label }, false);
     if (failure) failures.push(failure);

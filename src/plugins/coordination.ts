@@ -1,8 +1,7 @@
 import { resolve } from "node:path";
 import { CliError, type CliResult } from "../kernel/cli.ts";
 import type { Disposer } from "../kernel/events.ts";
-import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
-import { tableExists } from "../kernel/store.ts";
+import type { BuiltInPlugin } from "../kernel/loader.ts";
 import { latestCheckpoints, type WorkService } from "./work.ts";
 import { driftAdvisory } from "./lifecycle.ts";
 import { isRoom } from "./room.ts";
@@ -12,41 +11,6 @@ type BriefContributor = (event: string) => string | Promise<string>;
 interface BriefEntry {
   contributor: BriefContributor;
   events?: string[];
-}
-
-const harnessPromptPrefix = "<task-notification>";
-
-function dropHarnessPromptNoise(context: PluginContext): void {
-  if (context.store.readOnly) return;
-  const migration = context.store.database.transaction(() => {
-    const count = context.store.database
-      .query<{ count: number }, [string]>(
-        "SELECT COUNT(*) AS count FROM prompts WHERE text LIKE ?",
-      )
-      .get(`${harnessPromptPrefix}%`)?.count ?? 0;
-    if (count === 0) return;
-    const hasSearchIndex = tableExists(context.store.database, "search_index");
-    if (hasSearchIndex) {
-      context.store.database
-        .query(
-          `DELETE FROM search_index
-           WHERE surface = 'prompt'
-             AND entity_id IN (
-               SELECT CAST(id AS TEXT) FROM prompts WHERE text LIKE ?
-             )`,
-        )
-        .run(`${harnessPromptPrefix}%`);
-    }
-    context.store.database
-      .query("DELETE FROM prompts WHERE text LIKE ?")
-      .run(`${harnessPromptPrefix}%`);
-    context.log.append({
-      type: "prompt.harness-noise-dropped",
-      entityType: "prompt",
-      payload: { count },
-    });
-  });
-  migration.immediate();
 }
 
 export class BriefService {
@@ -78,15 +42,6 @@ export const coordinationPlugin: BuiltInPlugin = {
   name: "coordination",
   inject: ["work"],
   apply(context) {
-    context.store.migrate(`
-      CREATE TABLE IF NOT EXISTS prompts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        session_id TEXT NOT NULL,
-        text TEXT NOT NULL,
-        created_at TEXT NOT NULL
-      );
-    `);
-    dropHarnessPromptNoise(context);
     const brief = new BriefService();
     const work = context.work as WorkService;
     context.effect(() => context.provide("brief", brief));
@@ -144,27 +99,6 @@ export const coordinationPlugin: BuiltInPlugin = {
           // d875: a repo installed before d875 keeps firing PreToolUse on Agent|Task until its next install.
           if (event === "PreToolUse") return { data: {}, text: "" };
           context.log.append({ type: "hook.record", payload: { event } });
-          if (event === "UserPromptSubmit" && !process.stdin.isTTY) {
-            const raw = (await Bun.stdin.text()).trim();
-            let payload: unknown;
-            try {
-              payload = raw ? JSON.parse(raw) : undefined;
-            } catch {
-              payload = undefined;
-            }
-            const prompt =
-              payload && typeof payload === "object" && "prompt" in payload &&
-              typeof (payload as { prompt: unknown }).prompt === "string"
-                ? (payload as { prompt: string }).prompt.trim()
-                : "";
-            if (prompt && !prompt.startsWith(harnessPromptPrefix)) {
-              context.store.database
-                .query(
-                  "INSERT INTO prompts (session_id, text, created_at) VALUES (?, ?, ?)",
-                )
-                .run("", prompt, new Date().toISOString());
-            }
-          }
           const text = await brief.render(event);
           return { data: { brief: text }, text };
         },

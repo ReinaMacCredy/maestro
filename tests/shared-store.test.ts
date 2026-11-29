@@ -10,15 +10,7 @@ import {
   runCliAt,
   withFixture,
   type Fixture,
-  recordedPrompts,
 } from "./helpers.ts";
-
-function sessionEnvironment(id: string, pid = process.pid): Record<string, string> {
-  return {
-    MAESTRO_SESSION_ID: id,
-    MAESTRO_SESSION_PID: String(pid),
-  };
-}
 
 async function linkedWorktree(fixture: Fixture, name: string): Promise<string> {
   await initializeGitRepository(fixture.repo);
@@ -39,28 +31,6 @@ test("B3.1 work is shared between the main checkout and a linked worktree", asyn
     const listedInWorktree = await runCliAt(fixture, worktree, ["work", "list"]);
     expect(listedInWorktree.stdout).toContain("from linked");
     expect(listedInWorktree.stdout).toContain("from main");
-  });
-});
-
-test("B3.2 prompt records are shared across worktrees", async () => {
-  await withFixture(async (fixture) => {
-    const worktree = await linkedWorktree(fixture, "linked-session");
-    expect(
-      (
-        await runCli(fixture, ["hook", "record", "--event", "SessionStart"], {
-          ...sessionEnvironment("main-target"),
-        })
-      ).exitCode,
-    ).toBe(0);
-    const submitted = await runCliAt(
-      fixture,
-      worktree,
-      ["hook", "record", "--event", "UserPromptSubmit"],
-      sessionEnvironment("main-target"),
-      JSON.stringify({ prompt: "cross-worktree prompt" }),
-    );
-    expect(submitted.exitCode).toBe(0);
-    expect(recordedPrompts(fixture, "")).toContain("cross-worktree prompt");
   });
 });
 

@@ -23,7 +23,6 @@ output work show * --json # d880, d883: the envelope loses the atomic reason of 
 drop-line work show /^proof kind: / # d883: a close is stamped as text or check
 drop-line work show /^gate: policy-proof / # d883: the proof gate names --check
 
-output attention # d882, d892: three detectors remain
 flag-gone decision draft --review-at value # d892: scheduled review is removed
 flag-gone decision lock --review-at value # d892: scheduled review is removed
 drop-line decision draft /^review at: / # d892: scheduled review is removed
@@ -60,7 +59,6 @@ gone plugin enable policy-research # d902: the text gate is deleted
 gone plugin enable policy-lifecycle # d902: the text gate is deleted
 drop-line work show /^gate: policy-(tdd|qa|witness|layer|research|lifecycle) / # d902: a deleted gate prints no line for a store that had it enabled
 gone term add # d909: terms are read-only
-output term list when /maestro term add/ # d909: the empty list no longer points at term add
 gone trace # d910: trace is deleted
 gone recipe show why # d916: recipe deleted
 gone recipe show how # d916: recipe deleted
@@ -130,3 +128,19 @@ drop-line work start /^close:/ # d923: work start names the close command the pr
 output topic list # d923: topic list prints one line per topic with its file count
 
 output memory list when /the Hub store .* does not exist/ # d925 R3: the rebuilt store is the file store.db, so the path in the message changes
+
+gone lesson file # d925 R7: lessons are retired; lesson file answers RETIRED
+gone lesson list # d925 R7: lessons are retired; lesson list answers RETIRED
+gone lesson show # d925 R7: lessons are retired; lesson show answers RETIRED
+gone lesson process # d925 R7: lessons are retired; lesson process answers RETIRED
+gone term list # d925 R1: the glossary is retired; term list answers RETIRED
+gone term show # d925 R1: the glossary is retired; term show answers RETIRED
+gone legacy show # d925 R1: imported legacy records stay in the older store; legacy show answers RETIRED
+gone attention # d925 R15: attention is retired; the verb answers RETIRED
+flag-gone work add --blocked-by value # d925 R6: blockers are retired; the flag answers RETIRED
+drop-line work show /^blocker: / # d925 R6: a card lists no blockers
+drop-line search /^t\d+ \(term, / # d925 R1: the glossary is retired, so a stored term no longer answers search
+output work list # d925 R6: an open card prints no blocked-by tail and the envelope has no blockedBy
+output work show * --json # d925 R6: the envelope has no blockers list
+drop-line plugin list /^(attention|legacy|lesson|term|retired)\t/ # d925 R1, R7, R15: the lesson, term, legacy and attention plugins leave the list and the retired plugin joins it
+output doctor # d925 R1, R6, R7, R8, R15: a new store no longer creates the lessons, terms, legacy, attention, prompts and work_blockers tables, so the table count drops

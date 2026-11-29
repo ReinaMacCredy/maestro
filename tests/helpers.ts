@@ -438,42 +438,6 @@ export async function runFixturePluginCliAt(
   );
 }
 
-export async function seedTerms(
-  fixture: Fixture,
-  terms: Array<{ definition: string; id: string; name: string }>,
-): Promise<void> {
-  await runCli(fixture, ["version"]);
-  const database = new Database(join(fixture.repo, ".maestro", "store.db"));
-  try {
-    const now = new Date().toISOString();
-    for (const term of terms) {
-      database
-        .query(
-          "INSERT INTO terms (id, name, definition, work_id, created_at, updated_at) VALUES (?, ?, ?, NULL, ?, ?)",
-        )
-        .run(term.id, term.name, term.definition, now, now);
-      database
-        .query("INSERT INTO search_index(surface, entity_id, text) VALUES ('term', ?, ?)")
-        .run(term.id, `${term.name} ${term.definition}`);
-    }
-  } finally {
-    database.close();
-  }
-}
-
-export function recordedPrompts(fixture: Fixture, sessionId?: string): string[] {
-  const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
-  try {
-    return database
-      .query<{ session_id: string; text: string }, []>("SELECT session_id, text FROM prompts ORDER BY id")
-      .all()
-      .filter((row) => sessionId === undefined || row.session_id === sessionId)
-      .map((row) => row.text);
-  } finally {
-    database.close();
-  }
-}
-
 export function storeTables(fixture: Fixture): string[] {
   const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
   try {

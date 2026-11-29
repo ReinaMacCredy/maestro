@@ -7,7 +7,6 @@ import { CliError, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin } from "../kernel/loader.ts";
 import { olderStorePath, resolveStoreLocation } from "../kernel/store.ts";
 import { warnBeforeRuntimeActivation } from "./activation-scan.ts";
-import { lessonsPendingLine } from "./attention.ts";
 import {
   agentDirectories,
   codexHookTrustRecorded,
@@ -450,43 +449,6 @@ async function codexTrustCheck(repo: string, home: string): Promise<string> {
     : "codex hooks: unverified (Codex trust hash contract unavailable; run /hooks in Codex to verify)";
 }
 
-// A repo migrating off the Rust build still carries .maestro/store.sqlite next to
-// the new store. Nothing else mentions it, so a migrating user reads an empty
-// work list and concludes their history is gone (d35).
-function legacyStoreCheck(storePath: string): string | null {
-  const legacyPath = join(dirname(storePath), "store.sqlite");
-  if (!existsSync(legacyPath)) return null;
-  let legacy: Database | null = null;
-  let imported: Database | null = null;
-  try {
-    legacy = new Database(legacyPath, { readonly: true, strict: true });
-    const cards = legacy
-      .query<{ count: number }, []>("SELECT count(*) AS count FROM cards")
-      .get()?.count ?? 0;
-    if (cards === 0) return null;
-    if (existsSync(storePath)) {
-      imported = new Database(storePath, { readonly: true, strict: true });
-      const present = imported
-        .query<{ name: string }, []>(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'legacy_cards'",
-        )
-        .get();
-      const alreadyImported = present
-        ? (imported
-          .query<{ count: number }, []>("SELECT count(*) AS count FROM legacy_cards")
-          .get()?.count ?? 0)
-        : 0;
-      if (alreadyImported > 0) return `legacy store: imported (${alreadyImported} card(s))`;
-    }
-    return `legacy store: ${cards} card(s) not imported`;
-  } catch {
-    return null;
-  } finally {
-    legacy?.close();
-    imported?.close();
-  }
-}
-
 async function afterSwap(): Promise<CliResult> {
   const home = homeDirectory();
   const stamp = await readInstallStamp(resolve(import.meta.dir, "..", ".."));
@@ -670,7 +632,6 @@ async function doctor(): Promise<CliResult> {
 
   const storeLocation = resolveStoreLocation(repo);
   const storePath = storeLocation.path;
-  let lessons = "";
   if (storeLocation.orphanPath) {
     checks.push(`orphan store: ${storeLocation.orphanPath} left untouched`);
   }
@@ -691,12 +652,8 @@ async function doctor(): Promise<CliResult> {
           "SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
         )
         .get();
-      lessons = lessonsPendingLine(database);
       database.close();
       checks.push(`store: ok (${tables?.count ?? 0} tables)`);
-      const legacy = legacyStoreCheck(storePath);
-      if (legacy) checks.push(legacy);
-      if (lessons) checks.push(lessons);
     } catch (error) {
       issues.push({
         component: "store",
@@ -710,11 +667,10 @@ async function doctor(): Promise<CliResult> {
   if (buffer) checks.push(buffer);
 
   if (issues.length > 0) {
-    const notes = [lessons, buffer].filter((line) => line !== "");
     throw new CliError(
       "DOCTOR_ISSUES",
       issues.map((issue) => `${issue.component}: ${issue.message}; fix: ${issue.fix}`).join(" | ") +
-        (notes.length > 0 ? ` (also, not issues: ${notes.join("; ")})` : ""),
+        (buffer ? ` (also, not issues: ${buffer})` : ""),
       { checks, issues },
     );
   }

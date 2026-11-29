@@ -150,47 +150,6 @@ export function requireWork(context: PluginContext, id: string): WorkRecord {
   return work;
 }
 
-export function blockersFor(context: PluginContext, id: string): WorkRecord[] {
-  return context.store.database
-    .query<{ id: string }, [string]>(
-      `SELECT blocker_id AS id
-       FROM work_blockers
-       WHERE work_id = ?
-       ORDER BY CAST(SUBSTR(blocker_id, 2) AS INTEGER)`,
-    )
-    .all(id)
-    .map((blocker) => requireWork(context, blocker.id));
-}
-
-export function unresolvedBlockers(context: PluginContext, id: string): WorkRecord[] {
-  return blockersFor(context, id).filter(
-    (blocker) => blocker.state !== "done" && blocker.state !== "cancelled",
-  );
-}
-
-function nextBlockerCommand(context: PluginContext, blocker: WorkRecord): string {
-  if (blocker.state === "active") return `maestro work done ${blocker.id}`;
-  return unresolvedBlockers(context, blocker.id).length === 0
-    ? `maestro work start ${blocker.id}`
-    : "maestro work list";
-}
-
-export function blockerDetails(
-  context: PluginContext,
-  id: string,
-  blockers: WorkRecord[],
-): { blockers: string[]; command: string; reason: string } {
-  const command = nextBlockerCommand(context, blockers[0] as WorkRecord);
-  return {
-    blockers: blockers.map((blocker) => blocker.id),
-    command,
-    reason:
-      `${id} is blocked by unresolved work: ` +
-      `${blockers.map((blocker) => `${blocker.id} [${blocker.state}]`).join(", ")}; ` +
-      `run: ${command}`,
-  };
-}
-
 export function listWork(context: PluginContext): WorkRecord[] {
   return context.store.database
     .query<WorkRow, []>("SELECT * FROM work ORDER BY CAST(SUBSTR(id, 2) AS INTEGER)")

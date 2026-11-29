@@ -1,0 +1,55 @@
+import { expect, test } from "bun:test";
+import { runCli, withFixture } from "./helpers.ts";
+
+const lesson = "a correction to maestro is a finding in the session report; the owner decides whether it becomes work in the maestro repository";
+const term = "the glossary is retired; define a word where it is used";
+const legacy = "imported legacy records stay in the older store file .maestro/maestro.db";
+const attention = "attention signals are printed where they apply: the session brief and maestro work done";
+const blockers = "blockers are retired; order work with --parent or with the next line of a checkpoint";
+
+const cases: Array<[string, string[], string]> = [
+  ["lesson", ["lesson"], lesson],
+  ["lesson", ["lesson", "render"], lesson],
+  ["lesson file", ["lesson", "file", "skipped the red test", "--target", "maestro-work", "--expected", "a red test", "--why", "proof", "--evidence", "w1"], lesson],
+  ["lesson list", ["lesson", "list", "--all"], lesson],
+  ["lesson show", ["lesson", "show", "l1"], lesson],
+  ["lesson process", ["lesson", "process", "l1", "--answer", "not a gap"], lesson],
+  ["term list", ["term", "list"], term],
+  ["term show", ["term", "show", "lease"], term],
+  ["legacy show", ["legacy", "show", "c1", "--file", "record.yml"], legacy],
+  ["attention", ["attention", "--json"], attention],
+  ["work block", ["work", "block", "w1", "--by", "w2"], blockers],
+  ["work unblock", ["work", "unblock", "w1", "--by", "w2"], blockers],
+  ["work add --blocked-by", ["work", "add", "waits", "--blocked-by", "w1"], blockers],
+];
+
+test("d925 every retired verb and flag answers RETIRED with the rule that replaced it", async () => {
+  await withFixture(async (fixture) => {
+    for (const [command, argv, reply] of cases) {
+      const writes = command === "work add --blocked-by";
+      for (const env of writes ? [{}] : [{}, { MAESTRO_READ_ONLY: "1" }]) {
+        const result = await runCli(fixture, argv, env);
+        expect({ argv, exitCode: result.exitCode, stdout: result.stdout }).toEqual({ argv, exitCode: 1, stdout: "" });
+        expect(JSON.parse(result.stderr).error).toEqual({ code: "RETIRED", message: `${command} is retired: ${reply}` });
+      }
+    }
+    const listed = await runCli(fixture, ["work", "list", "--all", "--json"]);
+    expect(JSON.parse(listed.stdout).data.works).toEqual([]);
+  });
+});
+
+test("d925 retired verbs and the retired flag are absent from help", async () => {
+  await withFixture(async (fixture) => {
+    const top = (await runCli(fixture, ["help"])).stdout;
+    for (const verb of ["lesson", "term", "legacy", "attention"]) {
+      expect(top).not.toMatch(new RegExp(`^  ${verb} `, "m"));
+      const help = await runCli(fixture, [verb, "--help"]);
+      expect(help.exitCode).toBe(2);
+      expect(JSON.parse(help.stderr).error.code).toBe("UNKNOWN_VERB");
+    }
+    const work = (await runCli(fixture, ["work", "--help"])).stdout;
+    expect(work).not.toMatch(/^  (block|unblock) /m);
+    expect(work).not.toContain("--blocked-by");
+    expect((await runCli(fixture, ["work", "add", "--help"])).stdout).not.toContain("--blocked-by");
+  });
+});

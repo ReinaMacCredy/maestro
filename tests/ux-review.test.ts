@@ -64,74 +64,20 @@ test("601 memory list|show read the Hub from a project cwd; doctor, not the Sess
   });
 });
 
-test("681 doctor prints LESSONS_PENDING and the session brief does not; REPEATED_FAILURE stays in the brief", async () => {
-  await withFixture(async (fixture) => {
-    await initializeGitRepository(fixture.repo);
-    const { path } = await prepareInstallFixture(fixture);
-    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
-    const quiet = await runCli(fixture, ["doctor"], { PATH: path });
-    expect(quiet.exitCode).toBe(0);
-    expect(quiet.stdout).not.toContain("LESSONS_PENDING");
-
-    const filed = await runCli(fixture, [
-      "lesson", "file", "a correction", "--target", "recipe work", "--expected", "one command",
-      "--why", "a relay card is a handoff", "--evidence", "w1",
-    ]);
-    expect(filed.exitCode).toBe(0);
-    const failing = idFrom(await runCli(fixture, ["work", "add", "failing lane", "--json"], session));
-    for (const note of ["failed: first", "failed: second", "failed: third"]) {
-      expect((await runCli(fixture, ["work", "note", failing, note], session)).exitCode).toBe(0);
-    }
-
-    const doctor = await runCli(fixture, ["doctor"], { PATH: path });
-    expect(doctor.exitCode).toBe(0);
-    expect(doctor.stdout).toContain(
-      "attention LESSONS_PENDING 1 lesson pending, oldest l1 (0 days); read them: maestro lesson list",
-    );
-    for (const args of [["hook", "record", "--event", "SessionStart"], ["brief", "--session"]]) {
-      const brief = await runCli(fixture, args, session);
-      expect(brief.exitCode).toBe(0);
-      expect(brief.stdout).not.toContain("LESSONS_PENDING");
-      expect(brief.stdout).toContain(`attention REPEATED_FAILURE work ${failing}`);
-    }
-    const raised = () => {
-      const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
-      try {
-        return {
-          events: database.query("SELECT COUNT(*) AS n FROM event_log WHERE type = 'attention.raise' AND payload LIKE '%LESSONS_PENDING%'").get(),
-          rows: database.query("SELECT COUNT(*) AS n FROM attention WHERE kind = 'LESSONS_PENDING'").get(),
-        };
-      } finally {
-        database.close();
-      }
-    };
-    expect(raised()).toEqual({ events: { n: 0 }, rows: { n: 0 } });
-    const attention = await runCli(fixture, ["attention"]);
-    expect(attention.stdout).toContain("attention LESSONS_PENDING 1 lesson pending");
-    expect(raised()).toEqual({ events: { n: 1 }, rows: { n: 1 } });
-  });
-});
-
-test("doctor that exits with an issue still names LESSONS_PENDING and the buffer count in its message, outside the issues", async () => {
+test("doctor that exits with an issue still names the buffer count in its message, outside the issues", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     await writeClaudeFact(fixture, "feedback_one.md", "one", "First fact");
     expect((await runCliAt(fixture, room, ["memory", "ingest"])).exitCode).toBe(0);
     await writeClaudeFact(fixture, "feedback_two.md", "two", "Second fact");
     await initializeGitRepository(fixture.repo);
-    const filed = await runCli(fixture, [
-      "lesson", "file", "a correction", "--target", "recipe work", "--expected", "one command",
-      "--why", "a relay card is a handoff", "--evidence", "w1",
-    ]);
-    expect(filed.exitCode).toBe(0);
 
     const doctor = await runCli(fixture, ["doctor"]);
     expect(doctor.exitCode).toBe(1);
     const error = JSON.parse(doctor.stderr.trim().split("\n").at(-1) as string).error;
     expect(error.code).toBe("DOCTOR_ISSUES");
-    expect(error.message).toContain("attention LESSONS_PENDING 1 lesson pending, oldest l1 (0 days); read them: maestro lesson list");
     expect(error.message).toContain("memory: 1 buffer facts not yet in the Hub; run: maestro memory ingest --dry-run");
-    expect(error.issues.map((issue: { message: string }) => issue.message).join("\n")).not.toMatch(/LESSONS_PENDING|buffer facts/);
+    expect(error.issues.map((issue: { message: string }) => issue.message).join("\n")).not.toMatch(/buffer facts/);
   });
 });
 
@@ -151,7 +97,7 @@ test("602 work show states what done will require while the work is open", async
 test("604 help marks the verbs observer mode admits", async () => {
   await withFixture(async (fixture) => {
     const root = await runCli(fixture, ["help"]);
-    expect(root.stdout).toMatch(/^  term {2,}.* \*$/m);
+    expect(root.stdout).toMatch(/^  search {2,}.* \*$/m);
     expect(root.stdout).toMatch(/^  install {2,}.*[^*]$/m);
     expect(root.stdout).toContain("  *  a verb it admits (on a root verb: at least one of its subverbs)");
     const work = await runCli(fixture, ["help", "work"]);

@@ -112,7 +112,7 @@ function stringOption(invocation: CliInvocation, name: string): string | null {
 }
 
 // Memory verbs write the Hub store only (d775). From any other cwd a writing
-// verb runs through the Hub's own CLI (lesson.ts precedent): the project store
+// verb runs through the Hub's own CLI: the project store
 // never holds global facts, and the child keeps a Hub store this binary cannot
 // read honest. Path options travel as absolute paths because the child's cwd
 // is the Hub room.

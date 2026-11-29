@@ -12,10 +12,8 @@ import { resolveStoreLocation } from "../../kernel/store.ts";
 import { modifiedTrackedFiles, namesCommit } from "../git-status.ts";
 import { oneLine } from "../observability.ts";
 import {
-  blockerDetails,
   blockIfNeeded,
   requireWork,
-  unresolvedBlockers,
   type GateResult,
   type WorkRecord,
   type WorkService,
@@ -93,14 +91,6 @@ async function completeWork(
   }
   if (work.state === "done") {
     throw new CliError("INVALID_STATE", `${id} is already done; nothing to complete`);
-  }
-  const blockers = unresolvedBlockers(context, id);
-  if (blockers.length > 0) {
-    const details = blockerDetails(context, id, blockers);
-    throw new CliError("BLOCKED", details.reason, {
-      blockers: details.blockers,
-      command: details.command,
-    });
   }
   const evidence = stringOption(invocation, "evidence") ?? "";
   const candidate = stringOption(invocation, "candidate") ?? null;

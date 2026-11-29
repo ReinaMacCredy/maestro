@@ -13,6 +13,7 @@ export interface FlagDefinition {
 export interface CommandOptions {
   description?: string;
   flags?: Record<string, FlagDefinition>;
+  hidden?: boolean;
   maxPositionals?: number;
   mutates?: boolean;
   positionals?: PositionalDefinition[];
@@ -81,6 +82,7 @@ interface CommandDefinition {
   description: string;
   flags: Map<string, FlagDefinition>;
   handler: CliHandler;
+  hidden: boolean;
   maxPositionals: number;
   mutates: boolean;
   owner: string | null;
@@ -223,6 +225,7 @@ export class Cli {
       description: this.oneLine(options.description, `Run ${command}.`),
       handler,
       flags: new Map(Object.entries(options.flags ?? {})),
+      hidden: options.hidden ?? false,
       maxPositionals: options.maxPositionals ?? options.positionals?.length ?? 0,
       mutates: options.mutates ?? true,
       owner: this.owner,
@@ -253,7 +256,7 @@ export class Cli {
   }
 
   describeCommands(): CliCommandDescriptor[] {
-    return [...this.commands.entries()]
+    return this.listed()
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([name, definition]) => ({
         name,
@@ -437,7 +440,7 @@ export class Cli {
   }
 
   private async helpFor(target?: string): Promise<string> {
-    const known = !target || [...this.commands.keys()].some((command) => command === target || command.startsWith(`${target} `));
+    const known = !target || this.listed().some(([command]) => command === target || command.startsWith(`${target} `));
     if (!known) {
       for (const guard of [this.options, ...this.guards]) await guard.beforeUnknown?.(target.split(" "));
     }
@@ -457,7 +460,7 @@ export class Cli {
       return `verbs:\n${this.formatRows(rows, "  ")}\n${footer ? `\n${footer}${legend}\n` : ""}`;
     }
 
-    const entries = [...this.commands.entries()]
+    const entries = this.listed()
       .filter(([command]) => command === target || command.startsWith(`${target} `))
       .sort(([left], [right]) => left.localeCompare(right));
     if (entries.length === 0) {
@@ -510,7 +513,7 @@ export class Cli {
 
   private rootAdmittedReadOnly(root: string): boolean {
     if (root === "help") return this.options.readOnlyAdmits !== undefined;
-    return [...this.commands.entries()].some(
+    return this.listed().some(
       ([command, definition]) =>
         (command === root || command.startsWith(`${root} `)) && this.admittedReadOnly(definition),
     );
@@ -540,7 +543,7 @@ export class Cli {
 
   private helpTarget(args: string[]): { target?: string; unexpected?: string } {
     if (args.length === 0) return {};
-    const targets = [...new Set([...this.commands.keys(), ...this.rootVerbs()])]
+    const targets = [...new Set([...this.listed().map(([command]) => command), ...this.rootVerbs()])]
       .map((target) => ({ parts: target.split(" "), target }))
       .sort((left, right) => right.parts.length - left.parts.length);
     const matched = targets.find(({ parts }) =>
@@ -562,8 +565,8 @@ export class Cli {
   private rootDescription(root: string): string {
     if (root === "help") return "Show top-level or per-verb help.";
     const direct = this.commands.get(root);
-    if (direct) return direct.description;
-    const nested = [...this.commands.entries()]
+    if (direct && !direct.hidden) return direct.description;
+    const nested = this.listed()
       .filter(([command]) => command.startsWith(`${root} `))
       .sort(([left], [right]) => left.localeCompare(right));
     return (
@@ -591,7 +594,7 @@ export class Cli {
 
   private nearestCommands(args: string[]): { attempted: string; suggestions: string[] } {
     const root = args[0] ?? "";
-    const nested = [...this.commands.keys()].filter((command) => command.startsWith(`${root} `));
+    const nested = this.listed().map(([command]) => command).filter((command) => command.startsWith(`${root} `));
     const candidates = nested.length > 0 ? nested : this.rootVerbs();
     const attempted = nested.length > 0 ? args.slice(0, 2).join(" ") : root;
     const suggestions = candidates
@@ -606,8 +609,12 @@ export class Cli {
     return [
       ...new Set([
         "help",
-        ...[...this.commands.keys()].map((command) => command.split(" ", 1)[0] ?? command),
+        ...this.listed().map(([command]) => command.split(" ", 1)[0] ?? command),
       ]),
     ].sort();
+  }
+
+  private listed(): Array<[string, CommandDefinition]> {
+    return [...this.commands.entries()].filter(([, definition]) => !definition.hidden);
   }
 }

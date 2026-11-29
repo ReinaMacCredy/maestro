@@ -47,31 +47,6 @@ async function addBriefWork(
   );
 }
 
-async function addRepeatedFailure(
-  fixture: Fixture,
-  repo: string,
-  path: string,
-  title: string,
-  holder: string,
-): Promise<string> {
-  const work = await addBriefWork(fixture, repo, path, title);
-  const environment = {
-    MAESTRO_SESSION_ID: holder,
-    MAESTRO_SESSION_PID: String(process.pid),
-    PATH: path,
-  };
-  expect(
-    (await runInstalledCliAt(fixture, repo, ["work", "start", work], environment)).exitCode,
-  ).toBe(0);
-  for (const note of ["failed: first", "failed: second", "failed: third"]) {
-    expect(
-      (await runInstalledCliAt(fixture, repo, ["work", "note", work, note], environment))
-        .exitCode,
-    ).toBe(0);
-  }
-  return work;
-}
-
 function openRepoDatabase(repo: string): Database {
   return new Database(join(repo, ".maestro", "store.db"));
 }
@@ -292,52 +267,6 @@ test("237 brief says every registered repository is running normally in one line
   });
 });
 
-test("239 brief reports detector findings from two repositories without writing either store", async () => {
-  await withFixture(async (fixture) => {
-    const { path } = await prepareInstallFixture(fixture);
-    await runCli(fixture, ["install"], { PATH: path });
-    const secondRepo = join(fixture.root, "open-repo");
-    await mkdir(secondRepo, { recursive: true });
-    await runInstalledCliAt(fixture, secondRepo, ["install"], { PATH: path });
-    await addBriefWork(fixture, fixture.repo, path, "ordinary alpha progress");
-    await addBriefWork(fixture, secondRepo, path, "ordinary beta progress");
-    const alpha = await addRepeatedFailure(
-      fixture,
-      fixture.repo,
-      path,
-      "alpha repeatedly failing",
-      "alpha-holder",
-    );
-    const beta = await addRepeatedFailure(
-      fixture,
-      secondRepo,
-      path,
-      "beta repeatedly failing",
-      "beta-holder",
-    );
-    const before = [await storeSnapshot(fixture.repo), await storeSnapshot(secondRepo)];
-
-    const brief = await runInstalledCliAt(
-      fixture,
-      join(fixture.home, "maestro"),
-      ["brief"],
-      { MAESTRO_READ_ONLY: "1", PATH: path },
-    );
-
-    expect(brief.exitCode).toBe(0);
-    expect(brief.stderr).toBe("");
-    expect(brief.stdout).toContain(
-      `${await realpath(fixture.repo)}: attention REPEATED_FAILURE work ${alpha}`,
-    );
-    expect(brief.stdout).toContain(
-      `${await realpath(secondRepo)}: attention REPEATED_FAILURE work ${beta}`,
-    );
-    expect(brief.stdout).not.toContain("ordinary alpha progress");
-    expect(brief.stdout).not.toContain("ordinary beta progress");
-    expect([await storeSnapshot(fixture.repo), await storeSnapshot(secondRepo)]).toEqual(before);
-  });
-});
-
 test("240 brief names a deleted registered repository and continues", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
@@ -360,62 +289,6 @@ test("240 brief names a deleted registered repository and continues", async () =
     expect(brief.stderr).toBe("");
     expect(brief.stdout).toContain(`skipped: ${deletedPath} (missing)`);
     expect(brief.stdout).not.toContain("ordinary live progress");
-  });
-});
-
-test("418 brief reports HUMAN_DECISION_REQUIRED and omits ordinary progress", async () => {
-  await withFixture(async (fixture) => {
-    const { path } = await prepareInstallFixture(fixture);
-    await runCli(fixture, ["install"], { PATH: path });
-    await addBriefWork(fixture, fixture.repo, path, "ordinary decision progress");
-    const work = await addBriefWork(fixture, fixture.repo, path, "owner decision needed");
-    const decision = idFrom(
-      await runInstalledCliAt(
-        fixture,
-        fixture.repo,
-        ["decision", "draft", "choose owner boundary", "--needs-owner", "--work", work],
-        { PATH: path },
-      ),
-    );
-
-    const brief = await runInstalledCliAt(
-      fixture,
-      join(fixture.home, "maestro"),
-      ["brief"],
-      { MAESTRO_READ_ONLY: "1", PATH: path },
-    );
-    expect(brief.exitCode).toBe(0);
-    expect(brief.stdout).toContain(
-      `${await realpath(fixture.repo)}: attention HUMAN_DECISION_REQUIRED decision ${decision}`,
-    );
-    expect(brief.stdout).not.toContain("ordinary decision progress");
-  });
-});
-
-test("253 brief reports REPEATED_FAILURE and omits ordinary in-progress work", async () => {
-  await withFixture(async (fixture) => {
-    const { path } = await prepareInstallFixture(fixture);
-    await runCli(fixture, ["install"], { PATH: path });
-    await addBriefWork(fixture, fixture.repo, path, "ordinary retry progress");
-    const work = await addRepeatedFailure(
-      fixture,
-      fixture.repo,
-      path,
-      "repeatedly failing lane",
-      "failure-holder",
-    );
-
-    const brief = await runInstalledCliAt(
-      fixture,
-      join(fixture.home, "maestro"),
-      ["brief"],
-      { MAESTRO_READ_ONLY: "1", PATH: path },
-    );
-    expect(brief.exitCode).toBe(0);
-    expect(brief.stdout).toContain(
-      `${await realpath(fixture.repo)}: attention REPEATED_FAILURE work ${work}`,
-    );
-    expect(brief.stdout).not.toContain("ordinary retry progress");
   });
 });
 

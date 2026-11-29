@@ -88,35 +88,3 @@ test("166 bundle open stamps the base commit git already knows", async () => {
   });
 });
 
-test("167 documented failed-pass notes trigger repeated-failure attention", async () => {
-  await withFixture(async (fixture) => {
-    const { path } = await prepareInstallFixture(fixture);
-    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
-
-    const skill = await Bun.file(
-      join(fixture.home, "maestro", "skills", "maestro-work", "SKILL.md"),
-    ).text();
-    const loop = skill.slice(skill.indexOf("## Record"), skill.indexOf("## Holder rules"));
-    // The installed prose assertion is lint; the attention result proves the detector contract.
-    expect(loop).toContain('maestro work note <id> "failed: ');
-
-    const work = await addWork(fixture, "repeat the failing implementation", [
-    ]);
-    for (const note of [
-      "failed: first mechanism",
-      "failed: second mechanism",
-      "failed: third mechanism",
-    ]) {
-      expect((await runCli(fixture, ["work", "note", work, note])).exitCode).toBe(0);
-    }
-    const attention = await runCli(fixture, ["attention", "--json"]);
-    expect(attention.exitCode).toBe(0);
-    const detections = (JSON.parse(attention.stdout) as {
-      data: { detections: Array<{ kind: string; subjectWork: string | null }> };
-    }).data.detections;
-    expect(detections).toContainEqual(expect.objectContaining({
-      kind: "REPEATED_FAILURE",
-      subjectWork: work,
-    }));
-  });
-});

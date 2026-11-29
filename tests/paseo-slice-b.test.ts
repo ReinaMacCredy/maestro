@@ -3,75 +3,15 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  idFrom,
   prepareInstallFixture,
   runCli,
   runInstalledCliAt,
-  type Fixture,
   withFixture,
 } from "./helpers.ts";
-
-function session(id: string): Record<string, string> {
-  return {
-    MAESTRO_SESSION_ID: id,
-    MAESTRO_SESSION_PID: String(process.pid),
-  };
-}
-
-async function addFailedNotes(
-  fixture: Fixture,
-  work: string,
-  environment: Record<string, string>,
-): Promise<void> {
-  for (const note of ["failed: first", "failed: second", "failed: third"]) {
-    expect((await runCli(fixture, ["work", "note", work, note], environment)).exitCode).toBe(0);
-  }
-}
 
 function sha256(content: string): string {
   return createHash("sha256").update(content).digest("hex");
 }
-
-test("390 a third failed pass shows in the session brief of whoever opens the repository (d892)", async () => {
-  await withFixture(async (fixture) => {
-    const work = idFrom(
-      await runCli(fixture, [
-        "work",
-        "add",
-        "failure episode",
-      ]),
-    );
-    const holder = session("failing-holder");
-    expect((await runCli(fixture, ["work", "start", work], holder)).exitCode).toBe(0);
-    await addFailedNotes(fixture, work, holder);
-
-    for (const viewer of ["failing-holder", "another-session"]) {
-      const hook = await runCli(
-        fixture,
-        ["hook", "record", "--event", "SessionStart"],
-        session(viewer),
-      );
-      expect(hook.exitCode).toBe(0);
-      expect(hook.stdout).toContain(`attention REPEATED_FAILURE work ${work}`);
-    }
-
-    await mkdir(join(fixture.home, "maestro"), { recursive: true });
-    await writeFile(join(fixture.home, "maestro", "registry"), `${fixture.repo}\n`);
-    const room = await runCli(fixture, ["brief"], { MAESTRO_READ_ONLY: "1" });
-    expect(room.exitCode).toBe(0);
-    expect(room.stdout).toContain(`attention REPEATED_FAILURE work ${work}`);
-
-    const attention = await runCli(fixture, ["attention", "--json"], session("scanner"));
-    expect(attention.exitCode).toBe(0);
-    const finding = (JSON.parse(attention.stdout) as {
-      data: { detections: Array<Record<string, unknown>> };
-    }).data.detections.find((detection) => detection.kind === "REPEATED_FAILURE");
-    expect(finding).toEqual(expect.objectContaining({ subjectWork: work }));
-    expect(finding).not.toHaveProperty("holderRole");
-    expect(finding).not.toHaveProperty("route");
-    expect(finding?.packet).not.toContain("holder role");
-  });
-});
 
 test("391 install creates the private room deny list and doctor reports it", async () => {
   await withFixture(async (fixture) => {

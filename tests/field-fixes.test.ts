@@ -9,7 +9,7 @@ const PEER = {
 };
 
 
-test("62 work cancel is terminal, evidenced, and unblocks dependents", async () => {
+test("62 work cancel is terminal and evidenced", async () => {
   await withFixture(async (fixture) => {
     const add = (title: string, extra: string[] = []) =>
       runCli(
@@ -26,8 +26,8 @@ test("62 work cancel is terminal, evidenced, and unblocks dependents", async () 
       );
 
     expect((await add("orphan stub")).exitCode).toBe(0); // w1
-    expect((await add("blocker item")).exitCode).toBe(0); // w2
-    expect((await add("dependent item", ["--blocked-by", "w2"])).exitCode).toBe(0); // w3
+    expect((await add("second item")).exitCode).toBe(0); // w2
+    expect((await add("third item")).exitCode).toBe(0); // w3
     expect((await add("done item")).exitCode).toBe(0); // w4
 
     // --reason is required.
@@ -44,17 +44,16 @@ test("62 work cancel is terminal, evidenced, and unblocks dependents", async () 
     const list = await runCli(fixture, ["work", "list", "--all"], PEER);
     expect(list.stdout).toContain("[cancelled] orphan stub");
 
-    type Listed = { blockedBy: Array<{ id: string; state: string }>; gate: unknown; id: string; title: string };
+    type Listed = { gate: unknown; id: string; title: string };
     const listed = async (): Promise<Listed[]> => {
       const result = await runCli(fixture, ["work", "list", "--json"], PEER);
       expect(result.exitCode).toBe(0);
       return (JSON.parse(result.stdout).data as { works: Listed[] }).works;
     };
     const startable = (works: Listed[]) =>
-      works.filter((work) => work.blockedBy.length === 0 && work.gate === null).map((work) => work.title);
+      works.filter((work) => work.gate === null).map((work) => work.title);
     const openWork = await listed();
     expect(startable(openWork)).not.toContain("orphan stub");
-    expect(openWork.find((work) => work.id === "w3")?.blockedBy).toEqual([{ id: "w2", state: "open" }]);
 
     const startCancelled = await runCli(fixture, ["work", "start", "w1"], PEER);
     expect(startCancelled.exitCode).not.toBe(0);
@@ -77,20 +76,6 @@ test("62 work cancel is terminal, evidenced, and unblocks dependents", async () 
     const shown = await runCli(fixture, ["work", "show", "w1"], PEER);
     expect(shown.stdout).toContain("cancelled");
     expect(shown.stdout).toContain("duplicate of w6");
-
-    // A cancelled blocker resolves its dependents.
-    const before = await listed();
-    expect(startable(before)).not.toContain("dependent item");
-    expect(before.find((work) => work.id === "w3")?.blockedBy).toEqual([{ id: "w2", state: "open" }]);
-    const cancelBlocker = await runCli(
-      fixture,
-      ["work", "cancel", "w2", "--reason", "blocker abandoned"],
-      PEER,
-    );
-    expect(cancelBlocker.exitCode).toBe(0);
-    const after = await listed();
-    expect(startable(after)).toContain("dependent item");
-    expect(after.every((work) => work.blockedBy.length === 0 && work.gate === null)).toBe(true);
 
     // A done item refuses cancel.
     expect((await runCli(fixture, ["work", "start", "w4"], PEER)).exitCode).toBe(0);

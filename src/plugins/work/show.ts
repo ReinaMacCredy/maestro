@@ -6,7 +6,7 @@ import {
 import type { PluginContext } from "../../kernel/loader.ts";
 import type { DecisionService } from "../decision.ts";
 import type { ProofRecord } from "./done.ts";
-import { blockersFor, requireWork, type WorkRecord, type WorkService } from "./records.ts";
+import { requireWork, type WorkRecord, type WorkService } from "./records.ts";
 
 interface WorkNoteRow {
   text: string;
@@ -46,7 +46,6 @@ export function registerWorkShow(context: PluginContext, service: WorkService): 
     context.cli.register("work show", (invocation): CliResult => {
       const work = requireWork(context, requiredPosition(invocation, 0, "work id"));
       const children = service.children(work.id);
-      const blockers = blockersFor(context, work.id);
       const allNotes = context.store.database
         .query<WorkNoteRow, [string]>(
           "SELECT text, created_at FROM work_notes WHERE work_id = ? ORDER BY id",
@@ -70,9 +69,6 @@ export function registerWorkShow(context: PluginContext, service: WorkService): 
       const childLines = children.map(
         (child) => `child: ${child.id} [${child.state}] ${child.title}`,
       );
-      const blockerLines = blockers.map(
-        (blocker) => `blocker: ${blocker.id} [${blocker.state}] ${blocker.title}`,
-      );
       const decisions = ((context.decision as DecisionService | undefined)?.list() ?? [])
         .filter((decision) => decision.workId === work.id);
       // What done will demand is only discoverable on rejection otherwise:
@@ -89,12 +85,11 @@ export function registerWorkShow(context: PluginContext, service: WorkService): 
             .map((record) => ({ policy: record.name, requires: record.requires ?? "" }));
       const proof = work.state === "done" ? latestProof(context, work.id) : null;
       return {
-        data: { work, proof, children, blockers, notes, noteCount: allNotes.length, decisions, gates },
+        data: { work, proof, children, notes, noteCount: allNotes.length, decisions, gates },
         text: [
           formatWork(work),
           ...(proof ? formatProof(proof) : []),
           ...gates.map((gate) => `gate: ${gate.policy} ${gate.requires}`),
-          ...blockerLines,
           ...childLines,
           ...(noteCountLine ? [noteCountLine] : []),
           ...notes.map((note) => `note: ${note.text}`),
@@ -105,7 +100,7 @@ export function registerWorkShow(context: PluginContext, service: WorkService): 
         ].join("\n"),
       };
     }, {
-      description: "Show one work item with its done gates, blockers, evidence, children, and the last five notes.",
+      description: "Show one work item with its done gates, evidence, children, and the last five notes.",
       flags: { "--notes": { description: "How many notes to print, newest last: an integer or all (default 5).", value: true } },
       mutates: false,
       positionals: [{ name: "id", required: true }],

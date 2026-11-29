@@ -15,7 +15,6 @@ import {
 } from "./records.ts";
 
 interface ListedWork extends WorkRecord {
-  blockedBy: Array<{ id: string; state: string }>;
   gate: { command: string | null; origin: string; reason: string } | null;
 }
 
@@ -32,7 +31,7 @@ export function registerWorkList(context: PluginContext): void {
       "work list",
       (invocation) => listWorkItems(context, invocation),
       {
-        description: "List open and active work with blockers, gates and the age of each active item's last event; done and cancelled work is counted.",
+        description: "List open and active work with gates and the age of each active item's last event; done and cancelled work is counted.",
         flags: {
           "--all": { description: "List every item, done and cancelled included." },
           "--parent": { description: "List the children of one work ID in every state.", value: true },
@@ -72,24 +71,6 @@ async function listWorkItems(context: PluginContext, invocation: CliInvocation):
     )
     .all()) counts[row.state] = row.count;
 
-  const blockedBy = new Map<string, Array<{ id: string; state: string }>>();
-  for (const edge of database
-    .query<{ id: string; state: string; work_id: string }, []>(
-      `SELECT work_blockers.work_id, blocker.id, blocker.state
-               FROM work_blockers
-               JOIN work AS item ON item.id = work_blockers.work_id
-               JOIN work AS blocker ON blocker.id = work_blockers.blocker_id
-               WHERE item.state != 'done' AND item.cancelled_at IS NULL
-                 AND blocker.state != 'done' AND blocker.cancelled_at IS NULL
-               ORDER BY CAST(SUBSTR(blocker.id, 2) AS INTEGER)`,
-    )
-    .all()) {
-    blockedBy.set(edge.work_id, [
-      ...blockedBy.get(edge.work_id) ?? [],
-      { id: edge.id, state: edge.state },
-    ]);
-  }
-
   const childrenOf = new Map<string, WorkRecord[]>();
   for (const child of database
     .query<WorkRow, []>(
@@ -103,11 +84,8 @@ async function listWorkItems(context: PluginContext, invocation: CliInvocation):
   }
   const works: ListedWork[] = [];
   for (const work of rows.map(toWork)) {
-    const blockers = work.state === "open" || work.state === "active"
-      ? blockedBy.get(work.id) ?? []
-      : [];
     let gate: ListedWork["gate"] = null;
-    if (work.state === "open" && blockers.length === 0) {
+    if (work.state === "open") {
       const result = await context.events.waterfall<WorkGateInput, GateResult>(
         "work.ready",
         { work, children: childrenOf.get(work.id) ?? [] },
@@ -117,7 +95,6 @@ async function listWorkItems(context: PluginContext, invocation: CliInvocation):
     }
     works.push({
       ...work,
-      blockedBy: blockers,
       gate,
     });
   }
@@ -147,11 +124,8 @@ async function listWorkItems(context: PluginContext, invocation: CliInvocation):
     const indent = "  ".repeat(depth);
     const lastEvent = work.state === "active" ? lastEvents.get(work.id) : undefined;
     const aged = lastEvent ? `  last event ${age(lastEvent, now)} ago` : "";
-    const blocked = work.blockedBy.length > 0
-      ? `  blocked by ${work.blockedBy.map((blocker) => `${blocker.id} [${blocker.state}]`).join(", ")}`
-      : "";
     return [
-      `${indent}${work.id} [${work.state}] ${work.title}${aged}${blocked}`,
+      `${indent}${work.id} [${work.state}] ${work.title}${aged}`,
       ...(work.gate ? [`${indent}  gated by ${work.gate.origin}: ${work.gate.reason}`] : []),
       ...(childrenByParent.get(work.id) ?? []).flatMap((child) => render(child, depth + 1)),
     ];
