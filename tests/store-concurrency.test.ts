@@ -97,7 +97,7 @@ test("290 concurrent starts from two worktrees both mark the card active and pri
       const startedText = `${target} started\nclose: maestro work done ${target} --check "<command>"\n`;
       expect(results.map((result) => result.stdout)).toEqual([startedText, startedText]);
 
-      const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
+      const database = new Database(join(fixture.repo, ".maestro", "store.db"), {
         readonly: true,
       });
       const persisted = database
@@ -138,7 +138,7 @@ test("291 concurrent decision allocation stays serialized", async () => {
     );
     expect(new Set(decisions.map(idFrom)).size).toBe(2);
 
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"), {
       readonly: true,
     });
     const eventCounts = database
@@ -258,7 +258,7 @@ test("292 delayed work transitions cannot commit after their authorizing state c
     const losers = finishes.filter((result) => result.exitCode !== 0);
     expect(losers).toHaveLength(1);
     expect(JSON.parse(losers[0]!.stderr).error.code).toBe("INVALID_STATE");
-    const raced = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+    const raced = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
     try {
       expect(
         raced
@@ -282,7 +282,7 @@ test("306 concurrent attention scans raise one row and one event", async () => {
     const decision = idFrom(
       await runCli(fixture, ["decision", "draft", "owner attention race", "--needs-owner", "--work", work]),
     );
-    const databasePath = join(fixture.repo, ".maestro", "maestro.db");
+    const databasePath = join(fixture.repo, ".maestro", "store.db");
 
     const scans = await Promise.all([
       runCli(

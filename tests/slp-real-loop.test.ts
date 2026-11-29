@@ -11,7 +11,7 @@ import {
 async function recreatePreAnchorSessionStore(
   fixture: Fixture,
 ): Promise<{ databasePath: string; schemaBefore: unknown[] }> {
-  const databasePath = join(fixture.repo, ".maestro", "maestro.db");
+  const databasePath = join(fixture.repo, ".maestro", "store.db");
   const database = new Database(databasePath);
   database.exec(`
     DROP TABLE IF EXISTS sessions;

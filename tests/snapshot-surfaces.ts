@@ -72,7 +72,7 @@ function collapse(text: string): string {
 // declaredSchemaObjects covers the rest by name.
 export async function schemaSurface(fixture: Fixture): Promise<string> {
   await runCli(fixture, ["work", "add", "snapshot probe"]);
-  const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+  const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
   try {
     const rows = database
       .query<{ name: string; sql: string | null; type: string }, []>(

@@ -65,7 +65,7 @@ test("326 a start rejected by a gate leaves atomic_reason untouched", async () =
     expect(started.exitCode).not.toBe(0);
     expect(started.stderr).toContain("GATE_BLOCKED");
 
-    const db = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+    const db = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
     const row = db.query("SELECT state, held_by, atomic_reason FROM work WHERE id = ?").get(work) as {
       state: string; held_by: string | null; atomic_reason: string | null;
     };

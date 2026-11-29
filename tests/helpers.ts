@@ -225,7 +225,7 @@ export async function seedRetiredSlpFiles(home: string, repo: string): Promise<R
 
   const decoys = new Map([
     [join(seatRoot, "notes.txt"), "a sibling of the seats\n"],
-    [join(home, ".maestro", "maestro.db"), "home store bytes\n"],
+    [join(home, ".maestro", "store.db"), "home store bytes\n"],
     [join(home, ".maestro", "trust.json"), '{"trusted":true}\n'],
     [join(codex, "maestro-mine.config.toml"), 'model = "gpt-5"\nmodel_provider = "mine"\n'],
     [join(codex, "config.toml"), 'model = "gpt-5"\n'],
@@ -406,7 +406,7 @@ export async function seedTerms(
   terms: Array<{ definition: string; id: string; name: string }>,
 ): Promise<void> {
   await runCli(fixture, ["version"]);
-  const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+  const database = new Database(join(fixture.repo, ".maestro", "store.db"));
   try {
     const now = new Date().toISOString();
     for (const term of terms) {
@@ -425,7 +425,7 @@ export async function seedTerms(
 }
 
 export function recordedPrompts(fixture: Fixture, sessionId?: string): string[] {
-  const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+  const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
   try {
     return database
       .query<{ session_id: string; text: string }, []>("SELECT session_id, text FROM prompts ORDER BY id")
@@ -438,7 +438,7 @@ export function recordedPrompts(fixture: Fixture, sessionId?: string): string[] 
 }
 
 export function storeTables(fixture: Fixture): string[] {
-  const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+  const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
   try {
     return database
       .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -450,7 +450,7 @@ export function storeTables(fixture: Fixture): string[] {
 }
 
 export function workEvents(fixture: Fixture, id: string): string {
-  const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+  const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
   try {
     return database
       .query<{ id: number; payload: string; type: string }, [string]>(

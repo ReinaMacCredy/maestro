@@ -40,9 +40,9 @@ const recipeNames = [
 async function snapshotTree(root: string): Promise<Map<string, string>> {
   const snapshot = new Map<string, string>();
   const runtimeStoreFiles = new Set([
-    ".maestro/maestro.db",
-    ".maestro/maestro.db-shm",
-    ".maestro/maestro.db-wal",
+    ".maestro/store.db",
+    ".maestro/store.db-shm",
+    ".maestro/store.db-wal",
   ]);
   const visit = async (directory: string): Promise<void> => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {

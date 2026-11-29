@@ -94,7 +94,7 @@ test("14c UserPromptSubmit records the prompt into a listable, searchable corpus
     expect(found.stdout).toContain("(prompt");
     expect(found.stdout).toContain("flaky login retry");
 
-    const older = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    const older = new Database(join(fixture.repo, ".maestro", "store.db"));
     older
       .query("INSERT INTO prompts (session_id, text, created_at) VALUES (?, ?, ?)")
       .run("0f8e2c1a-v0127-session", "an older flaky login retry prompt", new Date().toISOString());

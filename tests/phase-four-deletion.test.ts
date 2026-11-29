@@ -31,7 +31,7 @@ function errorFrom(result: CliResult): { code: string; message: string; verb?: s
 }
 
 function openDatabase(fixture: Fixture): Database {
-  return new Database(join(fixture.repo, ".maestro", "maestro.db"));
+  return new Database(join(fixture.repo, ".maestro", "store.db"));
 }
 
 async function addWork(fixture: Fixture, title: string, parent?: string): Promise<string> {

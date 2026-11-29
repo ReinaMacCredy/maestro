@@ -12,7 +12,7 @@ function sha256(bytes: Uint8Array | string): string {
 
 async function seedLegacyRows(fixture: Fixture, extraCards = 0): Promise<void> {
   expect((await runCli(fixture, ["version"])).exitCode).toBe(0);
-  const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { strict: true });
+  const database = new Database(join(fixture.repo, ".maestro", "store.db"), { strict: true });
   const insertCard = database.query(
     `INSERT INTO legacy_cards
       (id, card_type, parent, status, title, record_file, card_yaml, created_at, updated_at, imported_at)

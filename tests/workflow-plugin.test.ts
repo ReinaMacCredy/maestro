@@ -148,7 +148,7 @@ test("126 bundle show composes prose, linked work, and decisions; snapshot survi
 test("127 anti-sprawl law: the bundles table only accepts active or archived", async () => {
   await withFixture(async (fixture) => {
     await runCli(fixture, ["bundle", "open", "amp-wiring"]);
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"));
     try {
       expect(() =>
         database.run("UPDATE bundles SET state = 'doing' WHERE id = 'amp-wiring'"),

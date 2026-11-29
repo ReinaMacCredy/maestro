@@ -198,7 +198,7 @@ test("571 R3 memory render: deterministic for a fixed store, lists every active 
     // change that bypasses the memory verbs leaves the render stale.
     await runCliAt(fixture, room, ["memory", "retract", "hub-store", "--reason", "test"]);
     expect((await runCliAt(fixture, room, ["memory", "render", "--check"])).exitCode).toBe(0);
-    const database = new Database(join(room, ".maestro", "maestro.db"));
+    const database = new Database(join(room, ".maestro", "store.db"));
     database.query("UPDATE memory_facts SET description = 'edited behind the render' WHERE slug = 'ask-with-cards'").run();
     database.close();
     const stale = await runCliAt(fixture, room, ["memory", "render", "--check"]);
@@ -252,7 +252,7 @@ test("573 term show resolves name or id, and terms survive a search index rebuil
 
     // A fresh process re-indexes terms on apply, so a rebuilt search index still finds them.
     const { Database } = await import("bun:sqlite");
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"));
     database.run("DELETE FROM search_index_state");
     database.close();
     const found = await runCli(fixture, ["search", "shadow", "--local", "--json"]);
@@ -301,7 +301,7 @@ test("579 search fails closed when the Hub room cannot be read, --local still an
     await seedTerms(fixture, [{ id: "t1", name: "Seat", definition: "One role in one pane" }]);
     expect(JSON.parse((await runCli(fixture, ["search", "Seat", "--json"])).stdout).data.matches).toHaveLength(2);
 
-    await writeFile(join(room, ".maestro", "maestro.db"), "not a sqlite database");
+    await writeFile(join(room, ".maestro", "store.db"), "not a sqlite database");
     const broken = await runCli(fixture, ["search", "Seat", "--json"]);
     expect(broken.exitCode).toBe(1);
     expect(broken.stderr).toContain("HUB_UNAVAILABLE");
@@ -387,7 +387,7 @@ test("675 memory kind changes a fact's kind, records memory.kind, and re-renders
     const index = join(room, "MEMORY.md");
     expect(await readFile(index, "utf8")).not.toContain("- dcg-hook-blocked-commands:");
     const kindEvents = () => {
-      const database = new Database(join(room, ".maestro", "maestro.db"), { readonly: true });
+      const database = new Database(join(room, ".maestro", "store.db"), { readonly: true });
       try {
         return database
           .query<{ payload: string }, []>("SELECT payload FROM event_log WHERE type = 'memory.kind' ORDER BY id")
@@ -559,7 +559,7 @@ test("678 a kind set with memory kind survives an ingest that updates the fact's
     const shown = JSON.parse((await runCliAt(fixture, room, ["memory", "show", "m1", "--json"])).stdout).data.fact;
     expect(shown).toMatchObject({ body: "Body, revised.", kind: "reference", state: "active" });
     expect(await readFile(join(room, "MEMORY.md"), "utf8")).toContain("- dcg-hook-blocked-commands:");
-    const database = new Database(join(room, ".maestro", "maestro.db"), { readonly: true });
+    const database = new Database(join(room, ".maestro", "store.db"), { readonly: true });
     try {
       expect(database.query("SELECT id FROM event_log WHERE type = 'memory.kind'").all()).toHaveLength(1);
     } finally {
@@ -630,7 +630,7 @@ test("680 memory list --stale lists active facts whose code spans name a maestro
     expect((await runCliAt(fixture, room, ["memory", "retract", "old-feature-verb", "--reason", "gone"])).exitCode).toBe(0);
     expect((await runCliAt(fixture, room, ["memory", "render"])).exitCode).toBe(0);
 
-    const store = join(room, ".maestro", "maestro.db");
+    const store = join(room, ".maestro", "store.db");
     const events = () => {
       const database = new Database(store, { readonly: true });
       try {

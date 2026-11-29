@@ -327,7 +327,7 @@ test("462 a second bundle open is a duplicate from any shell, and bundle show re
     expect(shown.stdout).toContain("--- NOTES.md");
     expect(shown.stdout).toContain(placeholder);
 
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"), {
       readonly: true,
     });
     try {

@@ -80,7 +80,6 @@ formatTerm
 gateDetails
 getWork
 gitMainWorktree
-holdsOlderGeneration
 installInRoomMessage
 installPlugin
 installStampFile
@@ -102,6 +101,8 @@ newestReleaseTag
 normalizeCliError
 observabilityPlugin
 observerMode
+olderStoreFile
+olderStorePath
 oneLine
 pluginManagerPlugin
 policyAutoPrPlugin
@@ -113,7 +114,6 @@ readInstallStamp
 readPackageVersion
 readSourceRecord
 recipePlugin
-recordedGeneration
 registerWorkAdd
 registerWorkBlockers
 registerWorkCancel
@@ -141,6 +141,7 @@ sourceFor
 sourceRecordFile
 sourceRecordPath
 stampRuntime
+storeFile
 stringOption
 stringOptions
 successEnvelope

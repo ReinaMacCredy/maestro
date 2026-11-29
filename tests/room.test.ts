@@ -18,7 +18,7 @@ import {
 async function storeSnapshot(repo: string): Promise<Array<[string, number, string]>> {
   const directory = join(repo, ".maestro");
   const names = (await readdir(directory))
-    .filter((name) => name === "maestro.db" || name === "maestro.db-wal")
+    .filter((name) => name === "store.db" || name === "store.db-wal")
     .sort();
   const entries = await Promise.all(
     names.map(async (name): Promise<[string, number, string]> => {
@@ -27,7 +27,7 @@ async function storeSnapshot(repo: string): Promise<Array<[string, number, strin
     }),
   );
   // SQLite creates an empty -wal sidecar on open (Linux); only a non-empty one is a write.
-  return entries.filter(([name, , content]) => name === "maestro.db" || content !== "");
+  return entries.filter(([name, , content]) => name === "store.db" || content !== "");
 }
 
 async function addBriefWork(
@@ -73,7 +73,7 @@ async function addRepeatedFailure(
 }
 
 function openRepoDatabase(repo: string): Database {
-  return new Database(join(repo, ".maestro", "maestro.db"));
+  return new Database(join(repo, ".maestro", "store.db"));
 }
 
 function roomMetaRows(room: string): Array<{ key: string; value: string }> {
@@ -214,7 +214,7 @@ test("627 reinstall repairs private room and machine-record permissions", async 
       join(room, "OWNER.md"),
       join(room, ".claude", "settings.json"),
       join(room, "registry"),
-      join(room, ".maestro", "maestro.db"),
+      join(room, ".maestro", "store.db"),
       join(fixture.home, ".maestro", "source.json"),
     ];
     for (const directory of privateDirectories) await chmod(directory, 0o755);
@@ -230,7 +230,7 @@ test("627 reinstall repairs private room and machine-record permissions", async 
       expect((await stat(file)).mode & 0o777).toBe(0o600);
     }
     for (const suffix of ["-wal", "-shm"]) {
-      const sidecar = join(room, ".maestro", `maestro.db${suffix}`);
+      const sidecar = join(room, ".maestro", `store.db${suffix}`);
       if (existsSync(sidecar)) expect((await stat(sidecar)).mode & 0o777).toBe(0o600);
     }
   });
@@ -516,8 +516,8 @@ test("243 install initializes the room store without turning the room into a git
     expect(installed.exitCode).toBe(0);
     expect((await runTool(["git", "rev-parse", "--show-toplevel"], room)).exitCode).not.toBe(0);
     expect(await Bun.file(join(room, ".git")).exists()).toBe(false);
-    expect(await Bun.file(join(room, ".maestro", "maestro.db")).exists()).toBe(true);
-    expect(await Bun.file(join(fixture.home, ".maestro", "maestro.db")).exists()).toBe(false);
+    expect(await Bun.file(join(room, ".maestro", "store.db")).exists()).toBe(true);
+    expect(await Bun.file(join(fixture.home, ".maestro", "store.db")).exists()).toBe(false);
 
     const added = await runInstalledCliAt(
       fixture,
@@ -575,7 +575,7 @@ test("493 isRoom rejects repository and unmarked bare stores", async () => {
 
     const bareRoom = join(fixture.home, "maestro");
     await mkdir(join(bareRoom, ".maestro"), { recursive: true });
-    new Database(join(bareRoom, ".maestro", "maestro.db")).close();
+    new Database(join(bareRoom, ".maestro", "store.db")).close();
     const bare = openRepoDatabase(bareRoom);
     expect(roomModule.isRoom?.(bare)).toBe(false);
     bare.close();

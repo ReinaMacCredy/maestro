@@ -18,8 +18,8 @@ test("284 orphan worktree store is silent on ordinary commands and reported heal
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCliAt(fixture, linked, ["install"], { PATH: path })).exitCode).toBe(0);
 
-    const orphan = join(linked, ".maestro", "maestro.db");
-    await cp(join(fixture.repo, ".maestro", "maestro.db"), orphan);
+    const orphan = join(linked, ".maestro", "store.db");
+    await cp(join(fixture.repo, ".maestro", "store.db"), orphan);
 
     const version = await runCliAt(fixture, linked, ["version"], { PATH: path });
     expect(version.exitCode).toBe(0);
@@ -37,7 +37,7 @@ test("616 commands refuse a cwd inside the repository store in normal and observ
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
     const storeDirectory = join(fixture.repo, ".maestro");
-    const nestedStore = join(storeDirectory, ".maestro", "maestro.db");
+    const nestedStore = join(storeDirectory, ".maestro", "store.db");
     const cases: Array<[string, Record<string, string>]> = [
       [storeDirectory, {}],
       [storeDirectory, { MAESTRO_READ_ONLY: "1" }],
@@ -259,7 +259,7 @@ test("46 uninstall reverses managed wiring while preserving foreign content and 
     await writeFile(join(fixture.repo, ".maestro", ".gitignore"), "foreign-cache/\n");
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
 
-    const databasePath = join(fixture.repo, ".maestro", "maestro.db");
+    const databasePath = join(fixture.repo, ".maestro", "store.db");
     const legacyPath = join(fixture.repo, ".maestro", "store.sqlite");
     await writeFile(legacyPath, "legacy-store-bytes\n");
     const databaseBefore = sha256(await readFile(databasePath));
@@ -606,7 +606,7 @@ test("49 doctor reports healthy components and structured fixable issues without
   await withFixture(async (fixture) => {
     const { source } = await createSourceCheckout(fixture);
     const runtime = await installSource(fixture, source);
-    const databasePath = join(source, ".maestro", "maestro.db");
+    const databasePath = join(source, ".maestro", "store.db");
     const database = new Database(databasePath, { strict: true });
     const tableCountBeforeSeed = database
       .query<{ count: number }, []>(

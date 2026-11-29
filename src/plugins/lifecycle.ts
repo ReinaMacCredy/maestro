@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CliError, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin } from "../kernel/loader.ts";
-import { holdsOlderGeneration, recordedGeneration, resolveStoreLocation, schemaGeneration } from "../kernel/store.ts";
+import { olderStorePath, resolveStoreLocation } from "../kernel/store.ts";
 import { warnBeforeRuntimeActivation } from "./activation-scan.ts";
 import { lessonsPendingLine } from "./attention.ts";
 import {
@@ -662,7 +662,14 @@ async function doctor(): Promise<CliResult> {
   if (storeLocation.orphanPath) {
     checks.push(`orphan store: ${storeLocation.orphanPath} left untouched`);
   }
-  if (!existsSync(storePath)) {
+  const olderStore = existsSync(storePath) ? null : olderStorePath(storePath);
+  if (olderStore) {
+    issues.push({
+      component: "store",
+      fix: "run maestro update",
+      message: `${olderStore} was written by an older Maestro and has not been rebuilt into ${storePath}`,
+    });
+  } else if (!existsSync(storePath)) {
     issues.push({ component: "store", fix: "run maestro install", message: `store is missing: ${storePath}` });
   } else {
     try {
@@ -672,19 +679,9 @@ async function doctor(): Promise<CliResult> {
           "SELECT count(*) AS count FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
         )
         .get();
-      const older = holdsOlderGeneration(database);
-      const recorded = recordedGeneration(database);
-      lessons = older ? "" : lessonsPendingLine(database);
+      lessons = lessonsPendingLine(database);
       database.close();
-      if (older) {
-        issues.push({
-          component: "store",
-          fix: "run maestro update",
-          message: `store schema ${recorded} is older than this build writes (${schemaGeneration}): ${storePath}`,
-        });
-      } else {
-        checks.push(`store: ok (${tables?.count ?? 0} tables)`);
-      }
+      checks.push(`store: ok (${tables?.count ?? 0} tables)`);
       const legacy = legacyStoreCheck(storePath);
       if (legacy) checks.push(legacy);
       if (lessons) checks.push(lessons);

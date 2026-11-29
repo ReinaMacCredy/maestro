@@ -125,7 +125,7 @@ test("work list prints the age of each active card's last event, and an active c
     const idle = await add(fixture, "not started");
     for (const id of [recent, stale]) expect((await runCli(fixture, ["work", "start", id])).exitCode).toBe(0);
     expect((await runCli(fixture, ["work", "note", stale, "still going"])).exitCode).toBe(0);
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"));
     try {
       database.exec("DROP TRIGGER event_log_no_update");
       const age = database.query("UPDATE event_log SET created_at = ? WHERE entity_id = ?");

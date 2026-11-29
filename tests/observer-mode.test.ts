@@ -30,7 +30,7 @@ test("208 a sessionless shell runs the write doors and the event log records no 
       expect(result.exitCode, step.join(" ")).toBe(0);
     }
 
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"), {
       readonly: true,
     });
     try {
@@ -60,7 +60,7 @@ test("210 root help documents the read-only observer flag", async () => {
 test("212 read-only work show reads a card an older store holds as active, names no holder, and writes nothing", async () => {
   await withFixture(async (fixture) => {
     const work = idFrom(await runCli(fixture, ["work", "add", "observer lease"]));
-    const path = join(fixture.repo, ".maestro", "maestro.db");
+    const path = join(fixture.repo, ".maestro", "store.db");
     const database = new Database(path);
     database
       .query("UPDATE work SET state = 'active', held_by = 'dead-holder' WHERE id = ?")
@@ -99,7 +99,7 @@ test("214 read-only mode rejects a durable command before it writes", async () =
     expect(result.stderr).toContain('"code":"READ_ONLY"');
     expect(result.stderr).toContain("remove MAESTRO_READ_ONLY");
 
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"), {
       readonly: true,
     });
     try {
@@ -123,7 +123,7 @@ test("215 read-only mode rejects commands of plugins outside the observer set", 
 test("216 read-only startup does not repair persisted indexes", async () => {
   await withFixture(async (fixture) => {
     await runCli(fixture, ["version"]);
-    const path = join(fixture.repo, ".maestro", "maestro.db");
+    const path = join(fixture.repo, ".maestro", "store.db");
     const database = new Database(path);
     database.run("DELETE FROM search_index_state");
     database.run("INSERT INTO search_index_state(version) VALUES (0)");
@@ -187,7 +187,7 @@ test("218 read-only mode guards lifecycle commands before their special dispatch
 test("617 read-only search fails closed on a stale index and serves a fresh index", async () => {
   await withFixture(async (fixture) => {
     await runCli(fixture, ["work", "add", "observer search needle"]);
-    const path = join(fixture.repo, ".maestro", "maestro.db");
+    const path = join(fixture.repo, ".maestro", "store.db");
     const database = new Database(path);
     database.run("DELETE FROM search_index WHERE surface = 'work'");
     database.run("DELETE FROM search_index_state");
@@ -255,7 +255,7 @@ test("286 observer mode follows registered mutability and defaults fail-closed",
 test("455 read-only attention and brief tolerate pre-decision-lifecycle schemas", async () => {
   await withFixture(async (fixture) => {
     expect((await runCli(fixture, ["version"])).exitCode).toBe(0);
-    const path = join(fixture.repo, ".maestro", "maestro.db");
+    const path = join(fixture.repo, ".maestro", "store.db");
     const database = new Database(path);
     database.run("ALTER TABLE decisions DROP COLUMN needs_owner");
     database.run("ALTER TABLE decisions DROP COLUMN review_at");

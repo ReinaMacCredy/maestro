@@ -14,7 +14,7 @@ import {
 } from "./helpers.ts";
 
 function probeDatabase(fixture: Fixture): Database {
-  return new Database(join(fixture.repo, ".maestro", "maestro.db"));
+  return new Database(join(fixture.repo, ".maestro", "store.db"));
 }
 
 const legacySchema = `

@@ -34,7 +34,7 @@ async function startWork(
 }
 
 function openDatabase(fixture: Fixture): Database {
-  return new Database(join(fixture.repo, ".maestro", "maestro.db"));
+  return new Database(join(fixture.repo, ".maestro", "store.db"));
 }
 
 async function retiredSupervisorSnapshot(fixture: Fixture) {

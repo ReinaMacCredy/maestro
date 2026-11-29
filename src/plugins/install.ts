@@ -17,6 +17,7 @@ import { basename, delimiter, dirname, join, relative, resolve, sep } from "node
 import { pathToFileURL } from "node:url";
 import { CliError, requiredPosition, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin } from "../kernel/loader.ts";
+import { storeFile } from "../kernel/store.ts";
 import { warnBeforeRuntimeActivation } from "./activation-scan.ts";
 import { readInstallStamp, writeInstallStamp } from "./install-stamp.ts";
 import { resolveHomeDirectory, samePath } from "./home.ts";
@@ -78,7 +79,7 @@ const retiredPolicyNames = [
 
 const managedIgnoreBegin = "# maestro-ts:begin";
 const managedIgnoreEnd = "# maestro-ts:end";
-const managedIgnoreBlock = `${managedIgnoreBegin}\nmaestro.db\nmaestro.db-*\nconfig\n${managedIgnoreEnd}`;
+const managedIgnoreBlock = `${managedIgnoreBegin}\nmaestro.db\nmaestro.db-*\n${storeFile}*\nconfig\n${managedIgnoreEnd}`;
 const managedAdapters = [
   ".maestro/hooks/record.ts",
   ".claude/hooks/maestro-record.ts",
@@ -379,13 +380,13 @@ async function initializeRoomStore(home: string, room: string, runtimeRoot: stri
     if (exitCode !== 0) {
       throw new CliError(
         "ROOM_STORE_INIT",
-        `cannot initialize ${join(room, ".maestro", "maestro.db")}: ${stderr.trim()}`,
+        `cannot initialize ${join(room, ".maestro", storeFile)}: ${stderr.trim()}`,
       );
     }
   }
   await chmod(join(room, ".maestro"), 0o700);
   for (const suffix of ["", "-wal", "-shm"]) {
-    const path = join(room, ".maestro", `maestro.db${suffix}`);
+    const path = join(room, ".maestro", `${storeFile}${suffix}`);
     if (existsSync(path)) await chmod(path, 0o600);
   }
 }

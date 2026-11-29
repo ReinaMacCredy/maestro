@@ -1,12 +1,12 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { schemaGeneration } from "../src/kernel/store.ts";
+import { olderStoreFile, schemaGeneration, storeFile } from "../src/kernel/store.ts";
 import { runCli, withFixture, type Fixture } from "./helpers.ts";
 
 function storePath(fixture: Fixture): string {
-  return join(fixture.repo, ".maestro", "maestro.db");
+  return join(fixture.repo, ".maestro", storeFile);
 }
 
 function userVersion(path: string): number {
@@ -56,6 +56,23 @@ test("520 an older maestro refuses a store a newer one wrote, rather than writin
   });
 });
 
+function olderPath(fixture: Fixture): string {
+  return join(fixture.repo, ".maestro", olderStoreFile);
+}
+
+function seedOlderStore(fixture: Fixture, generation: number): string {
+  const path = olderPath(fixture);
+  const database = new Database(path);
+  try {
+    database.exec("CREATE TABLE work (id TEXT PRIMARY KEY, title TEXT NOT NULL)");
+    database.exec("INSERT INTO work VALUES ('w1', 'kept')");
+    database.exec(`PRAGMA user_version = ${generation}`);
+  } finally {
+    database.close();
+  }
+  return path;
+}
+
 function storeShape(path: string): { bytes: string; objects: string[]; version: number } {
   const database = new Database(path, { readonly: true });
   try {
@@ -72,13 +89,11 @@ function storeShape(path: string): { bytes: string; objects: string[]; version: 
   }
 }
 
-test("521 a store from an older generation refuses reads and writes, names maestro update, and is left as found", async () => {
+test("521 a store an older Maestro wrote refuses reads and writes, names maestro update, and is left as found", async () => {
   for (const generation of [0, 1]) {
     await withFixture(async (fixture) => {
-      await runCli(fixture, ["work", "add", "kept"]);
-      const path = storePath(fixture);
-      setUserVersion(path, generation);
-      const before = storeShape(path);
+      const older = seedOlderStore(fixture, generation);
+      const before = storeShape(older);
 
       const refusals = [
         await runCli(fixture, ["work", "add", "after"]),
@@ -88,28 +103,28 @@ test("521 a store from an older generation refuses reads and writes, names maest
 
       for (const result of refusals) {
         expect(result.exitCode).toBe(1);
-        const failure = JSON.parse(result.stderr) as { error: { code: string; fix: string; message: string } };
+        const failure = JSON.parse(result.stderr) as { error: { code: string; fix: string; message: string; older: string } };
         expect(failure.error.code).toBe("STORE_NEEDS_UPDATE");
         expect(failure.error.fix).toBe("run maestro update");
         expect(failure.error.message).toContain("run maestro update");
+        expect(failure.error.older).toEndWith(join(".maestro", olderStoreFile));
         expect(result.stdout).toBe("");
       }
-      expect(storeShape(path)).toEqual(before);
+      expect(storeShape(older)).toEqual(before);
+      expect(existsSync(storePath(fixture))).toBe(false);
     });
   }
 });
 
 test("522 a harness hook on an older store exits 0, and only the session start prints the fix", async () => {
   await withFixture(async (fixture) => {
-    await runCli(fixture, ["work", "add", "kept"]);
-    const path = storePath(fixture);
-    setUserVersion(path, 1);
-    const before = storeShape(path);
+    const older = seedOlderStore(fixture, 1);
+    const before = storeShape(older);
 
     const started = await runCli(fixture, ["hook", "record", "--event", "SessionStart"]);
     expect({ code: started.exitCode, stderr: started.stderr }).toEqual({ code: 0, stderr: "" });
     expect(started.stdout).toContain("run maestro update");
-    expect(started.stdout).toContain(path);
+    expect(started.stdout).toContain(join(".maestro", olderStoreFile));
 
     const prompted = await runCli(
       fixture,
@@ -118,16 +133,15 @@ test("522 a harness hook on an older store exits 0, and only the session start p
       JSON.stringify({ prompt: "carry on" }),
     );
     expect(prompted).toEqual({ exitCode: 0, stderr: "", stdout: "" });
-    expect(storeShape(path)).toEqual(before);
+    expect(storeShape(older)).toEqual(before);
+    expect(existsSync(storePath(fixture))).toBe(false);
   });
 });
 
-test("523 version, help and doctor answer on an older store without opening it", async () => {
+test("523 version, help and doctor answer beside an older store without creating the new one", async () => {
   await withFixture(async (fixture) => {
-    await runCli(fixture, ["work", "add", "kept"]);
-    const path = storePath(fixture);
-    setUserVersion(path, 1);
-    const before = storeShape(path);
+    const older = seedOlderStore(fixture, 1);
+    const before = storeShape(older);
 
     const version = await runCli(fixture, ["version"]);
     expect({ code: version.exitCode, stderr: version.stderr }).toEqual({ code: 0, stderr: "" });
@@ -137,15 +151,17 @@ test("523 version, help and doctor answer on an older store without opening it",
 
     const doctor = await runCli(fixture, ["doctor"]);
     expect(doctor.exitCode).toBe(1);
-    expect(doctor.stderr).toContain("store: store schema 1 is older than this build writes");
+    expect(doctor.stderr).toContain("was written by an older Maestro and has not been rebuilt");
     expect(doctor.stderr).toContain("fix: run maestro update");
-    expect(doctor.stderr).not.toContain("store: ok");
-    expect(storeShape(path)).toEqual(before);
+    expect(doctor.stderr).not.toContain("store is missing");
+    expect(storeShape(older)).toEqual(before);
+    expect(existsSync(storePath(fixture))).toBe(false);
   });
 });
 
-test("524 a fresh store is stamped with the generation this build writes", async () => {
+test("524 an empty older file is no store, and a fresh store is stamped with the generation this build writes", async () => {
   await withFixture(async (fixture) => {
+    new Database(olderPath(fixture)).close();
     expect((await runCli(fixture, ["work", "list"])).exitCode).toBe(0);
     expect(userVersion(storePath(fixture))).toBe(schemaGeneration);
     expect(schemaGeneration).toBe(2);

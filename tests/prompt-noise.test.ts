@@ -12,7 +12,7 @@ test("619 UserPromptSubmit ignores task-notification harness envelopes", async (
       {},
       JSON.stringify({ prompt: `  <task-notification>\n<task-id>${marker}</task-id>` }),
     );
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"));
     const promptCount = database
       .query<{ count: number }, []>("SELECT COUNT(*) AS count FROM prompts")
       .get()?.count;
@@ -42,7 +42,7 @@ test("519 prompt migration drops task-notification rows and their search entries
       ).exitCode,
     ).toBe(0);
 
-    const path = join(fixture.repo, ".maestro", "maestro.db");
+    const path = join(fixture.repo, ".maestro", "store.db");
     const seeded = new Database(path);
     seeded
       .query("INSERT INTO prompts (session_id, text, created_at) VALUES (?, ?, ?)")

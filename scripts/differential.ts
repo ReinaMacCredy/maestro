@@ -326,6 +326,9 @@ async function checkStore(store: string, oldSide: Side, newSide: Side, rules: Ru
       failures.push(`${label}: maestro ${argv.join(" ")} was not refused with STORE_NEEDS_UPDATE (exit ${refused.exitCode})`);
     }
   }
+  if (await Bun.file(join(newSide.root, "repo", ".maestro", "store.db")).exists()) {
+    failures.push(`${label}: a refused verb created store.db beside the old store`);
+  }
   const after = census(join(newSide.root, "repo", ".maestro", "maestro.db"));
   for (const [table, count] of before) {
     const now = after.get(table);

@@ -95,7 +95,7 @@ test("--atomic-reason is an unknown flag and a stored atomic reason still shows 
       expect(JSON.parse(refused.stderr).error.code).toBe("UNKNOWN_FLAG");
     }
     const id = idFrom(await runCli(fixture, ["work", "add", "old card"]));
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"));
     database.query("UPDATE work SET atomic_reason = 'one edit' WHERE id = ?").run(id);
     database.close();
     expect((await runCli(fixture, ["work", "show", id])).stdout).toContain("atomic reason: one edit");
@@ -191,7 +191,7 @@ test("11 a second session may start an active card again, release and reclaim ar
       expect(started.exitCode).toBe(0);
       expect(started.stdout).toBe(`${id} started\nclose: maestro work done ${id} --check "<command>"\n`);
       const stamp = () => {
-        const stored = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+        const stored = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
         try {
           return stored.query<{ updated_at: string }, [string]>("SELECT updated_at FROM work WHERE id = ?").get(id)?.updated_at;
         } finally {
@@ -212,7 +212,7 @@ test("11 a second session may start an active card again, release and reclaim ar
       const shown = await runCli(fixture, ["work", "show", id], second);
       expect(shown.stdout).toStartWith(`${id} [active] shared\nkind: idea\n`);
       expect(shown.stdout).not.toContain("held by");
-      const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+      const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
       try {
         expect(database.query("SELECT state, held_by FROM work WHERE id = ?").get(id)).toEqual({ state: "active", held_by: null });
         const payloads = database
@@ -235,7 +235,7 @@ test("12 write verbs append events and the store rejects mutation of prior log r
     expect(added.exitCode).toBe(0);
 
     const { Store } = await import("../src/kernel/store.ts");
-    const store = new Store(join(fixture.repo, ".maestro", "maestro.db"));
+    const store = new Store(join(fixture.repo, ".maestro", "store.db"));
     try {
       const count = store.database
         .query<{ count: number }, []>("SELECT count(*) AS count FROM event_log")
@@ -254,7 +254,7 @@ test("294 INSERT OR REPLACE cannot rewrite an existing event log row", async () 
     expect((await runCli(fixture, ["work", "add", "append-only replacement", "--kind", "idea"])).exitCode)
       .toBe(0);
     const { Store } = await import("../src/kernel/store.ts");
-    const store = new Store(join(fixture.repo, ".maestro", "maestro.db"));
+    const store = new Store(join(fixture.repo, ".maestro", "store.db"));
     try {
       const original = store.database
         .query<Record<string, unknown> & { id: number }, []>("SELECT * FROM event_log ORDER BY id LIMIT 1")
@@ -480,7 +480,7 @@ test("work add --start refuses like work start and leaves no card behind (d919)"
 });
 
 function doneRow(fixture: Fixture, id: string): { events: Array<{ payload: string; type: string }>; row: { held_by: string | null; state: string } | null } {
-  const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+  const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
   try {
     return {
       events: database.query<{ payload: string; type: string }, [string]>("SELECT payload, type FROM event_log WHERE entity_id = ? ORDER BY id").all(id),
@@ -537,7 +537,7 @@ test("cards v0.127 left active with a dead holder start without a write, list, c
   await withFixture(async (fixture) => {
     const closed = idFrom(await runCli(fixture, ["work", "add", "left active"]));
     const cancelled = idFrom(await runCli(fixture, ["work", "add", "left active too"]));
-    const seeded = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    const seeded = new Database(join(fixture.repo, ".maestro", "store.db"));
     seeded
       .query("UPDATE work SET state = 'active', held_by = 'dead-holder' WHERE id IN (?, ?)")
       .run(closed, cancelled);

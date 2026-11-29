@@ -9,7 +9,7 @@ import { runCli, withFixture, type CliResult, type Fixture } from "./helpers.ts"
 const unsweepable = new Set(["mcp", "help"]);
 
 function storePath(fixture: Fixture): string {
-  return join(fixture.repo, ".maestro", "maestro.db");
+  return join(fixture.repo, ".maestro", "store.db");
 }
 
 async function verbs(fixture: Fixture): Promise<string[][]> {

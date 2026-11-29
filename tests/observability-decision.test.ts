@@ -98,7 +98,7 @@ test("428 decision dissent round-trips through draft and lock, and a stored revi
         "prefer the narrower boundary",
       ]),
     );
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"));
     try {
       database.query("UPDATE decisions SET review_at = ? WHERE id = ?").run(storedReview, decision);
     } finally {
@@ -178,7 +178,7 @@ test("451 decision withdraw preserves draft storage while every renderer reports
     }));
     expect(listedDecision?.withdrawnAt).toBeString();
 
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"), {
       readonly: true,
     });
     try {
@@ -293,7 +293,7 @@ test("452 withdrawn decisions refuse edits, locks, supersession, and invalid wit
 test("460 decision edit refuses a lost conditional update without appending an event", async () => {
   await withFixture(async (fixture) => {
     const decision = idFrom(await runCli(fixture, ["decision", "draft", "stable draft text"]));
-    const path = join(fixture.repo, ".maestro", "maestro.db");
+    const path = join(fixture.repo, ".maestro", "store.db");
     const database = new Database(path);
     database.run(`
       CREATE TRIGGER ignore_decision_edit

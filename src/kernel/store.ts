@@ -11,7 +11,7 @@ export interface StoreLocation {
 
 export function resolveStoreLocation(cwd: string): StoreLocation {
   const resolvedCwd = resolve(cwd);
-  const fallback = join(resolvedCwd, ".maestro", "maestro.db");
+  const fallback = join(resolvedCwd, ".maestro", storeFile);
   const assertOutsideStore = (root: string | null): void => {
     let current = resolvedCwd;
     while (true) {
@@ -62,30 +62,37 @@ export function resolveStoreLocation(cwd: string): StoreLocation {
   assertOutsideStore(checkoutRoot);
   const commonDirectory = resolve(cwd, commonDirectoryOutput);
   const commonRoot = basename(commonDirectory) === ".git" ? dirname(commonDirectory) : commonDirectory;
-  const path = join(commonRoot, ".maestro", "maestro.db");
-  const privatePath = join(checkoutRoot, ".maestro", "maestro.db");
+  const path = join(commonRoot, ".maestro", storeFile);
+  const privatePath = join(checkoutRoot, ".maestro", storeFile);
   const orphanPath = privatePath !== path && existsSync(privatePath) ? privatePath : null;
   return { orphanPath, path, root: checkoutRoot };
 }
 
 // The schema generation this binary writes. A store carries a readable claim
-// about who wrote it: an older binary refuses a newer store, and this binary
-// refuses an older one until maestro update has rebuilt it, instead of either
+// about who wrote it, so an older binary refuses a newer store instead of
 // writing into a shape it does not know.
 export const schemaGeneration = 2;
 
-export function recordedGeneration(database: Database): number {
-  return database.query<{ user_version: number }, []>("PRAGMA user_version").get()?.user_version ?? 0;
-}
+// The rebuilt store gets its own file: renaming the older one under a process that holds it open leaves two databases sharing one -wal.
+export const storeFile = "store.db";
+export const olderStoreFile = "maestro.db";
 
-// A new file reads as generation 0 too, so an older store is one that already holds tables.
-export function holdsOlderGeneration(database: Database): boolean {
-  return (
-    recordedGeneration(database) < schemaGeneration &&
-    database
+export function olderStorePath(storePath: string): string | null {
+  if (basename(storePath) !== storeFile) return null;
+  const older = join(dirname(storePath), olderStoreFile);
+  if (!existsSync(older)) return null;
+  let database: Database | null = null;
+  try {
+    database = new Database(older, { readonly: true, strict: true });
+    const holdsTables = database
       .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' LIMIT 1")
-      .get() !== null
-  );
+      .get() !== null;
+    return holdsTables ? older : null;
+  } catch {
+    return older;
+  } finally {
+    database?.close();
+  }
 }
 
 export function tableExists(source: Database | Store, name: string): boolean {
@@ -110,6 +117,16 @@ export class Store {
 
   constructor(readonly path: string, options: { readonly?: boolean } = {}) {
     this.readOnly = options.readonly ?? false;
+    if (!existsSync(path)) {
+      const older = olderStorePath(path);
+      if (older) {
+        throw new CliError(
+          "STORE_NEEDS_UPDATE",
+          `${older} was written by an older Maestro and this build keeps its store in ${path}; run maestro update`,
+          { fix: "run maestro update", older },
+        );
+      }
+    }
     this.ephemeral = this.readOnly && !existsSync(path);
     if (!this.readOnly) mkdirSync(dirname(path), { recursive: true });
     this.database = this.openDatabase(path);
@@ -133,18 +150,13 @@ export class Store {
   }
 
   private assertSchemaUnderstood(): void {
-    const recorded = recordedGeneration(this.database);
+    const recorded = this.database
+      .query<{ user_version: number }, []>("PRAGMA user_version")
+      .get()?.user_version ?? 0;
     if (recorded > schemaGeneration) {
       throw new CliError(
         "STORE_TOO_NEW",
         `${this.path} was written by a newer Maestro (store schema ${recorded}, this build understands ${schemaGeneration}); run maestro update`,
-        { fix: "run maestro update", recorded, understood: schemaGeneration },
-      );
-    }
-    if (holdsOlderGeneration(this.database)) {
-      throw new CliError(
-        "STORE_NEEDS_UPDATE",
-        `${this.path} was written by an older Maestro (store schema ${recorded}, this build writes ${schemaGeneration}); run maestro update`,
         { fix: "run maestro update", recorded, understood: schemaGeneration },
       );
     }

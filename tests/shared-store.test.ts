@@ -112,10 +112,10 @@ test("B3.3 shared stores stay isolated between repositories", async () => {
     expect(secondSeparateList.stdout).toContain("second separate item");
     expect(secondSeparateList.stdout).not.toContain("first separate item");
     expect(
-      await Bun.file(join(dirname(firstGitDirectory), ".maestro", "maestro.db")).exists(),
+      await Bun.file(join(dirname(firstGitDirectory), ".maestro", "store.db")).exists(),
     ).toBeTrue();
     expect(
-      await Bun.file(join(dirname(secondGitDirectory), ".maestro", "maestro.db")).exists(),
+      await Bun.file(join(dirname(secondGitDirectory), ".maestro", "store.db")).exists(),
     ).toBeTrue();
 
     const brokenRepo = join(fixture.root, "broken-git-indirection");
@@ -123,7 +123,7 @@ test("B3.3 shared stores stay isolated between repositories", async () => {
     await writeFile(join(brokenRepo, ".git"), "gitdir: /definitely/missing/maestro-git-dir\n");
     const broken = await runCliAt(fixture, brokenRepo, ["work", "list"]);
     expect(broken.exitCode).not.toBe(0);
-    expect(await Bun.file(join(brokenRepo, ".maestro", "maestro.db")).exists()).toBeFalse();
+    expect(await Bun.file(join(brokenRepo, ".maestro", "store.db")).exists()).toBeFalse();
 
     const outsideRepo = join(fixture.root, "outside-git-at-filesystem-boundary");
     const fakeBin = join(fixture.root, "fake-git-bin");
@@ -147,7 +147,7 @@ test("B3.3 shared stores stay isolated between repositories", async () => {
       PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
     });
     expect(filesystemBoundary.exitCode).toBe(0);
-    expect(await Bun.file(join(outsideRepo, ".maestro", "maestro.db")).exists()).toBeTrue();
+    expect(await Bun.file(join(outsideRepo, ".maestro", "store.db")).exists()).toBeTrue();
   });
 });
 
@@ -157,7 +157,7 @@ test("B3.4 a linked-worktree private store is silent on commands, reported by do
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCliAt(fixture, worktree, ["install"], { PATH: path })).exitCode).toBe(0);
 
-    const privateStore = join(worktree, ".maestro", "maestro.db");
+    const privateStore = join(worktree, ".maestro", "store.db");
     const original = "stage-one-private-store";
     await writeFile(privateStore, original);
 

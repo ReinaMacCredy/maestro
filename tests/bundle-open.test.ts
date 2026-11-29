@@ -17,7 +17,7 @@ test("bundle open --work refuses an id the work table does not hold, an old slp_
     await initializeGitRepository(fixture.repo);
     expect((await runCli(fixture, ["work", "add", "plain item"])).exitCode).toBe(0);
     const slpWorkId = "w7";
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"));
     database.exec("CREATE TABLE slp_work (id TEXT PRIMARY KEY)");
     database.query("INSERT INTO slp_work VALUES (?)").run(slpWorkId);
     database.close();
@@ -40,7 +40,7 @@ test("bundle open migrates a legacy bundle_work away from the work(id) foreign k
 
     // Put the pre-F4 schema back, rows and all, so the migration has something
     // to rebuild the way a store written before this change holds it.
-    const databasePath = join(fixture.repo, ".maestro", "maestro.db");
+    const databasePath = join(fixture.repo, ".maestro", "store.db");
     let database = new Database(databasePath);
     database.exec("PRAGMA foreign_keys = OFF");
     database.exec("ALTER TABLE bundle_work RENAME TO bundle_work_old");
@@ -179,7 +179,7 @@ test("bundle check prints one OK line for a clean plan, before and after verify 
 test("a bundle stored as paused still appears in bundle list and bundle show (d889)", async () => {
   await withFixture(async (fixture) => {
     expect((await runCli(fixture, ["bundle", "open", "slice"])).exitCode).toBe(0);
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"));
     try {
       database.run("UPDATE bundles SET paused_at = '2026-01-01T00:00:00.000Z' WHERE id = 'slice'");
     } finally {
@@ -248,7 +248,7 @@ test("a linked id absent from the work table, such as a finished slp card, does 
     const parent = idFrom(await runCli(fixture, ["work", "add", "feature", "--kind", "feature"]));
     const workId = idFrom(await runCli(fixture, ["work", "add", "only", "--parent", parent]));
     expect((await runCli(fixture, ["bundle", "open", "plan", "--work", workId])).exitCode).toBe(0);
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"));
     try {
       database.exec("CREATE TABLE slp_work (id TEXT PRIMARY KEY, state TEXT)");
       database.run("INSERT INTO slp_work VALUES ('w737', 'DONE')");
@@ -270,7 +270,7 @@ test("bundle list shows active bundles, most recently updated first, and counts 
       expect((await runCli(fixture, ["bundle", "open", id])).exitCode).toBe(0);
     }
     expect((await runCli(fixture, ["bundle", "close", "gone"])).exitCode).toBe(0);
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"));
     try {
       database.run("UPDATE bundles SET updated_at = '2026-01-01T00:00:00.000Z' WHERE id = 'older'");
     } finally {

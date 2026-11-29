@@ -35,7 +35,7 @@ function seed(path: string): void {
 
 test("an invocation leaves the search rows of terms and archived bundles as they were written", async () => {
   await withFixture(async (fixture) => {
-    const store = join(fixture.repo, ".maestro", "maestro.db");
+    const store = join(fixture.repo, ".maestro", "store.db");
     expect((await runCli(fixture, ["work", "add", "seed the store"])).exitCode).toBe(0);
     seed(store);
     const before = searchRows(store);
@@ -49,7 +49,7 @@ test("an invocation leaves the search rows of terms and archived bundles as they
 
 test("a search index rebuild keeps the rows of terms and archived bundles findable", async () => {
   await withFixture(async (fixture) => {
-    const store = join(fixture.repo, ".maestro", "maestro.db");
+    const store = join(fixture.repo, ".maestro", "store.db");
     expect((await runCli(fixture, ["work", "add", "seed the store"])).exitCode).toBe(0);
     seed(store);
     const database = new Database(store, { readwrite: true });

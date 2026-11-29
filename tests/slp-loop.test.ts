@@ -25,7 +25,7 @@ async function addFailedNotes(fixture: Fixture, workId: string): Promise<void> {
 }
 
 function loopDatabase(fixture: Fixture): Database {
-  return new Database(join(fixture.repo, ".maestro", "maestro.db"));
+  return new Database(join(fixture.repo, ".maestro", "store.db"));
 }
 
 function insertLegacyCard(database: Database, id: string, title: string): void {

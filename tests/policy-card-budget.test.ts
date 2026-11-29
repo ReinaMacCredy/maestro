@@ -187,7 +187,7 @@ test("479 cancelling a parent cascades through mutable descendants and frees the
     expect((await add(fixture, "freed slot three")).exitCode).toBe(0);
     expect((await add(fixture, "blocked after three freed slots")).exitCode).not.toBe(0);
 
-    const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), {
+    const database = new Database(join(fixture.repo, ".maestro", "store.db"), {
       readonly: true,
     });
     const events = database

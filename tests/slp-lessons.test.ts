@@ -23,7 +23,7 @@ interface LessonRow {
 }
 
 function lessons(fixture: Fixture): LessonRow[] {
-  const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+  const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
   try {
     return database.query<LessonRow, []>("SELECT * FROM lessons ORDER BY id").all();
   } finally {
@@ -178,7 +178,7 @@ test("547 a lesson carries evidence and a project from another store as written 
 });
 
 function backdate(fixture: Fixture, id: string, days: number): void {
-  const database = new Database(join(fixture.repo, ".maestro", "maestro.db"));
+  const database = new Database(join(fixture.repo, ".maestro", "store.db"));
   try {
     const when = new Date(Date.now() - days * 24 * 60 * 60_000).toISOString();
     database.query("UPDATE lessons SET created_at = ? WHERE id = ?").run(when, id);

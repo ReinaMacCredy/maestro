@@ -37,7 +37,7 @@ test("601 memory list|show read the Hub from a project cwd; doctor, not the Sess
     expect(show.exitCode).toBe(0);
     expect(show.stdout).toContain("First fact");
     // The project store's own memory_facts table is empty; the read went to the Hub file.
-    const local = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+    const local = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
     expect(local.query("SELECT COUNT(*) AS n FROM memory_facts").get()).toEqual({ n: 0 });
     local.close();
 
@@ -95,7 +95,7 @@ test("681 doctor prints LESSONS_PENDING and the session brief does not; REPEATED
       expect(brief.stdout).toContain(`attention REPEATED_FAILURE work ${failing}`);
     }
     const raised = () => {
-      const database = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+      const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
       try {
         return {
           events: database.query("SELECT COUNT(*) AS n FROM event_log WHERE type = 'attention.raise' AND payload LIKE '%LESSONS_PENDING%'").get(),
@@ -198,7 +198,7 @@ test("608 a stale Hub search index names the cause and the remedy", async () => 
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     expect((await runCliAt(fixture, room, ["decision", "draft", "Seat leases expire", "--rationale", "hub"], session)).exitCode).toBe(0);
-    const database = new Database(join(room, ".maestro", "maestro.db"));
+    const database = new Database(join(room, ".maestro", "store.db"));
     database.run("DELETE FROM search_index_state");
     database.close();
     const stale = await runCli(fixture, ["search", "Seat", "--json"]);
@@ -218,7 +218,7 @@ test("635 memory ingest|retract|render write the Hub from a project cwd through 
     expect(JSON.parse(ingested.stdout).data.counts).toEqual({ promoted: 1, updated: 0, skipped: 0, refused: 0 });
     const plain = await runCli(fixture, ["memory", "ingest"], session);
     expect(plain.stdout).toContain("promoted 0, updated 0, skipped 1, refused 0 (1 facts from");
-    const local = new Database(join(fixture.repo, ".maestro", "maestro.db"), { readonly: true });
+    const local = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
     expect(local.query("SELECT COUNT(*) AS n FROM memory_facts").get()).toEqual({ n: 0 });
     local.close();
     expect((await runCliAt(fixture, room, ["memory", "show", "three"])).stdout).toContain("Third fact");
