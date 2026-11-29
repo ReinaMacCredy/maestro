@@ -36,7 +36,7 @@ maestro version
 
 Install copies the runtime to `~/.maestro/runtime`, writes the shim at
 `~/.local/bin/maestro`, records the source checkout in `~/.maestro/source.json`,
-and wires the current repository. It also creates the Hub room at `~/maestro`:
+and wires the current repository. It also creates the Hub at `~/maestro`:
 a folder that holds the shared method `~/maestro/WORKFLOW.md`, the list of
 registered repositories, and seven skills under `~/maestro/skills`
 (`maestro-bundle`, `maestro-design`, `maestro-work`, `maestro-verify`,
@@ -49,32 +49,31 @@ manage.
   unreachable source and changes nothing in that case.
 - `maestro uninstall` removes Maestro's hooks, settings keys, and managed
   blocks from the current repository. It keeps repository data, the runtime,
-  the shim, and the Hub room.
+  the shim, and the Hub.
 - `maestro doctor` checks the shim, runtime, source, repository wiring,
   permissions, and store access without changing them. When a repair is
   mechanical, it names the command to run.
 
 ## Track one piece of work
 
-A work item (a card) is one bounded task with an id such as `w1`. This is the
+A work item is one bounded task with an id such as `w1`. This is the
 whole loop:
 
 ```sh
-maestro work add "Fix the CSV parser" --start
+maestro work add "Fix the CSV parser"
 maestro work done w1 --check "bun test tests/csv.test.ts"
 maestro work list
 ```
 
-- `work add "<title>" --start` creates the card and marks it active in one
-  command. Without `--start` the card is created open.
+- `work add "<title>"` creates open work, which is worked on directly; there
+  is no start step.
 - `work done <id> --check "<command>"` runs the command in the repository root
   and records its exit code, duration, commit, and whether the tree was clean.
-  A failing check is recorded and the card still closes. `--evidence "<text>"`
-  records plain text instead and is shown as `proof kind: text`.
-- `work list` prints open and active cards with their blockers, gates, and the
-  age of each active card's last event, then one line that counts done and
-  cancelled cards. `--all` lists every card; `--parent <id>` lists one
-  card's children.
+  A failing check leaves the work open and records a failed note.
+  `--proof "<text>"` records plain text instead when no command can show it.
+- `work list` prints open work items with the gate that holds each parent,
+  then one line that counts done and cancelled work items. `--all` lists
+  every work item; `--parent <id>` lists one work item's children.
 
 A decision records a choice and why it was made:
 
@@ -83,16 +82,17 @@ maestro decision add "Keep LF line endings" --rationale "one format for every fi
 ```
 
 `decision add` records and locks the choice in one command. When a choice
-must wait for the owner, write it with `decision draft --needs-owner` and lock
-it later with `decision lock`.
+must wait for the owner, write it with `decision draft`; it waits on the owner
+until `decision lock` locks it.
 
-A bundle is for high-risk scope, coordinated writers, or a user's request, never
-for a session change alone: a folder with `SPEC.md`, `NOTES.md`, and
-`VERIFY.md` under `.maestro/bundle/<id>`. Open it with
-`maestro bundle open <id> --work <work-id>`. When `work done` closes the last
-open card linked to the bundle, the bundle archives itself and reports any
-VERIFY row that has no result. `bundle close <id>` archives one by hand, and
-`bundle check <id>` fails when a SPEC unit has no VERIFY row.
+A topic's `SPEC.md` and `VERIFY.md` are for high-risk scope, coordinated
+writers, or a user's request, never for a session change alone: they sit in a
+folder under `.maestro/topic/<slug>`. Open it with
+`maestro topic open <slug> --work <work-id>`, which never writes over a file.
+When `work done` closes the last open work item linked to an open topic, the
+topic closes itself and reports any VERIFY row that has no result.
+`topic close <slug>` closes one by hand, and `topic check <slug>` fails when
+a SPEC unit has no VERIFY row.
 
 Claims about a change name the layer they were proven at: `source`,
 `artifact`, `installed`, `live`, or `journey`. A claim stops at the last layer
@@ -111,15 +111,15 @@ Empty required arguments are refused.
   SPEC.md and a VERIFY.md; the resume source is the checkpoint on work, and
   NOTES.md in a topic folder is a free file.
 - Attention signals are printed where they apply, in the session brief and in
-  `maestro work done`, and `maestro brief` summarizes every registered
-  repository.
-- `maestro search` finds work, decisions, notes, terms, bundles, and memory
-  facts here and in the Hub room.
+  `maestro work done`, and `maestro brief` lists the decisions that wait on
+  the owner in every registered repository.
+- `maestro search` finds work, work notes, decisions, and active memory facts
+  here and in the Hub.
 - A correction to maestro is a finding in the session report; the owner
   decides whether it becomes work in the maestro repository.
 - The glossary is retired, so define a word where it is used, and
   `maestro memory ingest|list|show|retract|render` runs the global memory in
-  the Hub room.
+  the Hub.
 - `maestro topic path|list` keeps files an agent makes while researching in
   `.maestro/topic`, outside Git.
 - `maestro recipe list|show` serves methods, and
@@ -132,13 +132,14 @@ Run `maestro help` for every verb and `maestro <verb> --help` for its flags.
 
 ## Attention and brief
 
-`maestro attention` reads the store when you call it and reports three
-things: a draft decision that waits on the owner, lessons that are still
-pending, and work that keeps failing. It records nothing and runs no daemon.
+Attention signals are printed where they apply. The session brief names each
+decision that waits on the owner, and `maestro work done` tells you to stop
+and report to the owner from the third failed attempt recorded on one work
+item. No daemon runs for them.
 
 `maestro brief` opens each repository listed in `~/maestro/registry` without
-changing it and reports only what needs attention. When nothing does, it says
-so in one line.
+changing it and lists the decisions that wait on the owner. When none does, it
+says so in one line.
 
 ## Read-only mode
 
@@ -151,29 +152,30 @@ this mode with `*`.
 
 `maestro install` writes hooks for Claude Code and Codex and merges only
 Maestro's own entries. On `SessionStart` and `UserPromptSubmit` the hook
-prints a short brief: how to add and close tracked work, the next step of the
-active cards checkpointed most recently, and where the playbooks are. Install
+prints a short brief; the `SessionStart` one names how to add, resume, and
+close tracked work, the next step of the open work items checkpointed most
+recently, the decisions that wait on the owner, and where the rules are. Install
 adds nothing to `CLAUDE.md` or `AGENTS.md`. `maestro mcp serve` delivers the
 same brief through MCP and offers no tools.
 
 ## Recipes, skills, and plugins
 
-`maestro recipe list` names every shipped recipe. Most are playbooks: the
-steps for one kind of task, such as `bug-fix`, `feature`, or `review`.
-`~/maestro/WORKFLOW.md` says which playbook fits which task.
+`maestro recipe list` names every shipped recipe. Most give the steps for
+one kind of task, such as `bug-fix`, `feature`, or `review`.
+`~/maestro/WORKFLOW.md` says which recipe fits which task.
 
 `maestro plugin list` shows the built-in plugins. Two policy gates are on by
-default: `policy-proof` (`work done` needs a check, evidence, or a claim with
-proof) and `policy-breakdown` (a card whose write-like children are still
-open cannot be started or finished). `policy-card-budget` and `policy-auto-pr` are off until you enable
-them.
+default: `policy-proof` (`work done` needs `--check "<command>"` or
+`--proof "<text>"`) and `policy-breakdown` (every open child holds its
+parent; the parent closes when every child is done or cancelled).
+`policy-work-budget` and `policy-auto-pr` are off until you enable them.
 
 ## Rust-era data
 
 The last Rust stores are kept under `legacy/rust/`; see
-[`legacy/rust/README.md`](legacy/rust/README.md). A store that holds imported
-Rust-era cards keeps them readable through `maestro search` and
-`maestro legacy show <id>`.
+[`legacy/rust/README.md`](legacy/rust/README.md). Imported Rust-era records
+stay in the older store file `.maestro/maestro.db`, which this build never
+writes; its own store is `.maestro/store.db`.
 
 ## Contributing, security, and license
 

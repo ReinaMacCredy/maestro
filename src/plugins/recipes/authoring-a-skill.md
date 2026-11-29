@@ -8,8 +8,8 @@ authoring-a-skill playbook (Lauren Tan, MIT; notice in THIRD_PARTY.md).
 
 1. Pick the route by the kind of skill.
    - An edit to an existing skill maestro ships (`src/plugins/skills/maestro-*`
-     in the maestro repository) is a doctrine edit. File the correction with
-     `maestro lesson file`, make the smallest edit that would have prevented
+     in the maestro repository) is a doctrine edit. Name the correction as a finding in
+     the session report, make the smallest edit that would have prevented
      it, run `bun test tests/scenario-golden.test.ts` and every suite that
      asserts the changed text, and have a separate reviewer challenge the
      edit, on top of the checks in step 4.

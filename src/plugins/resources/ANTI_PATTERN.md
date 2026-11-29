@@ -1,11 +1,11 @@
 # Anti-patterns
 
 Eight named failure shapes of multi-agent work: the first seven from the
-owner's giáo án walk of 2026-09-16 (room d138), the eighth, parachute, from
+owner's giáo án walk of 2026-09-16, the eighth, parachute, from
 vhlam's article on multi-agent orchestration the owner adopted on 2026-09-28
 (https://vhlam.com). They are
 vocabulary, not gates: nothing in maestro refuses an operation because a name
-below fits. A filed lesson names the pattern it shows when one fits, so
+below fits. A finding names the pattern it shows when one fits, so
 corrections that rhyme collect under one word instead of eight descriptions.
 
 Each entry gives the definition, what it looks like in maestro, and the
@@ -38,7 +38,7 @@ In maestro: a `BLOCKED` handback on a technical fork the seat's own mandate
 says it decides; a handback that reports a gate as unrunnable without naming
 the property it could not prove.
 
-evidence: room lesson l20 - five contracts named "the suite green under
+evidence: five contracts named "the suite green under
 DEVELOPER_DIR" as their acceptance clause, a later ruling made that mechanism
 unavailable to every seat, and because acceptance never changes all five became
 unacceptable however good the work was. The retired team pack then required an
@@ -72,10 +72,10 @@ In maestro: opening a seat on a smaller model to save quota; running a
 writing sub-agent below the strongest model (code is written on Opus);
 passing a sub-agent's report through without reviewing its diff.
 
-evidence: room d130 and d132 - every seat of the cleanup and improver
+evidence: every seat of the cleanup and improver
 generations of the retired team pack ran on Opus, never Fable, because a refactor's holder and the doctrine
 edits every seat reads warrant the strongest model; the Codex-quota pressure
-that prompted the question did not move the ruling. Room d135 drew the line by
+that prompted the question did not move the ruling. A later ruling drew the line by
 capability instead (sub-agents only scout); the pstack port (d860, d868) moved
 it back to the model and the review: a sub-agent writes on the strongest
 model, named in the call, and the seat or main chat that holds the item reviews every diff.
@@ -119,7 +119,7 @@ In maestro: a queue sorted by tag rather than by dependency; an item argued for
 by its letter rather than by what waits on it.
 
 evidence: not yet seen here, and maestro has no priority field by design. Work
-carries a title, a kind and a state; ordering lives in the acceptance text and
+carries a title and a state; ordering lives in the acceptance text and
 in what a writer is actually blocked on.
 
 ## parachute

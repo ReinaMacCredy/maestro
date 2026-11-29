@@ -19,7 +19,7 @@ workflow policy.
 Plugins add verbs and optional gates. Every plugin is built in; repository
 entries in `.maestro/config` turn one on or off without changing the kernel.
 The default configuration enables the proof and breakdown gates and leaves
-the card budget and the delivery grant off.
+the work budget and the delivery grant off.
 
 ## Recipes and skills
 
@@ -31,9 +31,9 @@ maestro recipe list
 maestro recipe show bug-fix
 ```
 
-Most recipes are playbooks, the steps for one kind of task, and
-`~/maestro/WORKFLOW.md` names the playbook that fits each kind of task. The
-seven installed skills cover bundle routing, design, the delegation contract,
-verification, councils, and the read-only coach and questionnaire
-engagements. They add working depth without moving policy vocabulary into the
-kernel.
+Most recipes give the steps for one kind of task, and
+`~/maestro/WORKFLOW.md` names the recipe that fits each kind of task. The
+seven installed skills cover how much to record for a piece of work, design,
+the delegation contract, verification, councils, and the read-only coach and
+questionnaire engagements. They add working depth without moving policy
+vocabulary into the kernel.

@@ -1,7 +1,7 @@
 # Feature
 
 Use this recipe for new or changed behavior, built from a named data shape.
-Multi-unit work in a Full bundle opens its SPEC `## Units` with
+Multi-unit work in a topic opens its SPEC `## Units` with
 `maestro recipe show multi-phase-plan`. Ported from pstack's feature playbook
 (Lauren Tan, MIT; notice in THIRD_PARTY.md).
 

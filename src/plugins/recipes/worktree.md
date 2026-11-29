@@ -54,7 +54,7 @@ gates are the review. They come from pstack's worktree-cleanup playbook
    branch is merged into the base its PRs target, not only `origin/HEAD`.
    When the goal is disk space, record `df -h /` first.
 2. A classification is advice, not permission. Cross-check every candidate
-   against what is live: `maestro work list` for active work and the age of its last event,
+   against what is live: `maestro work list` for open work,
    and the owner's word on which sessions are in use. A live
    session can own sibling worktrees whose names appear nowhere else. When the
    owner's set and your classification disagree, the owner's set wins.

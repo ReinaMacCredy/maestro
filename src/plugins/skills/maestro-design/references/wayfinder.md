@@ -23,13 +23,13 @@ in the map's notes, produce decisions, not deliverables.
 
 | Wayfinding | maestro |
 |---|---|
-| the map | a parent work item, `maestro work add "<destination>" --kind idea --acceptance "<what reaching the end looks like>"` |
-| a ticket | a child, `maestro work add "<question>" --parent <mapId> --kind research\|idea\|task` |
-| blocking | `--blocked-by <ticketId>` on the child (repeatable), or `maestro work block <ticketId> --by <ticketId>` once both exist |
-| the frontier | `maestro work list --parent <mapId>`: the open children that show no `blocked by` |
-| claim | `maestro work start <ticketId>` marks the ticket active |
-| resolve | `maestro decision add ... --work <ticketId>`, then `maestro work done <ticketId> --claim "<answer>" --proof "<evidence>"` |
-| decisions so far | `maestro work show <mapId>` lists the closed children; `maestro bundle show` renders their decisions |
+| the map | a parent work item, `maestro work add "<destination>" --acceptance "<what reaching the end looks like>"` |
+| a ticket | a child, `maestro work add "<question>" --parent <mapId>` |
+| ordering | the next line of the map's checkpoint, `maestro work note <mapId> --state "<text>" --next "<ticket>"` |
+| the frontier | `maestro work list --parent <mapId>`: the open children, in the order the map's checkpoint names |
+| claim | none: an open ticket is worked on directly; read it with `maestro work show <ticketId>` |
+| resolve | `maestro decision add ... --work <ticketId>`, then `maestro work done <ticketId> --proof "<answer, with its evidence>"` |
+| decisions so far | `maestro work show <mapId>` lists the closed children; `maestro work show <ticketId>` prints each one's decisions |
 | not yet specified | `maestro work note <mapId> "fog: <suspected question>"` |
 | out of scope | `maestro work cancel <ticketId> --reason "beyond the destination: <why>"` |
 
@@ -44,10 +44,10 @@ resolves through that live exchange; the agent never stands in for the
 human's side of it.
 
 - **research** (AFK): a fact outside the working directory that a decision
-  waits on. Resolved by the investigation playbook
+  waits on. Resolved by the investigation recipe
   (`maestro recipe show investigation`).
 - **prototype** (HITL): raise the fidelity of the discussion with a cheap,
-  concrete artifact to react to, via the prototype playbook
+  concrete artifact to react to, via the prototype recipe
   (`maestro recipe show prototype`); link
   the artifact from the ticket's note.
 - **grilling** (HITL): conversation. The default case; always with
@@ -96,7 +96,7 @@ a research ticket, or the end of the frontier.
    this surfaces no fog and the whole journey fits one session, you do not
    need a map: stop and ask the user how they would like to proceed.
 3. **Create the parent**, then the tickets you can specify now as children;
-   wire the edges with `maestro work block` once the ids exist. Fog goes into
+   name the order on the parent's checkpoint `--next` line once the ids exist. Fog goes into
    parent notes.
 4. **Fire the research agents** for each research ticket, in parallel.
 5. Stop. Charting is one session's work; it resolves nothing by hand.
@@ -106,12 +106,12 @@ a research ticket, or the end of the frontier.
 1. `maestro work show <mapId>` for the low-resolution view, then
    `maestro work list --parent <mapId>` for the frontier.
 2. Choose the ticket: the one the user named, else the first frontier ticket.
-   `maestro work start` it before any work.
+   There is no start step: an open ticket is worked on directly.
 3. Resolve it, zooming into related or closed tickets on demand.
 4. Record the resolution as a locked decision and close the ticket with the
-   answer as its claim.
+   answer as its proof.
 5. Add newly surfaced tickets, graduate fog, cancel anything the answer shows
    sits beyond the destination, and update tickets the decision invalidates.
 
-Other sessions may be working unblocked tickets in parallel; `maestro work
-list` shows which tickets are active, so take an open one.
+Other sessions may be working tickets in parallel; `maestro work
+list --parent <mapId>` shows the open ones, so take an open one.

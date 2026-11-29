@@ -1,6 +1,6 @@
 # Opening a PR
 
-Use this recipe as the deliver step that ends every code playbook. It finds
+Use this recipe as the deliver step that ends every code recipe. It finds
 the delivery grant, then commits, pushes the work branch and opens a ready PR
 only as far as that grant reaches. Ported from pstack's opening-a-pr playbook
 (Lauren Tan, MIT; notice in THIRD_PARTY.md).
@@ -14,9 +14,9 @@ A delivery grant exists in two cases only
   prints a `delivery grant:` line, and `maestro plugin list` shows the policy
   active. The owner enables it with `maestro plugin enable policy-auto-pr`.
   An agent never enables it for itself.
-- The owner's words in this session grant commit and PR. Quote them in a work
-  note on the active item before the first commit, with
-  `maestro work note <id> "grant: <owner quote>"`.
+- The owner's words in this session grant commit and PR. Quote them as the
+  open item's authority before the first commit, with
+  `maestro work note <id> --authority "<owner quote>"`.
 
 A grant covers commits, the push of the work branch, and opening the PR.
 Merge, tag and release stay owner gates under every grant, and so does every
@@ -25,8 +25,8 @@ re-runs, proceed without asking.
 
 ## Steps
 
-1. Find the grant (The grant above). Record an owner-words grant as a
-   `grant:` work note before any commit.
+1. Find the grant (The grant above). Record an owner-words grant as the
+   item's authority before any commit.
 2. Work from a git worktree off the default branch
    (`maestro recipe show worktree`). Writing delegates inherit it. Two
    writers on one branch each get their own worktree. Leave unrelated dirty
@@ -148,5 +148,5 @@ and in babysit that hold babysitting until a whole stack is built.
 
 ## Reply
 
-Name the grant used, the policy or the quoted `grant:` note. Give each PR
+Name the grant used, the policy or the quoted authority. Give each PR
 URL with its read-back state, or the pending gate the owner holds.

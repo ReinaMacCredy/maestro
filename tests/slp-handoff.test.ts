@@ -62,5 +62,5 @@ test("172 [lint] the method-skill roster points handoffs at maestro handoff", as
   ]);
 
   const skill = await Bun.file(join(root, "maestro-bundle", "SKILL.md")).text();
-  expect(skill).toContain("run `maestro handoff <bundle-id>`: it renders NOTES.md from the store, refreshes what it rendered and keeps hand-edited sections");
+  expect(skill).toContain("Write the checkpoint on the work item first: `maestro work show <id>` reads it back to the next session.");
 });

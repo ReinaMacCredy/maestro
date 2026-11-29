@@ -11,10 +11,11 @@ and merges only Maestro's own entries into each harness's settings.
 current brief. No hook sends mail or prompts another agent.
 
 The brief is short. It reaches one harness process once, whichever transport
-speaks first. It names how to add and close tracked work
-(`maestro work add "<title>" --start`, `maestro work done <id> --check
-"<command>"`), the next step of the active cards checkpointed most recently,
-any attention findings, and where the playbooks are. Print it yourself with:
+speaks first. It names how to add, resume and close tracked work
+(`maestro work add "<title>"`, `maestro work show <id>`, `maestro work done
+<id> --check "<command>"` or `--proof "<text>"`), the next step of the open
+work items checkpointed most recently, the decisions that wait on the owner,
+and where the rules are. Print it yourself with:
 
 ```sh
 maestro brief --session

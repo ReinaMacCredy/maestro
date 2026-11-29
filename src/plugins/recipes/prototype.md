@@ -67,15 +67,17 @@ approach away and try another.
 6. Present alternatives, tradeoffs, and a recommendation. The output is the
    decision plus the throwaway artifact, not shippable code. Hand the chosen
    direction to `maestro recipe show feature` for the real build.
-   - A verdict that settles a durable choice is recorded with
-     `maestro decision add "<choice>" --rationale "<observed evidence and prototype path>" --work <id>`.
+   - A verdict that settles a durable choice binding beyond one topic, or
+     superseding an earlier ruling, is recorded with
+     `maestro decision add "<choice>" --rationale "<observed evidence and prototype path>" --work <id>`;
+     the owner's pick inside one feature goes in its topic's DECISIONS.md.
    - Only a decision-encoding fragment (a schema, a reducer, a type shape) may
-     enter a locked decision or a bundle's SPEC.md.
-   - Porting the prototype is production work, routed by tier
-     (`~/maestro/WORKFLOW.md#tiers`). The prototype never merges as-is. "Ship it
+     enter a locked decision or a topic's SPEC.md.
+   - Porting the prototype is production work, routed by record depth
+     (`~/maestro/WORKFLOW.md#record-depth`). The prototype never merges as-is. "Ship it
      as-is" waives the rewrite, not the route.
    - A prototype that is deployed or relied on in real work is no longer
-     throwaway. Say so, and route its next change by tier.
+     throwaway. Say so, and route its next change by record depth.
 
 ## Reply
 

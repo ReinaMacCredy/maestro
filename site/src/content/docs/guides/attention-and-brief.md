@@ -1,31 +1,32 @@
 ---
 title: Attention and brief
-description: Find what needs a person in one repository or across every registered repository.
+description: Where attention signals print in one repository, and how to list the decisions that wait on the owner across every registered repository.
 ---
 
-`attention` reads one repository's store and `brief` reads every registered
-repository. Both compute their answer when you call them; neither runs in the
-background, prompts an agent, or changes work.
+Attention signals are printed where they apply: the session brief and
+`maestro work done`. `brief` reads every registered repository. Each computes
+its answer when it runs; none runs in the background or prompts an agent, and
+`brief` changes no work.
 
-## Attention
+## Attention signals
 
 ```sh
-maestro attention
-maestro attention --json
+maestro brief --session
+maestro work done <id> --check "<command>"
 ```
 
-Attention reports three kinds of finding:
+Each signal prints in one place:
 
-| Kind | When it appears |
+| Signal | Where it prints |
 | --- | --- |
-| `HUMAN_DECISION_REQUIRED` | A draft decision marked `--needs-owner` is linked to an unfinished work item. |
-| `LESSONS_PENDING` | Lessons filed with `maestro lesson file` have not been processed. |
-| `REPEATED_FAILURE` | An unfinished work item has three or more notes starting `failed: ` since its latest start. |
+| A decision waits on the owner | The session brief prints `<id> waits on the owner: <text>` for up to three, then names `maestro decision list --state waiting` for the rest. |
+| Open work carries a checkpoint | The session brief prints `<id> next: <next step>` for up to three open work items, the most recently checkpointed first. |
+| Work keeps failing | A failing `maestro work done <id> --check` prints `<id> stays open: check exited N`; from the third failed note on one item it adds `stop and report to the owner before another attempt`. `maestro work note <id> --failed "<text>"` records a failed attempt by hand. |
 
-Each finding names the smallest next command, such as
-`maestro decision show <id>`. When there is nothing to report, attention says
-`no attention findings`. The SessionStart brief carries every kind except
-`LESSONS_PENDING`, which `maestro doctor` prints.
+A failing check names the next command, `maestro work done <id> --proof
+"<text>"` when no command can show the result. A correction to maestro itself
+is a finding in the session report; the owner decides whether it becomes work
+in the maestro repository.
 
 ## Brief
 
@@ -35,10 +36,10 @@ maestro brief --session
 ```
 
 `maestro brief` reads the registry in `~/maestro/registry`, opens each
-repository's store without changing it, and reports only what needs
-attention. A missing repository is named and skipped. When every repository
-is fine, the brief says so in one line. `maestro install` registers the
-repository it runs in, and `maestro room forget <path>` removes one.
+repository's store without changing it, and lists the decisions that wait on
+the owner. A missing repository is named and skipped. When no decision waits,
+the brief says so in one line. `maestro install` registers the
+repository it runs in, and `maestro hub forget <path>` removes one.
 
 `maestro brief --session` prints the SessionStart brief, the text
 the hooks and `maestro mcp serve` deliver.

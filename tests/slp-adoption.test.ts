@@ -83,7 +83,7 @@ test("134 install materializes layered proof, failed traces, learning, and triag
       "NOT TESTED",
       "Assumptions not verified",
       "Residual risks",
-      '"failed: ',
+      '--failed "',
     ]) {
       expect(skill).toContain(required);
     }

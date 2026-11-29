@@ -3,7 +3,7 @@ title: Maestro
 description: A local record of work, decisions, and proof for people and coding agents.
 template: splash
 hero:
-  tagline: Track work, record decisions, and close each card with proof, in a store that lives in your repository.
+  tagline: Track work, record decisions, and close each work item with proof, in a store that lives in your repository.
   actions:
     - text: Install Maestro
       link: /getting-started/install/
@@ -20,15 +20,16 @@ and write it through one command, `maestro`.
 
 ## At a glance
 
-- A work item (a card) is one bounded task. `maestro work add "<title>"
-  --start` creates it and marks it active, and `maestro work done <id> --check
+- A work item is one bounded task. `maestro work add "<title>"` creates it
+  open, to be worked on directly, and `maestro work done <id> --check
   "<command>"` closes it with the result of a command Maestro runs.
-- `maestro work list` shows what is open, what is active, and what blocks it.
+- `maestro work list` shows what is open and the gate that holds each parent.
 - `maestro decision add "<text>" --rationale "<why>"` records a settled
   choice in one command.
-- A bundle (`SPEC.md`, `NOTES.md`, `VERIFY.md`) carries high-risk scope,
-  coordinated writers, or work the user asks to bundle, never a session change
-  alone, and archives itself when its last card is done.
+- A topic's `SPEC.md` and `VERIFY.md` (`maestro topic open <slug>`) carry
+  high-risk scope, coordinated writers, or work the user asks for, never a
+  session change alone, and the topic closes itself when its last work item is
+  done.
 - Recipes and skills are methods in Markdown that agents read on demand.
 
 Start with [Install](/getting-started/install/) and the

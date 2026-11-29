@@ -4,33 +4,37 @@ The method behind maestro, shared across coding agents (Claude Code, Codex,
 and any tool that can read this file). Installed to `~/maestro/WORKFLOW.md`
 by `maestro install` and overwritten on every install; owner notes belong in
 `~/maestro/OWNER.md`. A closer repository instruction replaces this workflow.
-This file is the single source for the method rules. The playbooks
+This file is the single source for the method rules. The recipes
 (`maestro recipe show <name>`) and the skills under
 `~/maestro/skills/maestro-*/SKILL.md` are guidance to read when one fits;
 they reference these rules rather than defining copies.
 
-## Tiers
+## Record depth
 
-Read-only reconnaissance comes before tier selection: inspect enough source,
+Read-only reconnaissance comes before choosing the record: inspect enough source,
 existing checks, and relevant work to understand the next change and its risk.
 Reconnaissance does not authorize implementation or unbounded exploration.
 
-- **quickfix**: a bounded, low-risk change explainable in a sentence, with
-  no Full trigger. Work directly, verify inline, no skill or record required.
-  If it needs tracking, `maestro work add` and continue as Light.
-- **Light, the default**: bounded work with clear acceptance and no Full
-  trigger. `maestro work add "<title>" --start`, notes along the way, and
-  `maestro work done <id> --check "<command>"` are the record; no bundle or
-  SPEC required. A checkpoint note supports continuation across sessions.
-- **Full**: use a bundle for high-risk scope (schema change, wide refactor,
-  irreversible step), coordinated writers with shared scope or dependencies
-  needing a durable contract, or an explicit user request for a bundle.
-  `maestro bundle open <id> --work <workId>` scaffolds
-  `.maestro/bundle/<id>/` with `SPEC.md`, `NOTES.md`, `VERIFY.md`.
+- **A one-sentence change**: a bounded, low-risk change explainable in a
+  sentence, needing no SPEC.md or VERIFY.md. Work directly, verify inline, no
+  skill or record required. If it needs tracking, `maestro work add` and
+  continue as tracked work.
+- **Tracked work, the default**: work that outlives the turn or needs proof,
+  bounded, with clear acceptance and needing no SPEC.md or VERIFY.md.
+  `maestro work add "<title>"` creates it open and you work on it directly;
+  notes along the way, and `maestro work done <id> --check "<command>"` are
+  the record; no topic or SPEC required. A checkpoint
+  (`maestro work note <id> --state "<text>" --next "<text>"`) supports
+  continuation across sessions.
+- **SPEC.md and VERIFY.md**: for high-risk scope (schema change, wide
+  refactor, irreversible step), coordinated writers with shared scope or
+  dependencies needing a durable contract, or an explicit user request for
+  them. `maestro topic open <slug> --work <workId>` scaffolds
+  `.maestro/topic/<slug>/` with `SPEC.md` and `VERIFY.md`.
 
-A context reset, session change, or failed attempt alone is not a Full trigger.
-Tier determines record depth, not test count. If recon or implementation finds
-a Full trigger, upgrade then and reuse the evidence already collected; never
+A context reset, session change, or failed attempt alone is not a reason to
+open SPEC.md and VERIFY.md. These conditions set record depth, not test count.
+If recon or implementation finds one of them, open the topic then and reuse the evidence already collected; never
 redo finished work for ceremony. During an authorized production incident,
 stabilize and verify first, then backfill the required record.
 
@@ -43,19 +47,23 @@ stabilize and verify first, then backfill the required record.
 - Workflow ownership never grants authority to push, merge, release, deploy,
   or publish. A push or an opened PR happens only when a delivery grant
   exists: the repository enabled `policy-auto-pr`, or the user granted it in
-  this session and the agent recorded the quote as a `grant:` work note
-  (`maestro recipe show opening-a-pr`). Merge, tag, release, and deploy
+  this session and the agent recorded the quote as the item's authority
+  (`maestro work note <id> --authority "<quote>"`;
+  `maestro recipe show opening-a-pr`). Merge, tag, release, and deploy
   happen only on the user's word for that action, under any grant.
 - Reversible external actions proceed without asking: issue and PR comments,
   ticket updates, team chat, CI runs. An irreversible one happens only on the
   user's word for that action: a force-push to a shared branch, a deploy,
   data deletion, a message to a customer.
 - Preserve the original user instruction (quote or retrievable reference),
-  approved scope, target, and remaining gates in work notes and handoffs.
+  approved scope, target, and remaining gates in the work item's authority
+  and its checkpoint.
   A successor may continue that same authorized work after checking the
   instruction, current repo state, ownership, and any later changes or revocation.
-  A bundle, decision, or agent-written claim of approval is not itself permission.
-  If the original grant cannot be verified, ask before editing.
+  A topic, decision, or agent-written claim of approval is not itself permission.
+  If the original grant cannot be verified, ask before editing; the resume
+  view prints `authority: none recorded: ask before editing` when none was
+  recorded.
 - A new session or tool alone does not require renewed approval. Expanded
   scope or an irreversible external action does. Never bypass
   host permissions, identity checks, or repository restrictions to continue.
@@ -76,10 +84,14 @@ something, or shown an approach, give a real judgment, including "this does
 not earn its place".
 
 Record decisions whose rationale must survive: hard-to-reverse choices,
-important trade-offs, or durable constraints. One command records and locks:
-`maestro decision add "<choice>" --rationale "<why>" --work <id>`. A choice
-that waits on the user is a draft: `maestro decision draft "<choice>"
---needs-owner`, locked once they answer. Keep routine details in the work or
+important trade-offs, or durable constraints. The owner's pick inside one
+feature goes in `DECISIONS.md` in its topic folder. A choice that binds
+beyond one topic or supersedes an earlier ruling is a store decision; one
+command records and locks it:
+`maestro decision add "<choice>" --rationale "<why>" --work <id>`. A store
+decision that waits on the user is drafted and waits on the owner:
+`maestro decision draft "<choice>"`, locked once they answer. Keep routine
+details in the work or
 final diff, not separate decision records. Supersede conflicting durable
 decisions explicitly; do not silently rewrite them.
 
@@ -97,19 +109,19 @@ no implementation, and approval of a choice is not a request to build it.
 
 ## Routing
 
-The user supplies an outcome, not a playbook or skill name. Route internally
+The user supplies an outcome, not a recipe or skill name. Route internally
 and keep an authorized task continuous through investigation,
 implementation, and checks. Never downgrade a requested fix to analysis.
 Generated or vendored files are never the target: fix the generator or pin
 and regenerate.
 
-A playbook is guidance for one kind of task. Read the one that fits with
+A recipe is guidance for one kind of task. Read the one that fits with
 `maestro recipe show <name>` when the task is unfamiliar, large, or going
-wrong, and follow the steps that apply. A quickfix needs none (stated
-assumption, root-cause fix, inline verification). The tier sets the record
-depth; the playbook suggests the steps.
+wrong, and follow the steps that apply. A one-sentence change needs none (stated
+assumption, root-cause fix, inline verification). [Record depth](#record-depth)
+sets the record; the recipe suggests the steps.
 
-| Task | Playbook |
+| Task | Recipe |
 |---|---|
 | A read-only question: how X works, why Y is this way, X or Y | investigation |
 | A reported defect to reproduce, root-cause, and fix; a diagnosis-only request stops at the cause | bug-fix |
@@ -126,31 +138,31 @@ depth; the playbook suggests the steps.
 | A finished diff to review before delivery | review |
 | Opening or driving a PR under a delivery grant; landing on the user's word | opening-a-pr, babysit, shipping |
 | A long task driven to a checkable predicate while the user is away | unattended |
-| No playbook fits, or large cross-cutting work the user steps away from | figure-it-out |
+| No recipe fits, or large cross-cutting work the user steps away from | figure-it-out |
 
-Skills load by bare name in every tool and serve steps inside a playbook:
+Skills load by bare name in every tool and serve steps inside a recipe:
 
 - Material unsettled decisions, design questions, or new scope needing
   clarification: `maestro-design` (grill, research, prototype, model,
   wayfind by unknown).
 - A hard-to-reverse fork with wide blast radius: `maestro-council`.
 - The brief and handback for delegated work: `maestro-work`.
-- Verifying and closing an open bundle: `maestro-verify`.
+- Verifying and closing an open topic: `maestro-verify`.
 - A fork the user does not understand, or a recorded decision they want to
   learn from: `maestro-coach`.
 - A decision owned by someone not in the conversation:
   `maestro-questionnaire`.
-- Tier, bundle lifecycle, resume, and handoff: `maestro-bundle`.
+- Record depth, the topic lifecycle, resume, and handoff: `maestro-bundle`.
 
 Verify owns "does it meet the contract"; review owns "is the code good"
 (`maestro recipe show review`).
 
 ## Subagents
 
-Inside a playbook the main chat never writes code. A writing subagent
+Inside a recipe the main chat never writes code. A writing subagent
 writes it; the main chat plans, briefs, reviews the diff, and verifies. The
-work item and its check stay with the main chat. A quickfix
-outside any playbook is written directly.
+work item and its check stay with the main chat. A one-sentence change
+outside any recipe is written directly.
 
 - Maestro ships no subagent definitions. Spawn one of the harness's own
   agent types, give it a written brief, and name the model in the call each
@@ -182,73 +194,76 @@ In every session, a finding is a note or a report, never a new work item.
 An autonomous run fixes only what blocks its goal, as its own change; every
 other discovery becomes a finding for the user.
 
-## Bundle contract (tier Full)
+## Topic contract
 
 - `SPEC.md` is a pure contract: Problem, Solution, Scope, Anti-goals (each
-  with a matching VERIFY.md check), Decisions (store ids, rendered by
-  `maestro bundle show <id>`), Units (one per commit or PR;
+  with a matching VERIFY.md check), Decisions (the owner's picks inside the
+  feature go in `DECISIONS.md`; store decision ids are rendered by
+  `maestro topic show <slug>`), Units (one per commit or PR;
   `maestro recipe show multi-phase-plan`), Red tests (when needed by Testing
   discipline, not a quota or an exhaustive whitelist). Record newly
   discovered in-scope risks and checks without reopening design; scope
   expansion needs the user.
-- `NOTES.md` is a pure handoff, rendered by `maestro handoff <id>` from the
-  store, never authored or appended: Current State, Next Action, Authority
-  from the newest `grant:` note, Failed approaches, Do not repeat,
-  `Base: <commit>`. Hand-edit only the placeholders it leaves; a re-run
-  refreshes every section it rendered and leaves a hand-edited one alone.
-  To hand a section back, replace its body with `<!-- handoff: unfilled -->`.
-  Re-run at handoff or a meaningful checkpoint, not every reply.
-  History lives in the store: `maestro work note`, decisions; the latest
-  `checkpoint:` note (state / next / avoid) is what survives a compaction.
+- `NOTES.md` is a free file in the topic folder that nobody renders; the
+  resume source is the checkpoint on the work item, read with
+  `maestro work show <id>`. History lives in the store: `maestro work note`,
+  decisions; the latest checkpoint (`--state`, `--next`, `--avoid`) is what
+  survives a compaction.
 - `VERIFY.md` is the scenario table drafted at design time and filled at
   verify time: one row per unit and per anti-goal, holding the evidence for
   that row. Results hold the latest run only, stamped with date and commit.
-  `maestro bundle check <id>` fails when a SPEC unit has no VERIFY row, and
+  `maestro topic check <slug>` fails when a SPEC unit has no VERIFY row, and
   with `--final` when a row has no result.
 
-A bundle archives itself: when `maestro work done` closes the last open card
-linked to it, maestro snapshots the trio into the store, archives the bundle,
-and reports any VERIFY row that has no result. `maestro bundle close <id>`
-does the same by hand. Archived bundles are never reopened; follow-up work
-gets a new bundle that links the old one. Bundle directories are never
-staged or committed.
+A topic closes itself: when `maestro work done` closes the last open work item
+linked to it, maestro snapshots SPEC.md, VERIFY.md and NOTES.md into the
+store, closes the topic, and reports any VERIFY row that has no result.
+`maestro topic close <slug>` does the same by hand. Closed topics are never
+reopened; follow-up work gets a new topic that links the old one. Topic
+directories are never staged or committed.
 
 ## Resume
 
 - Resume the identified work item with `maestro work show <id> --notes all`;
-  read its latest checkpoint and original authorization. For Full, also read
-  NOTES.md and `maestro bundle show <id>`; `maestro bundle list` shows the
-  active bundles when the id is unknown. Two plausible matches is a scope
-  collision: ask.
-- Reconcile NOTES against live repo state first: `git log <Base>..HEAD` and
-  `git status` show what happened behind NOTES' back. Repo state beats NOTES,
-  NOTES beats memory. A bundle whose scope already shipped is closed on
-  sight. An interrupted operation has unknown outcome until checked. Do not
+  read its latest checkpoint and original authorization. When a topic is
+  linked, also read `maestro topic show <slug>`; `maestro topic list --open`
+  shows the open topics when the slug is unknown. Two plausible matches is a
+  scope collision: ask.
+- Reconcile the checkpoint against live repo state first: `git log <base>..HEAD`
+  and `git status` show what happened behind the checkpoint's back. Repo state
+  beats the checkpoint, the checkpoint beats memory. A topic whose scope
+  already shipped is closed on sight. An interrupted operation has unknown outcome until checked. Do not
   redo work or re-run a repro the record already proves. A pickup reply
   lists each open thread with its status (done, in progress, blocked, not
   started) and the next move.
 - Pausing (an explicit pause, going offline, imminent compaction) writes the
   checkpoint note first; a `wip:` commit happens only when commits are
   granted.
-- Light handoff uses a work note: state, next action, base, task-owned dirty
-  paths, original authorization and retained gates, failed approaches, and
-  what not to repeat. No bundle is needed just to remember these facts.
-- Refresh the handoff before switching; reconcile it and `git status` before
+- A handoff is the checkpoint on the work item:
+  `maestro work note <id> --state "<text>" --next "<text>" --avoid "<text>"`,
+  with the base and task-owned dirty paths on `--state`, the next action on
+  `--next` and what not to repeat on `--avoid`; the original authorization
+  and retained gates are the item's authority
+  (`maestro work note <id> --authority "<text>"`), and failed approaches are
+  `--failed` notes. No topic is needed just to remember these facts.
+- Refresh the checkpoint before switching; reconcile it and `git status` before
   the successor's first edit. Do not repeatedly reload unchanged history on
   every conversational turn.
 
 ## Memory
 
-- Recall: `maestro search "<term>"` hits work, decisions, notes, terms, and
-  archived bundles in the repo store; the Hub index is `~/maestro/MEMORY.md`,
+- Recall: `maestro search "<term>"` hits work (title, acceptance, proof),
+  work notes, decisions, and active memory, here and in the Hub; the Hub
+  index is `~/maestro/MEMORY.md`,
   written by `maestro memory render` and imported by each tool's global
   instruction file. Cite what you use; re-verify fast-drifting
   facts (branches, ports, dirty state, test counts) live.
 - Record: a durable decision has its rationale and rejected alternative;
   a failed pass is one
-  `maestro work note <id> "failed: <one line>"`.
+  `maestro work note <id> --failed "<one line>"`, and a failing `--check`
+  writes its own failed note.
 - Name the shape: `ANTI_PATTERN.md` beside this file holds the eight named
-  failure shapes of multi-agent work, and a lesson names the anti-pattern it
+  failure shapes of multi-agent work, and a finding names the anti-pattern it
   shows when one fits, so corrections that rhyme collect under one word.
 - Steer by name: `PRINCIPLES.md` beside this file holds the 24 judgment
   principles, one `## <Title>` section each. Read a principle's whole section
@@ -262,7 +277,7 @@ staged or committed.
 ## Testing discipline
 
 Verification is required; new tests are not. Behavior and risk determine the
-check, independently of tier. Honor explicit user and repository test-first
+check, independently of record depth. Honor explicit user and repository test-first
 requirements without treating them as a demand for duplicate tests.
 
 - Inspect and run relevant existing checks before adding any. Reuse or extend existing tests first.
@@ -292,7 +307,7 @@ requirements without treating them as a demand for duplicate tests.
 - A small behavior change is proven by one run of the product, shown in the
   reply. It leaves a test for the same three reasons a fix does, not because
   the behavior is new, which is true of every change, nor because a file,
-  function, or tier exists. Red-first is useful when a new executable check is
+  function, or topic exists. Red-first is useful when a new executable check is
   needed and the contract is clear, not a paperwork gate.
 - Docs may need readback and link checks; refactors may use existing suites and
   before/after evidence. Add a characterization test only for an actual gap.
@@ -324,9 +339,11 @@ requirements without treating them as a demand for duplicate tests.
 Repeated failures are a signal to stop repeating the approach, not proof of a design flaw.
 Compare attempts and evidence; distinguish implementation, environment, flaky
 checks, and a mistaken contract. After three failures on the same
-mechanism, record what changed, the shared assumption, and the smallest new
-fact needed. Return to design only when evidence challenges the contract or
-reveals a material choice; otherwise continue the authorized fix.
+mechanism, stop and report to the owner before another attempt: record what
+changed, the shared assumption, and the smallest new fact needed. The third
+failed `--check` on one work item prints that stop line itself. Return to
+design only when evidence challenges the contract or reveals a material
+choice; otherwise continue the authorized fix once the report is made.
 
 Verify acceptance and relevant risks with sufficient evidence, not one new
 test per behavior. Repair a broken command or use an equivalent measurement
@@ -356,30 +373,32 @@ Close with the check that proves it. When a command would fail if the work
 were wrong, close with `maestro work done <id> --check "<command>"`: maestro
 runs it and records its exit code, duration, commit, and whether the tree was
 clean, and a check-only close writes the command, on one line capped at 160
-bytes, and its exit code into the evidence, where `maestro search` finds them
-and `maestro handoff` copies them into NOTES.md, so no secret belongs in a
-check command. Name the
+bytes, and its exit code into the proof, where `maestro search` finds them
+and `maestro work show` prints them, so no secret belongs in a
+check command. A failing check leaves the item open and writes its own failed
+note. Name the
 narrowest such command, never the whole suite by default. When no command can
-show it (a review, a read, a result produced elsewhere), close with one
-`--claim "<what is true>" --proof "<what would have shown it false>"` pair per
-claim. A close with `--evidence` text alone is recorded as text.
+show it (a review, a read, a result produced elsewhere), close with
+`--proof "<what is true, and what would have shown it false>"`. A `--proof`
+close after a failed check is stamped as text after a failed check.
 
-Every code playbook ends in its deliver step
+Every code recipe ends in its deliver step
 (`maestro recipe show opening-a-pr`). If delivery is part of the acceptance,
 the item remains unfinished until it is authorized and proven. Otherwise
 record the pending delivery action and retained gate, close the
 implementation item, and report it without taking it.
 
-A Full bundle is finished when its accepted scope is verified, or on explicit
+A topic is finished when its accepted scope is verified, or on explicit
 transfer/cancellation or a completed no-change investigation. A commit is not
 a prerequisite unless acceptance requires it. Save final evidence and pending
-gates before the last linked card closes; a continuation of unfinished work
-keeps a card open. Keep a failed acceptance open, even if some checks passed.
+gates before the last linked work item closes; a continuation of unfinished work
+keeps a work item open. Keep a failed acceptance open, even if some checks passed.
 Never claim remote delivery from local evidence.
 
 ## Concurrency and git
 
-One work item per tracked thread, with a bundle only when Full is warranted;
+One work item per tracked thread, with SPEC.md and VERIFY.md only when
+[Record depth](#record-depth) calls for them;
 concurrent threads write only disjoint, exclusively owned paths. Dirty or
 untracked content visible in the checkout
 is not owned by this thread merely because it is visible; leave it alone.
@@ -401,7 +420,7 @@ documentation moves into `docs/`.
 
 Write the reply clean as you draft it; a cleanup pass afterwards does not
 remove these patterns. A PR is linked as its full
-`https://github.com/<owner>/<repo>/pull/<number>` URL, and a playbook's Reply
+`https://github.com/<owner>/<repo>/pull/<number>` URL, and a recipe's Reply
 section names only what is unique to it.
 
 - Short declarative sentences, one thought each, ended with a period.

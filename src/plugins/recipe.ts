@@ -29,7 +29,7 @@ const catalog = [
   ["eval", "Test how a skill, prompt or structure change affects agent behavior, blinded."],
   ["authoring-a-skill", "Write or edit a skill through the version gate and docs-contract checks."],
   ["visual-parity", "Match two UI implementations pixel for pixel against a baseline."],
-  ["multi-phase-plan", "Plan multi-unit work as a Full bundle with SPEC units and per-unit VERIFY rows."],
+  ["multi-phase-plan", "Plan multi-unit work as a topic's SPEC units with per-unit VERIFY rows."],
   ["opening-a-pr", "Deliver a verified change: commit, push and open a PR only as far as the delivery grant reaches."],
   ["babysit", "Drive an open PR to merge-ready through conflicts, review threads and CI."],
   ["shipping", "Verify a green stack per PR and land the contiguous verified run on the owner's word."],

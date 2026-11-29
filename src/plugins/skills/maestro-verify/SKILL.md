@@ -1,6 +1,6 @@
 ---
 name: maestro-verify
-description: Verify and close - cross-check coverage, run the VERIFY table, deliver the verdict, harvest durable lessons into decisions, close the bundle, and never claim remote state from local evidence.
+description: Verify and close - cross-check coverage, run the VERIFY table, deliver the verdict, harvest durable lessons into decisions, close the topic, and never claim remote state from local evidence.
 review-date: 2027-02-28
 ---
 <!-- maestro-skill-version: dev -->
@@ -11,10 +11,11 @@ Use for verification and close. Read [WORKFLOW.md](~/maestro/WORKFLOW.md)
 for testing, recovery, authorization, and completion rules. Delivery actions
 such as commit, install, push, or release remain separate gates.
 
-Precondition: an open bundle with a drafted VERIFY.md. Without a bundle,
+Precondition: an open topic with a drafted VERIFY.md. Without a topic,
 verify inline and close a tracked item with `maestro work done`; an untracked
-quickfix needs no record. This skill's table pass is for Full work. The
-evidence-layer vocabulary below still applies to any claim at any tier.
+one-sentence change needs no record. This skill's table pass is for a topic's
+VERIFY.md. The evidence-layer vocabulary below still applies to any claim at
+any record depth.
 
 ## Evidence layers
 
@@ -34,7 +35,7 @@ include a readback at that layer. A suite that is green only on this machine
 is not a `source` claim about the repo: before any commit, release, or handback
 gate, re-run the touched suite with the developer environment removed
 (`HOME=$(mktemp -d)`). A test that reads the installed
-copy, the room, or a home config passes for you and fails in CI. Every proof
+copy, the Hub, or a home config passes for you and fails in CI. Every proof
 and VERIFY result lists untested links explicitly as `NOT TESTED`, never by
 omission:
 
@@ -53,9 +54,10 @@ Residual risks: None
   record its evidence in the row; run
   each anti-goal check (grep, diff, readback). Stamp each row with its
   commit and the pass with its date, then run
-  `maestro bundle check <id> --final`. Results hold this run only: a
+  `maestro topic check <slug> --final`. Results hold this run only: a
   re-run replaces prior results wholesale, and a failed pass leaves its
-  one-line `failed:` note on the work item, never accumulated rounds in
+  one-line failed note on the work item (`maestro work note <id> --failed "<one line>"`;
+  a failing `--check` writes its own), never accumulated rounds in
   VERIFY.md. Apply [Recovery and verification](~/maestro/WORKFLOW.md#recovery-and-verification)
   when a scenario cannot run as written: document and execute an equivalent
   check without changing acceptance, or report the gap if equivalence is unknown.
@@ -74,16 +76,18 @@ Residual risks: None
   started or interrupted command is not delivery evidence.
 
 For substantial diffs, verify in a fresh context: dispatch a subagent that
-reads only the bundle and the diff - the implementer verifying their own work
+reads only the topic and the diff - the implementer verifying their own work
 invites confirmation bias. The subagent never fixes anything: mutants it flips
 are reverted before reporting, and on FAIL it records the verdict and stops;
 routing back to implementation belongs to the parent turn that holds the
 user's ask. A subagent that fails to start or report is a dispatch failure,
 not evidence: run the checklist in this session instead of polling for it.
 
-On FAIL, leave `maestro work note <id> "failed: <one line>"` and return the
-evidence to the implementation owner. Use the shared recovery rule to choose
-the next action from the cause, not a failure count. Read prior failed notes
+On FAIL, leave `maestro work note <id> --failed "<one line>"` (a failing
+`--check` writes its own) and return the evidence to the implementation
+owner. Use the shared recovery rule to choose the next action from the cause;
+the third failure on the same mechanism, or the stop line `maestro work done`
+prints on the third failed check, means stop and report to the owner. Read prior failed notes
 so a new session does not repeat the same uninformative attempt.
 
 ## Red flags
@@ -94,42 +98,48 @@ so a new session does not repeat the same uninformative attempt.
 | "The scenario command is stale, so I can skip the check" | Repair it or demonstrate an equivalent measurement; preserve acceptance and record the change. |
 | "The mutant survived, but the code is clearly fine" | If the mutant violates acceptance, the check is weak; report the gap rather than filling PASS. |
 | "I wrote this diff - I know it works" | That is the confirmation bias the fresh-context rule exists for. |
-| "I'll just fix this small failure while I'm verifying" | Verify delivers a verdict, never fixes. A FAIL routes back to the playbook's fix step. |
+| "I'll just fix this small failure while I'm verifying" | Verify delivers a verdict, never fixes. A FAIL routes back to the recipe's fix step. |
 
 ## Learn, then close
 
-Before closing, harvest what outlives the bundle: a verified correction or
-durable constraint becomes a locked decision or a work note - never only chat.
+Before closing, harvest what outlives the topic: a verified correction or
+durable constraint that binds beyond the topic becomes a locked store
+decision, an owner's pick inside this feature goes in DECISIONS.md, and the
+rest is a work note - never only chat.
 
 Use [Completion and delivery](~/maestro/WORKFLOW.md#completion-and-delivery)
 to decide whether the accepted scope is complete or an authorized transfer is
 ready. Close procedure:
 
-1. Write a `checkpoint:` note on the work item; handoff reads only its
-   `state:`, `next:` and `avoid:` lines. The one `state:` line holds the
-   verdict, its evidence and the candidate (base commit plus task-owned diff
-   if uncommitted), or the explicit handoff or cancellation; `next:` holds
-   the pending delivery action, or `none pending`; `avoid:` repeats the
-   current one. Then run `maestro handoff <bundle-id>` one last time: Current
-   State shows the verdict and Next Action the delivery step. Authority
-   renders the newest `grant:` note whole, so that note names what it
-   transfers and what stays retained, and a later grant restates both;
-   hand-edit only the placeholders the handoff leaves.
+1. Write the checkpoint on the work item:
+   `maestro work note <id> --state "<text>" --next "<text>" --avoid "<text>"`;
+   the resume view, `maestro work show <id>`, reads back only those three.
+   `--state` holds the verdict, its evidence and the candidate (base commit
+   plus task-owned diff if uncommitted), or the explicit handoff or
+   cancellation; `--next` holds the pending delivery action, or
+   `none pending`; `--avoid` repeats the current one. The item's authority
+   is the newest `--authority` note whole, so that note names what it
+   transfers and what stays retained, and a later authority restates both.
 2. Harvest: any mid-flight choice that is hard to reverse, surprising without
-   context, and a real trade-off is a locked decision with its rejected
-   alternative.
-3. `maestro work done` on the last open linked card snapshots the trio into
-   the store and archives the bundle, so steps 1 and 2 come first;
-   `maestro bundle close <id>` does the same for a bundle with no linked work.
+   context, and a real trade-off is recorded with its rejected alternative: a
+   locked store decision when it binds beyond the topic or supersedes an
+   earlier ruling, an entry in DECISIONS.md when it is the owner's pick inside
+   this feature.
+3. `maestro work done` on the last open linked work item snapshots SPEC.md,
+   VERIFY.md and NOTES.md into the store and closes the topic, so steps 1 and
+   2 come first; `maestro topic close <slug>` does the same for a topic with
+   no linked work.
 
-The snapshot is the durable memory; after close the directory is disposable
-and `maestro search` still recalls the text.
+The snapshot of SPEC.md, VERIFY.md and NOTES.md is the durable memory, read
+back with `maestro topic show <slug>`; DECISIONS.md and every other file stay
+only in the folder, so after close the directory is not disposable while it
+holds them.
 
 If acceptance includes delivery not yet authorized or proven, leave the work
 open with that exact next action and blocker. Otherwise a verified implementation
 may close without a commit. Do not mark failed acceptance complete; an explicit
 transfer or cancellation records the unresolved failure rather than calling it
-PASS. Never stage or commit bundle contents.
+PASS. Never stage or commit topic contents.
 
 Use the shared [review routing](~/maestro/WORKFLOW.md#per-tool-adapters).
 A code change after the verdict reruns the affected VERIFY.md scenarios

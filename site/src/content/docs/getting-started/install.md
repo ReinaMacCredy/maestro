@@ -30,7 +30,7 @@ bun bin/maestro.ts install
 
 Installation copies the runtime into `~/.maestro/runtime`, writes the shim at
 `~/.local/bin/maestro`, records the source in `~/.maestro/source.json`, and
-wires the current repository. It also creates the Hub room at `~/maestro`: a
+wires the current repository. It also creates the Hub at `~/maestro`: a
 folder with the shared method `WORKFLOW.md`, the registry of repositories that
 `maestro brief` reads, and the seven managed skills under `~/maestro/skills`.
 
@@ -65,5 +65,5 @@ maestro uninstall
 
 Uninstall removes Maestro's hooks and settings keys from the current
 repository and Maestro's entries in `.maestro/config`. It does not delete
-repository data, the machine runtime, the shim, or the Hub room. To drop a
-repository from the Hub registry only, run `maestro room forget <path>`.
+repository data, the machine runtime, the shim, or the Hub. To drop a
+repository from the Hub registry only, run `maestro hub forget <path>`.

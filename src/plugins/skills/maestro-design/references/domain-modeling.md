@@ -1,28 +1,30 @@
 # Domain modeling
 
 Actively build and sharpen the project's domain model as you design: challenge
-terms, invent edge-case scenarios, and record the glossary and decisions the
-moment they crystallise. Merely reading the glossary for vocabulary is a
+terms, invent edge-case scenarios, and define terms and record decisions the
+moment they crystallise. Merely reading the existing definitions for vocabulary is a
 one-line habit any skill can do; this reference is for when you are changing
 the model, not just consuming it.
 
 ## Where it lives
 
-Both artifacts live in the maestro store, so they sit in the recall path every
+A term is defined where it is used: in the SPEC, the doc or the code that
+names it. The owner's pick inside one feature goes in the topic's
+DECISIONS.md; a domain choice that binds beyond one topic or supersedes an
+earlier ruling lives in the maestro store, so it sits in the recall path every
 session already reads:
 
 ```
-maestro term list | maestro term show <name>            # the glossary
 maestro decision add "<choice>" --rationale "<why + rejected alternative>" --work <id>   # the recorded decision
-maestro search "<word>"                                 # terms, decisions, work, bundles
+maestro search "<word>"                                 # work, notes, decisions, memory
 ```
 
 ## During the session
 
-### Challenge against the glossary
+### Challenge against existing definitions
 
 When the user uses a term that conflicts with an existing definition, call it
-out immediately. "The glossary defines 'cancellation' as X, but you seem to
+out immediately. "The SPEC defines 'cancellation' as X, but you seem to
 mean Y. Which is it?"
 
 ### Sharpen fuzzy language

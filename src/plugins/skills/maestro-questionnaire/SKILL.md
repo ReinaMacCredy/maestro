@@ -11,7 +11,7 @@ review-date: 2027-02-28
 Turn something the user cannot answer alone into a **questionnaire**: a
 Markdown document they hand to one person to fill in async, or fill out
 together over a meeting. The recipient holds knowledge the user lacks; the
-questionnaire pulls it out of them. Read-only toward code; any tier may use it.
+questionnaire pulls it out of them. Read-only toward code; any work, tracked or not, may use it.
 
 **Grill the send, not the subject.** Interview the user only about the
 _send_, which they can always answer: who it goes to, and what they need
@@ -29,21 +29,24 @@ recipient knows and what the user needs.
    or decide.
 
 3. **Write the questionnaire.** Draft questions aimed at the gap from steps
-   1 and 2, following the Document structure below. When an active bundle
+   1 and 2, following the Document structure below. When an open topic
    owns the decision, write it to
-   `.maestro/bundle/<bundle-id>/QUESTIONNAIRE-<slug>.md`, record the wait as
+   `.maestro/topic/<topic>/QUESTIONNAIRE-<slug>.md`, record the wait as
    `maestro work note <id> "blocked: questionnaire <slug> sent to <role>"`,
-   write a `checkpoint:` note whose `next:` line is the return of the
-   answers, keeping its `state:` and `avoid:` lines current, and run
-   `maestro handoff <bundle-id>`;
-   otherwise write `questionnaire-<slug>.md` in the current directory. Report
+   and write a checkpoint whose `--next` is the return of the answers,
+   keeping its `--state` and `--avoid` current
+   (`maestro work note <id> --state "<text>" --next "<text>" --avoid "<text>"`);
+   otherwise write `questionnaire-<slug>.md` in the folder
+   `maestro topic path <slug>` prints. Report
    the path. Done when the file exists and every item the user named in step
    2 is covered by a question.
 
-When the answers come back, they are settled forks: record each as
-`maestro decision add "<answer>" --rationale "<why, per <recipient>>" --work <id>`,
-then write a new `checkpoint:` note whose `next:` line is the step the
-answers unblock and run `maestro handoff <bundle-id>` again. The filled
+When the answers come back, they are settled forks: record each in the
+topic's DECISIONS.md when it is the owner's pick inside that one feature, or as
+`maestro decision add "<answer>" --rationale "<why, per <recipient>>" --work <id>`
+when it binds beyond one topic or supersedes an earlier ruling,
+then write a new checkpoint whose `--next` is the step the
+answers unblock. The filled
 questionnaire is the evidence the decision cites.
 
 ## Document structure

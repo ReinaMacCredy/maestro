@@ -242,9 +242,9 @@ test("634 the brief routes to canonical tiers after recon, without making a sess
     join(import.meta.dir, "..", "src", "plugins", "skills", "maestro-bundle", "SKILL.md"),
     "utf8",
   );
-  const tierRule = skill.split("## Tier rule")[1]?.split("\n## ")[0] ?? "";
-  expect(tierRule).toContain("~/maestro/WORKFLOW.md#tiers");
-  expect(tierRule).toContain("maestro bundle open");
+  const tierRule = skill.split("## Record depth")[1]?.split("\n## ")[0] ?? "";
+  expect(tierRule).toContain("~/maestro/WORKFLOW.md#record-depth");
+  expect(tierRule).toContain("maestro topic open");
   expect(tierRule).not.toMatch(/before .*recon/i);
 
   await withFixture(async (fixture) => {

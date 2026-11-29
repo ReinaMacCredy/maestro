@@ -45,11 +45,11 @@ test("309 [lint] every README verb-tour command resolves through CLI help", asyn
   // actually works under.
 }, 30_000);
 
-test("310 [lint] the CLI reference documents term, memory, --local and HUB_UNAVAILABLE, and read-only mode documents --local", async () => {
+test("310 [lint] the CLI reference documents the retired glossary, memory, --local and HUB_UNAVAILABLE, and read-only mode documents --local", async () => {
   const docsRoot = join(import.meta.dir, "..", "site", "src", "content", "docs");
   const readOnlyMode = await Bun.file(join(docsRoot, "guides", "read-only-mode.md")).text();
   const reference = await Bun.file(join(docsRoot, "reference", "cli.md")).text();
-  for (const documented of ["### `term`", "### `memory`", "--local", "HUB_UNAVAILABLE"]) {
+  for (const documented of ["define a word where it is used", "### `memory`", "--local", "HUB_UNAVAILABLE"]) {
     expect(reference).toContain(documented);
   }
   expect(readOnlyMode).toContain("--local");
@@ -95,11 +95,12 @@ test("576 [lint] non-SLP procedures share one risk-based workflow without mandat
   // Proves the shipped instructions and scaffold, not an agent's compliance.
   const root = join(import.meta.dir, "..", "src", "plugins");
   const workflow = await Bun.file(join(root, "resources", "WORKFLOW.md")).text();
-  for (const heading of ["## Tiers", "## Authorization boundaries", "## Decisions and readiness", "## Testing discipline", "## Recovery and verification", "## Completion and delivery"]) {
+  for (const heading of ["## Record depth", "## Authorization boundaries", "## Decisions and readiness", "## Testing discipline", "## Recovery and verification", "## Completion and delivery"]) {
     expect(sectionOf(workflow, heading).trim().length).toBeGreaterThan(0);
   }
-  expect(sectionOf(workflow, "## Tiers")).toContain("Read-only reconnaissance comes before tier selection");
-  expect(sectionOf(workflow, "## Tiers")).toContain("A context reset, session change, or failed attempt alone is not a Full trigger");
+  const recordDepth = sectionOf(workflow, "## Record depth").replaceAll(/\s+/g, " ");
+  expect(recordDepth).toContain("Read-only reconnaissance comes before choosing the record");
+  expect(recordDepth).toContain("A context reset, session change, or failed attempt alone is not a reason to open SPEC.md and VERIFY.md");
   const testing = sectionOf(workflow, "## Testing discipline");
   expect(testing).toContain("Verification is required; new tests are not");
   expect(testing).toContain("Which plausible wrong implementation would this catch");
@@ -191,12 +192,12 @@ test("649 [lint] grilling: a fork answer is a decision to record, never an imple
   expect(bullet).toContain("explicit request");
 });
 
-test("650 [lint] the design exit and the bundle tier rule open the bundle in the store whose checkout will change (doctrine review 6)", async () => {
+test("650 [lint] the design exit and the maestro-bundle record-depth rule open the topic in the store whose checkout will change (doctrine review 6)", async () => {
   const design = await Bun.file(join(skillsRoot, "maestro-design", "SKILL.md")).text();
   const bundle = await Bun.file(join(skillsRoot, "maestro-bundle", "SKILL.md")).text();
   const exit = sectionOf(design, "## Readiness gate and exit");
-  const full = exit.slice(exit.indexOf("- Full:")).split("\n\n")[0] ?? "";
-  const tierRule = sectionOf(bundle, "## Tier rule");
+  const full = exit.slice(exit.indexOf("- SPEC.md and VERIFY.md:")).split("\n\n")[0] ?? "";
+  const tierRule = sectionOf(bundle, "## Record depth");
   for (const text of [full, tierRule]) {
     expect(text).toContain("store whose checkout will change");
     expect(text).toContain("hub:<id>");
@@ -325,12 +326,12 @@ test("657 [lint] WORKFLOW.md words safety clauses in the affirmative polarity (l
   expect(workflow).toContain("the condition's expiry coincides with the hazard's end");
 });
 
-test("673 [lint] WORKFLOW.md says the main chat delegates writes to sub-agents inside a playbook (d860)", async () => {
+test("673 [lint] WORKFLOW.md says the main chat delegates writes to sub-agents inside a recipe (d860)", async () => {
   const root = join(import.meta.dir, "..", "src", "plugins");
   const unwrap = (text: string) => text.replaceAll(/\s+/g, " ");
   const workflow = unwrap(await Bun.file(join(root, "resources", "WORKFLOW.md")).text());
-  expect(workflow).toContain("Inside a playbook the main chat never writes code.");
-  expect(workflow).toContain("A quickfix outside any playbook is written directly.");
+  expect(workflow).toContain("Inside a recipe the main chat never writes code.");
+  expect(workflow).toContain("A one-sentence change outside any recipe is written directly.");
   expect(workflow).not.toContain("only read-only scouting");
 });
 
@@ -362,7 +363,7 @@ test("674 [lint] ANTI_PATTERN.md carries the eight patterns in order and WORKFLO
   expect(unwrap(text)).toContain("not yet seen here");
   const workflow = unwrap(await Bun.file(join(root, "resources", "WORKFLOW.md")).text());
   expect(workflow).toContain("ANTI_PATTERN.md");
-  expect(workflow).toContain("a lesson names the anti-pattern it shows when one fits");
+  expect(workflow).toContain("a finding names the anti-pattern it shows when one fits");
 });
 
 // d906 removed the question-back pass, which ran only as a profile, so no
@@ -412,7 +413,7 @@ test("l7 [lint] the SPEC template and the design skill ship the artifact a locke
       join(import.meta.dir, "..", "src", "plugins", "skills", "maestro-design", "SKILL.md"),
     ).text(),
   );
-  expect(design).toContain("ships that artifact in the bundle beside SPEC.md");
+  expect(design).toContain("ships that artifact in the topic beside SPEC.md");
   expect(design).toContain("under `## Derived artifacts`");
   expect(design).toContain("what the method over- or under-approximates");
   expect(design).toContain(
@@ -502,7 +503,7 @@ test("U24 [lint] the brief, WORKFLOW.md, the skills, the recipes, README and the
   const flat = (text: string) => text.replaceAll(/\s+/g, " ");
   const workflow = await read("src/plugins/resources/WORKFLOW.md");
 
-  expect(flat(sectionOf(workflow, "## Tiers"))).toContain("A context reset, session change, or failed attempt alone is not a Full trigger");
+  expect(flat(sectionOf(workflow, "## Record depth"))).toContain("A context reset, session change, or failed attempt alone is not a reason to open SPEC.md and VERIFY.md");
   for (const path of ["README.md", "site/src/content/docs/index.mdx", "site/src/content/docs/concepts/work-decisions-evidence.md"]) {
     const text = flat(await read(path));
     expect({ path, bySession: /multi-session|across sessions|large or risky/i.test(text) }).toEqual({ path, bySession: false });
@@ -524,6 +525,7 @@ test("U24 [lint] the brief, WORKFLOW.md, the skills, the recipes, README and the
 
   const recovery = flat(sectionOf(workflow, "## Recovery and verification"));
   expect(recovery).toContain("After three failures on the same mechanism");
+  expect(recovery).toContain("The third failed `--check` on one work item prints that stop line itself.");
   expect(recovery).not.toContain("two or three failures");
   expect(flat(await read("src/plugins/recipes/bug-fix.md"))).toContain(
     "Three refuted hypotheses in a row are the three failures of [Recovery and verification](~/maestro/WORKFLOW.md#recovery-and-verification)",
@@ -531,26 +533,26 @@ test("U24 [lint] the brief, WORKFLOW.md, the skills, the recipes, README and the
 
   const verify = flat(await read("src/plugins/skills/maestro-verify/SKILL.md"));
   expect(verify).not.toMatch(/close-out line|add a dated/i);
-  expect(verify).toContain("Write a `checkpoint:` note on the work item; handoff reads only its");
-  expect(verify).toContain("Then run `maestro handoff <bundle-id>` one last time");
+  expect(verify).toContain("Write the checkpoint on the work item:");
+  expect(verify).toContain("the resume view, `maestro work show <id>`, reads back only those three.");
 });
 
-test("U33 [lint] checkpoint texts name the fields handoff renders, one failure count, no skill hand-writes NOTES.md, writer.md reaches Testing discipline, and handoff is described as it behaves", async () => {
+test("U33 [lint] checkpoint texts name the three checkpoint inputs and the authority, one failure count, no skill hand-writes NOTES.md, writer.md reaches Testing discipline, and NOTES.md is described as a free file", async () => {
   const root = join(import.meta.dir, "..");
   const flat = async (path: string) => (await Bun.file(join(root, path)).text()).replaceAll(/\s+/g, " ");
 
   const verify = await flat("src/plugins/skills/maestro-verify/SKILL.md");
-  expect(verify).toContain("handoff reads only its `state:`, `next:` and `avoid:` lines. The one `state:` line holds the verdict, its evidence and the candidate");
-  expect(verify).toContain("`next:` holds the pending delivery action, or `none pending`; `avoid:` repeats the current one.");
-  expect(verify).toContain("Current State shows the verdict and Next Action the delivery step.");
+  expect(verify).toContain("reads back only those three. `--state` holds the verdict, its evidence and the candidate");
+  expect(verify).toContain("`--next` holds the pending delivery action, or `none pending`; `--avoid` repeats the current one.");
+  expect(verify).toContain("The item's authority is the newest `--authority` note whole");
   expect(verify).toContain("so that note names what it transfers and what stays retained");
   expect(verify).not.toContain("Authority placeholder");
   const work = await flat("src/plugins/skills/maestro-work/SKILL.md");
-  expect(work).toContain("Only those three lines are read back: put the base and task-owned dirty paths on `state:`, and record original authorization and retained gates as a `grant:` note.");
+  expect(work).toContain("Only those three inputs are read back: put the base and task-owned dirty paths on `--state`, and record original authorization and retained gates as the item's authority: `maestro work note <id> --authority \"<text>\"`.");
   expect(work).toContain("To pick a lane, read only the Lanes section of [references/writer.md](references/writer.md#lanes)");
   const bundle = await flat("src/plugins/skills/maestro-bundle/SKILL.md");
-  expect(bundle).toContain("A `grant:` note names what it transfers and what stays retained");
-  expect(bundle).toContain("with original authorization and retained gates in a `grant:` note");
+  expect(bundle).toContain("names what it transfers and what stays retained, and a later authority restates both");
+  expect(bundle).toContain("with original authorization and retained gates as the item's authority (`--authority`)");
   expect(bundle).not.toMatch(/checkpoint:` work note with original authorization/);
 
   const principles = await flat("src/plugins/resources/PRINCIPLES.md");
@@ -562,19 +564,19 @@ test("U33 [lint] checkpoint texts name the fields handoff renders, one failure c
   for (const path of ["src/plugins/skills/maestro-design/SKILL.md", "src/plugins/skills/maestro-questionnaire/SKILL.md"]) {
     const text = await flat(path);
     expect({ path, handWritten: /seed NOTES\.md|NOTES\.md Next Action|clear the Next Action/.test(text) }).toEqual({ path, handWritten: false });
-    expect({ path, rendered: /write a( new)? `checkpoint:` note[^.]*`maestro handoff </.test(text) }).toEqual({ path, rendered: true });
+    expect({ path, checkpoint: /write a( new)? checkpoint[^.]*`maestro work note <id> --state /.test(text) }).toEqual({ path, checkpoint: true });
   }
-  expect(await flat("src/plugins/skills/maestro-design/SKILL.md")).toContain("the original authorization as a `grant:` note");
+  expect(await flat("src/plugins/skills/maestro-design/SKILL.md")).toContain("the original authorization as the item's authority");
 
   const writer = await Bun.file(join(skillsRoot, "maestro-work", "references", "writer.md")).text();
   expect(writer).toContain("[Testing discipline](~/maestro/WORKFLOW.md#testing-discipline)");
   expect(Buffer.byteLength(writer)).toBeLessThan(5000);
 
   const workflow = await Bun.file(join(root, "src", "plugins", "resources", "WORKFLOW.md")).text();
-  expect(sectionOf(workflow, "## Bundle contract (tier Full)").replaceAll(/\s+/g, " ")).toContain("To hand a section back, replace its body with `<!-- handoff: unfilled -->`.");
+  expect(sectionOf(workflow, "## Topic contract").replaceAll(/\s+/g, " ")).toContain("`NOTES.md` is a free file in the topic folder that nobody renders");
   for (const path of ["src/plugins/skills/maestro-bundle/SKILL.md", "site/src/content/docs/reference/cli.md", "AGENTS.md"]) {
     const text = await flat(path);
-    expect({ path, refresh: text.includes("refreshes what it rendered and keeps hand-edited sections") }).toEqual({ path, refresh: true });
+    expect({ path, free: text.includes("is a free file nobody renders") }).toEqual({ path, free: true });
   }
   for (const path of ["src/plugins/topic.ts", "src/plugins/skills/maestro-bundle/SKILL.md", "site/src/content/docs/reference/cli.md", "README.md", "AGENTS.md"]) {
     const text = await flat(path);

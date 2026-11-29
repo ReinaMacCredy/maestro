@@ -1,6 +1,6 @@
 # maestro-work: the writer's half
 
-You are the writer: a writing subagent, or the main chat on a quickfix. Your
+You are the writer: a writing subagent, or the main chat on a one-sentence change. Your
 brief is maestro-work's dispatch envelope; this file is the packet you return
 and the rules you write by. The holder of the work item keeps its record; a
 subagent never does, so what the record needs goes in your handback.
@@ -90,4 +90,4 @@ the accepted behavior rather than current output.
 | "The test doesn't compile - I'll create the missing symbol so it can run" | Check the accepted contract first; a test does not authorize new public behavior. |
 | "While I'm here, this nearby code could use a cleanup" | Not in the acceptance means not in scope. Mention it; do not touch it. |
 | "All later design questions must be settled before I start" | Only unresolved choices blocking the next authorized slice stop that slice. |
-| "The tier requires another test" | Tier determines record depth, not test count; use the shared Testing discipline. |
+| "A topic requires another test" | Record depth is not test count; use the shared Testing discipline. |

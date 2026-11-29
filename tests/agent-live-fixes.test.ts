@@ -94,7 +94,7 @@ test("97 [lint] maestro-work points at the close rule, which names the text evid
   const workflow = await Bun.file(join(import.meta.dir, "..", "src", "plugins", "resources", "WORKFLOW.md")).text();
   expect(skill).toContain("(~/maestro/WORKFLOW.md#completion-and-delivery)");
   expect(workflow).toContain("## Completion and delivery");
-  expect(workflow.replaceAll(/\s+/g, " ")).toContain("A close with `--evidence` text alone is recorded as text.");
+  expect(workflow.replaceAll(/\s+/g, " ")).toContain("A `--proof` close after a failed check is stamped as text after a failed check.");
 });
 
 

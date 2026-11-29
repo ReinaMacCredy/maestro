@@ -48,9 +48,10 @@ skill (Lauren Tan, MIT; notice in THIRD_PARTY.md).
      sub-agent a standalone brief, and review every diff before it lands. Do
      not over-fan.
    - Write the phase list down. That list is what the owner reviews. When the
-     work meets a Full trigger (`~/maestro/WORKFLOW.md#tiers`), the phase list
-     becomes the bundle's SPEC `## Units` through
-     `maestro recipe show multi-phase-plan`. On Light it lives in the plan
+     work meets a condition for SPEC.md and VERIFY.md
+     (`~/maestro/WORKFLOW.md#record-depth`), the phase list
+     becomes the topic's SPEC `## Units` through
+     `maestro recipe show multi-phase-plan`. Otherwise it lives in the plan
      list. End it with the deliver step, `maestro recipe show opening-a-pr`.
 
    Then execute the design. Add its phases to the plan list as concrete items
@@ -74,9 +75,11 @@ skill (Lauren Tan, MIT; notice in THIRD_PARTY.md).
 5. Keep the decision trail in the store, per
    `~/maestro/WORKFLOW.md#memory`. In a figure-it-out run, every decision
    that changed direction gets its own work note with the reason and the
-   evidence. A failed pass is a `failed:` note, and the latest `checkpoint:`
-   note names this recipe and the current phase. A durable, hard-to-reverse
-   choice becomes a decision per
+   evidence. A failed pass is a `--failed` note, and the latest checkpoint
+   (`--state`, `--next`) names this recipe and the current phase. A durable,
+   hard-to-reverse choice becomes a store decision when it binds beyond one
+   topic or supersedes an earlier ruling, and an entry in the topic's
+   DECISIONS.md when it is the owner's pick inside this feature, per
    `~/maestro/WORKFLOW.md#decisions-and-readiness`. The reviewer reads the
    trail with `maestro work show <id>`. The trail plus the diff is what lets the
    owner come back and trust the work.
@@ -84,8 +87,9 @@ skill (Lauren Tan, MIT; notice in THIRD_PARTY.md).
    real product, not only the harness, through the repository's verify-<repo>
    skill (`maestro recipe show verification-skill`). Encode any recurring
    correction as a gate, a lint rule, a check or a script, per
-   **Encode Lessons in Structure** (PRINCIPLES.md). A correction to doctrine
-   is filed with `maestro lesson file`.
+   **Encode Lessons in Structure** (PRINCIPLES.md). A correction to maestro's
+   own doctrine is a finding in the reply; the owner decides whether it
+   becomes work in the maestro repository.
 
 ## Reply
 

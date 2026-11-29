@@ -17,20 +17,19 @@ curl -fsSL https://maestro.maccredyreina.me/install.sh | sh
 maestro work list
 ```
 
-Work list prints open and active work items with their blockers, gates and
-the age of each active item's last event, then one line that counts done and cancelled items. In a new
+Work list prints open work items with the gate that holds each parent, then
+one line that counts done and cancelled items. In a new
 repository it is empty.
 
-## 3. Add a task and start it
+## 3. Add a task
 
 ```sh
-maestro work add "Document the install path" --acceptance "README links to the installer" --start
+maestro work add "Document the install path" --acceptance "README links to the installer"
 ```
 
-The command prints the new work ID and marks the item active. In a
+The command prints the new work ID and creates the item open. In a
 fresh repository the ID is `w1`; use the ID printed in your repository in the
-next commands. Without `--start` the item is created open, and
-`maestro work start <id>` marks it active later.
+next commands. An open item is worked on directly; there is no start step.
 
 Make the change.
 
@@ -41,17 +40,17 @@ maestro work done w1 --check "rg -n 'install.sh' README.md"
 ```
 
 Maestro runs the command in the repository root and records its exit code,
-duration, commit, and whether the tree was clean. A failing check is recorded
-and the item still closes, so read the result line it prints. Read the record
-back with:
+duration, commit, and whether the tree was clean. A failing check leaves the
+item open and records a failed note, so read the result line it prints. Read
+the record back with:
 
 ```sh
 maestro work show w1
 ```
 
-`--evidence "<text>"` closes the item with plain text instead, recorded as
-`proof kind: text`. The `policy-proof` gate, on by default, refuses
-`work done` with no check, evidence, or paired `--claim` and `--proof`.
+`--proof "<text>"` closes the item with plain text instead, when no command
+can show it. The `policy-proof` gate, on by default, refuses `work done` with
+neither `--check` nor `--proof`.
 
 ## 5. Record a decision
 

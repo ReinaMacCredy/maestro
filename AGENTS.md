@@ -11,14 +11,16 @@ loader); `src/plugins/` holds verbs and policies; `src/plugins/recipes/` and
 `scripts/install.sh` is the curl installer; `site/` is the Starlight docs site
 published by `.github/workflows/pages.yml`; `tests/` is `bun:test`.
 
-Method: the playbook for the task (`~/maestro/WORKFLOW.md#routing`,
+Method: the recipe for the task (`~/maestro/WORKFLOW.md#routing`,
 `maestro recipe show <name>`), `~/maestro/skills/maestro-bundle`
-for the tier rule (quickfix: a one-sentence diff with no Full trigger, done
-directly with inline verification and no record; Light: a work item; Full: a
-bundle). Bundles live in `.maestro/bundle/<id>/` (SPEC/NOTES/VERIFY); NOTES.md
-is the handoff `maestro handoff` renders from the store (a re-run refreshes
-what it rendered and keeps hand-edited sections), and history lives in the
-store (`maestro work note`, decisions), never in the file.
+for the record-depth rule (a one-sentence diff needing no SPEC.md or
+VERIFY.md is done directly with inline verification and no record; work that
+outlives the turn or needs proof is a work item; high-risk scope, coordinated
+writers or the user's ask get a topic's SPEC.md and VERIFY.md). Topics live in
+`.maestro/topic/<slug>/` (SPEC/VERIFY, with DECISIONS.md and NOTES.md
+optional); NOTES.md is a free file nobody renders, the resume source is the
+checkpoint on the work item (`maestro work show <id>`), and history lives in
+the store (`maestro work note`, decisions), never in the file.
 
 Rules:
 

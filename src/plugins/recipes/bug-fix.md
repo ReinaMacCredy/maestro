@@ -15,8 +15,9 @@ The smallest change the evidence justifies ships, nothing more.
 
 ## Steps
 
-1. Recall first. Run `maestro search "<symptom>"` and `maestro attention`, and
-   read prior `failed:` work notes on the same mechanism. A prior failure is
+1. Recall first. Run `maestro search "<symptom>"`, and
+   read prior failed notes on the same mechanism (`maestro work show <id>`
+   lists them under `failed checks:`). A prior failure is
    evidence about which hypotheses are already refuted.
 2. Reproduce it yourself on the same product the report came from, through the
    repository's verify-<repo> skill (`maestro recipe show verification-skill`),
@@ -45,7 +46,7 @@ The smallest change the evidence justifies ships, nothing more.
      (`maestro recipe show unattended`).
    - Three refuted hypotheses in a row are the three failures of
      [Recovery and verification](~/maestro/WORKFLOW.md#recovery-and-verification):
-     stop treating it as a local bug. Write down the premise they shared and
+     stop treating it as a local bug and report to the owner. Write down the premise they shared and
      test it directly, per **Attack the Premise** (PRINCIPLES.md). A structural
      cause or an unsettled design decision goes to the maestro-design skill,
      not a fourth probe.

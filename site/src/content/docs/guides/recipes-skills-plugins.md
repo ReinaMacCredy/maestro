@@ -17,16 +17,16 @@ Read one without copying it into the repository:
 maestro recipe show bug-fix
 ```
 
-Most recipes are playbooks: the numbered steps for one kind of task.
-`~/maestro/WORKFLOW.md` names the playbook that fits each kind of task
+Most recipes give the numbered steps for one kind of task.
+`~/maestro/WORKFLOW.md` names the recipe that fits each kind of task
 (investigation, bug-fix, feature, refactoring, prototype, perf-issue,
 hillclimb, forensics, eval, authoring-a-skill, visual-parity,
 multi-phase-plan, opening-a-pr, babysit, shipping, figure-it-out,
-no-comments, review). A playbook is guidance to read when one fits. The other
+no-comments, review). A recipe is guidance to read when one fits. The other
 recipes are `verification-skill`, `unattended`, `worktree`, and the
 `style-<language>` guides. Recipes are source-owned Markdown and are loaded
-only when requested. The playbooks and `PRINCIPLES.md` are ported from pstack
-(Lauren Tan, MIT).
+only when requested. These recipes and `PRINCIPLES.md` are ported from
+pstack's playbooks (Lauren Tan, MIT).
 
 The `review` recipe has one reviewer check a frozen diff over several rounds
 against the repository's `REVIEW.md`, which names the rounds, the tags
@@ -38,9 +38,10 @@ Install writes seven managed skills under `~/maestro/skills/` and the shared
 method at `~/maestro/WORKFLOW.md`, with `PRINCIPLES.md` and `ANTI_PATTERN.md`
 beside it:
 
-- `maestro-bundle` chooses direct work or a durable SPEC/NOTES/VERIFY bundle.
+- `maestro-bundle` chooses how much maestro records for a piece of work and
+  drives a topic's SPEC.md and VERIFY.md.
 - `maestro-design` settles one fork at a time and records locked decisions.
-- `maestro-work` holds the contract every playbook shares: the brief a
+- `maestro-work` holds the contract every recipe shares: the brief a
   writer receives, its writing rules, what it hands back, and the store
   record.
 - `maestro-verify` checks evidence layers and controls close and delivery
@@ -71,9 +72,9 @@ is active. The policy plugins add gates:
 
 | Plugin | Default | What it does |
 | --- | --- | --- |
-| `policy-proof` | on | `work done` needs `--check`, `--evidence`, or paired `--claim` and `--proof`. |
-| `policy-breakdown` | on | A card whose write-like children are still open cannot be started or finished. |
-| `policy-card-budget` | off | `work add` is refused while the store holds a set number (default 3) of open or active cards. |
+| `policy-proof` | on | `work done` needs `--check "<command>"` or `--proof "<text>"`. |
+| `policy-breakdown` | on | Every open child holds its parent; the parent closes when every child is done or cancelled. |
+| `policy-work-budget` | off | `work add` is refused while the store holds a set number (default 3) of open work items. |
 | `policy-auto-pr` | off | Grants delivery: the deliver step commits, pushes the branch and opens a PR. Merge, tag and release stay the owner's. |
 
 Use `maestro plugin enable <name>` or `maestro plugin disable <name>` rather

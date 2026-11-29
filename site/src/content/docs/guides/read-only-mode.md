@@ -23,9 +23,9 @@ unwanted side effect.
 
 - It does not make stale state current.
 - It does not grant access to another project store. `maestro search` still
-  reads the Hub room at `~/maestro` by default (pass `--local` to skip it);
+  reads the Hub at `~/maestro` by default (pass `--local` to skip it);
   that read is itself read-only.
-- It admits `term list|show` and `memory list|show` but refuses
+- It admits `memory list|show` but refuses
   `memory render --check`, which is registered as a writing command.
   `maestro help <verb>` marks the admitted verbs with a trailing `*`.
 - An unknown verb under `MAESTRO_READ_ONLY=1` is reported as not admitted,

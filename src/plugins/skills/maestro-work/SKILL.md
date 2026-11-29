@@ -1,17 +1,17 @@
 ---
 name: maestro-work
-description: The contract every playbook shares - the brief a writer receives, the rules it writes by, the handback it returns, and the store record the holder keeps. Reuse existing checks and add tests only for concrete uncovered behavior or risk.
+description: The contract every recipe shares - the brief a writer receives, the rules it writes by, the handback it returns, and the store record the holder keeps. Reuse existing checks and add tests only for concrete uncovered behavior or risk.
 review-date: 2027-02-28
 ---
 <!-- maestro-skill-version: dev -->
 
 # maestro-work
 
-The matched playbook (`maestro recipe show <name>`, chosen by
+The matched recipe (`maestro recipe show <name>`, chosen by
 [Routing](~/maestro/WORKFLOW.md#routing)) owns the steps of a task. This
-skill owns what every playbook shares: the brief a writer receives, the rules
+skill owns what every recipe shares: the brief a writer receives, the rules
 it writes by, the handback it returns, and the record the holder keeps. A
-writer is a writing subagent or the main chat on a quickfix; it reads
+writer is a writing subagent or the main chat on a one-sentence change; it reads
 [references/writer.md](references/writer.md), which holds the lanes, the
 handback packet and the rules it writes by. This file is for the one who
 dispatches and keeps the record. Apply [WORKFLOW.md](~/maestro/WORKFLOW.md)
@@ -32,7 +32,7 @@ Evidence required: <proof and layer>
 ```
 
 A tiny task may collapse the envelope to three lines, but it never drops
-`Excluded scope` or `Mutation`. Name the playbook and step the work serves,
+`Excluded scope` or `Mutation`. Name the recipe and step the work serves,
 and point at files rather than pasting their content: every brief points the
 writer at `~/maestro/skills/maestro-work/references/writer.md`.
 Standing orders that apply to every writer of one run go in one file every
@@ -58,18 +58,20 @@ A+B+C.
 
 The holder of a work item keeps its record; a subagent never does.
 
-- New work gets `--acceptance "<observable result>"` and `--kind`:
-  `feature`, `task`, `bug`, `chore`, `implement` are execution units; `idea`
-  and `research` are scope notes under a parent and never hold it open. A
+- New work gets `--acceptance "<observable result>"`:
+  `maestro work add "<title>" --acceptance "<observable result>"` creates it
+  open, and it is worked on directly. A
   parentless item the agent creates carries its why in the title or
   acceptance; a longer why is a `maestro work note <id> "why: <one paragraph>"`.
-- `maestro work start <id>`. With `policy-breakdown` enabled a parent with
-  open write-like children never starts and is never done.
+- Every open child holds its parent: with `policy-breakdown` enabled a
+  parent closes only when every child is done or cancelled.
 - A pass that failed gets exactly one line,
-  `maestro work note <id> "failed: <one line>"`; the lowercase `failed: `
-  prefix is what `maestro attention` counts. For repeated failures, apply
+  `maestro work note <id> --failed "<one line>"`; a failing `--check` writes
+  that line itself, and `maestro work show <id>` lists them under
+  `failed checks:`. For repeated failures, apply
   [Recovery and verification](~/maestro/WORKFLOW.md#recovery-and-verification)
-  and record the episode in one `failed:` note carrying:
+  (the third failed check prints a stop line: stop and report to the owner)
+  and record the episode in one `--failed` note carrying:
 
 ```text
 Attempted: <approaches tried>
@@ -80,26 +82,25 @@ What did not change: <stable conditions>
 Smallest new information needed: <next fact that would change the approach>
 ```
 
-- Keep a checkpoint on the active item when state or the next action
+- Keep a checkpoint on the open item when state or the next action
   meaningfully changes, and before any handoff:
-  `maestro work note <id> "checkpoint:\nstate: <where it stands>\nnext: <concrete action>\navoid: <what not to repeat>"`.
-  Only those three lines are read back: put the base and task-owned dirty
-  paths on `state:`, and record original authorization and retained gates
-  as a `grant:` note. Only the latest checkpoint counts; the brief
-  prints its `next:` line back after a compaction, and `maestro handoff` renders it into
-  NOTES.md.
+  `maestro work note <id> --state "<where it stands>" --next "<concrete action>" --avoid "<what not to repeat>"`.
+  Only those three inputs are read back: put the base and task-owned dirty
+  paths on `--state`, and record original authorization and retained gates
+  as the item's authority: `maestro work note <id> --authority "<text>"`. Only the latest checkpoint counts; the brief
+  prints its `next:` line back after a compaction, and `maestro work show <id>` prints it
+  whole.
 - Otherwise note only a reusable correction, decision, or failed approach;
   keep ordinary command output out of notes.
-- `maestro work done <id>` with `--check`, or `--claim` with `--proof`,
+- `maestro work done <id>` with `--check "<command>"`, or `--proof "<text>"`
+  when no command can show it,
   as [Completion and delivery](~/maestro/WORKFLOW.md#completion-and-delivery)
-  says. Report pending delivery approval separately from completion. In a
-  bundle, run `maestro handoff <bundle-id>` before closing the work item:
-  it renders NOTES.md from the store (work, decisions, `failed:`,
-  `checkpoint:` and `grant:` notes, base commit); hand-edit only the
-  placeholders it leaves, never the rendered sections.
+  says. Report pending delivery approval separately from completion. With a
+  topic, write the checkpoint before closing the work item: closing the last
+  linked item closes the topic.
 
-When the scope is done and the checks are green: Light closes with
-`maestro work done`; a Full bundle routes to `maestro-verify`.
+When the scope is done and the checks are green: work without a topic closes with
+`maestro work done`; work with a topic's VERIFY.md routes to `maestro-verify`.
 
 ## Holder rules
 
@@ -108,9 +109,10 @@ When the scope is done and the checks are green: Light closes with
   [Decisions and readiness](~/maestro/WORKFLOW.md#decisions-and-readiness).
 - Scope the user cuts mid-work leaves in the same turn: drop it from the red
   list and VERIFY.md, remove the tests and dead code written for it, and
-  record the cut as a decision.
+  record the cut in the topic's DECISIONS.md (a work note when there is no
+  topic; a store decision only when it binds beyond the topic).
 - When the failure's cause is unknown, the holder runs the bug-fix
-  playbook's diagnosis steps (`maestro recipe show bug-fix`) first, as part
+  recipe's diagnosis steps (`maestro recipe show bug-fix`) first, as part
   of the authorized fix.
 - An external fact a writer looked up comes back in its handback; the holder
   records the finding and its link with `maestro work note <id>`. If it

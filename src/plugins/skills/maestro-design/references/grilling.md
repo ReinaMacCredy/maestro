@@ -22,7 +22,9 @@ For each question:
 - No emoji, no batching questions that depend on each other's answers. When
   the harness offers a question card, use it: one decision per card, "what
   this does" first, the sketch per option, the `my rec:` line on every fork.
-- Record durable decisions under the shared workflow's threshold:
+- Record durable decisions under the shared workflow's threshold: the
+  owner's pick inside one feature goes in the topic's DECISIONS.md; a choice
+  that binds beyond one topic or supersedes an earlier ruling is
   `maestro decision add "<choice>" --rationale "<why + rejected alternative>" --work <id>`.
   An answer to a fork is
   never an implementation order, even when the chosen option is
