@@ -151,12 +151,13 @@ this mode with `*`.
 ## Harness integration
 
 `maestro install` writes hooks for Claude Code and Codex and merges only
-Maestro's own entries. On `SessionStart` and `UserPromptSubmit` the hook
-prints a short brief; the `SessionStart` one names how to add, resume, and
-close tracked work, the next step of the open work items checkpointed most
-recently, the decisions that wait on the owner, and where the rules are. Install
-adds nothing to `CLAUDE.md` or `AGENTS.md`. `maestro mcp serve` delivers the
-same brief through MCP and offers no tools.
+Maestro's own entries. On `SessionStart` the hook prints a short brief that
+names how to add, resume, and close tracked work, the next step of the open
+work items checkpointed most recently, the decisions that wait on the owner,
+and where the rules are. On `UserPromptSubmit` it prints only an `[update]`
+line when the runtime differs from its source, and the Hub line in the Hub's
+own store. Install adds nothing to `CLAUDE.md` or `AGENTS.md`.
+`maestro mcp serve` delivers the same brief through MCP and offers no tools.
 
 ## Recipes, skills, and plugins
 

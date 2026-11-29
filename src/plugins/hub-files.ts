@@ -71,7 +71,7 @@ constant's name or a README describes the machine as it was when written,
 never the machine in front of you. Read a constant through the function that
 consumes it, and measure an environment precondition in the environment. The
 link to verify is the one the remedy hangs on, not the ones that were
-interesting to verify (l21, l22).
+interesting to verify.
 
 Measure the instrument too. Before an instrument asserts a negative it must
 first show a positive on this machine; its label names only what the
@@ -79,19 +79,19 @@ measurement separates, so a symptom with more than one cause is written
 \`<symptom> observed, cause not measured\`; and where an error path supplies a
 value (\`|| echo\`, a default, a bare \`except\`) it must read differently from a
 true zero. State the question the instrument answers before quoting its
-answer (l23, l25).
+answer.
 
 A tool's refusal is evidence about the tool. Where it implies that the owner
 is present, watching or reachable, measure that claim yourself before
 recording anything that rests on it, and treat a message with a deadline as
-undelivered until a channel independent of that screen has carried it (l16).
+undelivered until a channel independent of that screen has carried it.
 
 A gate result names the machine's concurrent load beside the variables the
 runner saw: what else was running - lanes, installs, other suites. A red that
 is only a timeout on a loaded machine is re-run on a quiet one before it is
 called a red or used to hold an external effect, because a green on a quiet
 machine and a red on a loaded one for the same tree is one fact about the box,
-not two facts about the tree (l12).
+not two facts about the tree.
 
 ## Monitors
 
@@ -101,7 +101,7 @@ and its input set never empties when the work goes right, or the empty set is
 an explicit state that reports itself. Re-measure the monitor before citing
 it, never the things it is supposed to be holding: a watcher that fails only
 on new arrivals passes every spot-check, because it looks perfect exactly
-where anyone would look (l17, l18).
+where anyone would look.
 `;
 
 const owner = `# OWNER — stable model

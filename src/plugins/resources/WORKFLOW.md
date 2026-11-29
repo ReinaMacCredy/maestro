@@ -444,11 +444,12 @@ Code comments keep only the kinds `maestro recipe show no-comments` keeps.
 
 Review is the same procedure in every tool: `maestro recipe show review`,
 one fresh read-only reviewer on a frozen diff, against the repository's
-`REVIEW.md`, in rounds until no `important` finding remains. Light runs a
-simplification pass after green, before reporting completion. Full runs the
-review after verify passes; any simplification pass on Full runs after green
-and before verify, so the reviewed diff is final. A diff that touches auth,
-secrets, or input handling also gets the tool's security review.
+`REVIEW.md`, in rounds until no `important` finding remains. Work without a
+topic's VERIFY.md runs a simplification pass after green, before reporting
+completion. Work with a topic's VERIFY.md runs the review after maestro-verify
+passes; any simplification pass on it runs after green and before verify, so
+the reviewed diff is final. A diff that touches auth, secrets, or input
+handling also gets the tool's security review.
 
 - **Claude Code**: skills load from `~/.claude/skills/maestro-*` symlinks
   that `maestro install` maintains; `/simplify` is the built-in

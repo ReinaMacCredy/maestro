@@ -85,15 +85,21 @@ maestro decision list [--all] [--state <state>] [--work <id>]
   decision in one state (`waiting`, `locked`, `superseded` or `withdrawn`);
   `--work` lists the ones linked to one item.
 
-### `topic open`, `check`, `close` and `show`
+### `topic`
 
 ```sh
+maestro topic path <slug>
 maestro topic open <slug> [--work <work-id>]...
 maestro topic check <slug> [--final]
 maestro topic close <slug>
 maestro topic show <slug>
 maestro topic list [--open]
 ```
+
+`path` creates `.maestro/topic/<slug>` and prints its absolute path, the place
+for files an agent makes while discussing or researching a topic (demos,
+reports, notes, captures). The folder is outside Git. `list` prints one line
+per topic with its file count.
 
 - `open` scaffolds `SPEC.md` and `VERIFY.md` under
   `.maestro/topic/<slug>`, never over a file, records the topic as open and
@@ -157,18 +163,6 @@ next ingest would promote.
   promote it again.
 - `render [--check] [--force] [--out <path>]` writes `~/maestro/MEMORY.md`
   from the store and refuses to overwrite a hand edit.
-
-### `topic`
-
-```sh
-maestro topic path <slug>
-maestro topic list
-```
-
-`path` creates `.maestro/topic/<slug>` and prints its absolute path, the place
-for files an agent makes while discussing or researching a topic (demos,
-reports, notes, captures). The folder is outside Git. `list` prints one line
-per topic with its file count.
 
 ## Observation
 
