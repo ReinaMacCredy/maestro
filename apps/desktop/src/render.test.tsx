@@ -16,27 +16,25 @@ describe("Panel", () => {
   test("renders every card with its command and a copy button, no approve actions", () => {
     expect(html).toContain('data-variant="decision"');
     expect(html).toContain('data-variant="gated"');
-    expect(html).toContain('data-variant="attention"');
     expect(html).toContain("maestro decision lock d10");
-    expect(html).toContain("maestro work show w3");
+    expect(html).toContain("maestro decision lock d4");
     expect((html.match(/class="copy"/g) ?? []).length).toBe(3);
     expect(html).not.toMatch(/Approve|Reject|Chấp nhận|Từ chối/);
   });
 
-  test("renders one task-list per repo with tree rows and a gated marker, and no holder badge", () => {
+  test("renders one task-list per repo with tree rows, a gated marker and the checkpoint next step", () => {
     expect((html.match(/class="todo"/g) ?? []).length).toBe(3);
     expect(html).toContain('class="todoItem gated "');
-    expect(html).toContain('class="todoItem active child"');
-    expect(html).not.toContain('class="who');
-    expect(html).toContain("chờ w3");
-    expect(html).not.toContain(">chờ <");
+    expect(html).toContain('class="todoItem resume child"');
+    expect(html).toContain('<span class="todoNext">wire the Codex hook and rerun install</span>');
+    expect((html.match(/class="todoNext"/g) ?? []).length).toBe(3);
     expect(html).toContain("Không có work đang theo dõi.");
     expect(html).toContain('aria-expanded="false" aria-label="Toggle synara"');
   });
 
   test("shows all-clear when nothing needs the human", () => {
     const quiet = renderToString(
-      <Panel repos={[]} cards={[]} counts={{ active: 0, ready: 0, attention: 0 }} now={FIXTURE_NOW} collapsed={new Set()} configPath="/tmp/cfg.json" onToggleRepo={() => {}} />,
+      <Panel repos={[]} cards={[]} counts={{ open: 0, ready: 0, resume: 0, owner: 0 }} now={FIXTURE_NOW} collapsed={new Set()} configPath="/tmp/cfg.json" onToggleRepo={() => {}} />,
     );
     expect(quiet).toContain("Không có gì chờ bạn.");
     expect(quiet).toContain("Thêm đường dẫn repo vào &quot;repos&quot; trong /tmp/cfg.json");
@@ -44,11 +42,12 @@ describe("Panel", () => {
 });
 
 describe("Pill", () => {
-  test("shows counts and hides the bang when attention is zero", () => {
+  test("shows counts and hides the bang when nothing waits on the owner", () => {
     const hot = renderToString(<Pill counts={c} state={pillState(c)} pinned={false} expanded={false} onClick={() => {}} />);
-    expect(hot).toContain('data-state="attention"');
+    expect(hot).toContain('data-state="owner"');
+    expect(hot).toContain("4</span> open");
     expect(hot).toContain("3</span> !");
-    const calm = renderToString(<Pill counts={{ active: 1, ready: 2, attention: 0 }} state="working" pinned={true} expanded={true} onClick={() => {}} />);
+    const calm = renderToString(<Pill counts={{ open: 2, ready: 1, resume: 1, owner: 0 }} state="working" pinned={true} expanded={true} onClick={() => {}} />);
     expect(calm).not.toContain("!");
     expect(calm).toContain('class="pin"');
   });

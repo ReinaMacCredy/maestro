@@ -27,7 +27,7 @@ export function Panel({
   return (
     <div className="panel" id="panel">
       <div className="sect">
-        Cần bạn <span className="cnt">{counts.attention}</span>
+        Cần bạn <span className="cnt">{counts.owner}</span>
       </div>
       {cards.length ? (
         cards.map((c, i) => <ApprovalCard key={c.key} card={c} now={now} index={i} onCopied={onCopied} />)
@@ -35,7 +35,7 @@ export function Panel({
         <div className="allClear">{Icons.clear}Không có gì chờ bạn.</div>
       )}
       <div className="sect">
-        Work <span className="cnt">{`${counts.active} active · ${counts.ready} ready`}</span>
+        Work <span className="cnt">{`${counts.open} open · ${counts.ready} ready`}</span>
       </div>
       {repos.length ? (
         repos.map((r) => (

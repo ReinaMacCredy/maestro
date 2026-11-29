@@ -1,16 +1,24 @@
-// Read model over maestro CLI JSON envelopes (attention, work list, decision
-// list). Pure functions only; the app never mutates the store.
+// Read model over maestro CLI JSON envelopes (work list, decision list).
+// Pure functions only; the app never mutates the store.
 
-export type WorkState = "open" | "active" | "done" | "cancelled";
+export type WorkState = "open" | "done" | "cancelled";
+
+export interface Checkpoint {
+  state: string | null;
+  next: string | null;
+  avoid: string | null;
+  at: string;
+}
 
 export interface Work {
   id: string;
   title: string;
-  kind: string;
   state: WorkState;
   parentId: string | null;
+  proofKind: "check" | "text" | "text-after-failed-check" | null;
+  authority: string | null;
+  checkpoint: Checkpoint | null;
   updatedAt: string;
-  blockedBy: { id: string; state: string }[];
   gate: Gate | null;
 }
 
@@ -22,7 +30,6 @@ export interface Gate {
 
 export interface WorkCounts {
   open: number;
-  active: number;
   done: number;
   cancelled: number;
 }
@@ -31,18 +38,9 @@ export interface Decision {
   id: string;
   text: string;
   rationale: string | null;
-  state: string;
+  state: "waiting" | "locked" | "superseded" | "withdrawn";
   workId: string | null;
   updatedAt: string;
-}
-
-export interface Finding {
-  kind: string;
-  packet: string;
-  subjectWork: string | null;
-  targets: string[];
-  raisedAt: string;
-  raised: boolean;
 }
 
 export interface RepoSnapshot {
@@ -52,20 +50,18 @@ export interface RepoSnapshot {
   works: Work[];
   counts: WorkCounts;
   decisions: Decision[];
-  findings: Finding[];
   error?: string;
 }
 
-export type RowStatus = WorkState | "gated";
+export type RowStatus = WorkState | "gated" | "resume";
 
 export interface WorkRow {
   work: Work;
   status: RowStatus;
   depth: number;
-  blockers: string[];
 }
 
-export type CardVariant = "attention" | "decision" | "gated";
+export type CardVariant = "decision" | "gated";
 
 export interface Card {
   key: string;
@@ -89,6 +85,11 @@ export function ago(iso: string | null, now: Date): string {
   return `${Math.round(m / 1440)}d`;
 }
 
+function status(work: Work): RowStatus {
+  if (work.state !== "open") return work.state;
+  return work.gate ? "gated" : work.checkpoint ? "resume" : "open";
+}
+
 /** Depth-first tree order (parents before children), preserving list order. */
 export function workRows(repo: RepoSnapshot): WorkRow[] {
   const byParent = new Map<string | null, Work[]>();
@@ -102,9 +103,7 @@ export function workRows(repo: RepoSnapshot): WorkRow[] {
   const rows: WorkRow[] = [];
   const visit = (parent: string | null, depth: number) => {
     for (const work of byParent.get(parent) ?? []) {
-      const blockers = work.blockedBy.map((b) => b.id);
-      const status: RowStatus = work.state === "open" && (blockers.length || work.gate) ? "gated" : work.state;
-      rows.push({ work, status, depth, blockers });
+      rows.push({ work, status: status(work), depth });
       visit(work.id, depth + 1);
     }
   };
@@ -112,36 +111,23 @@ export function workRows(repo: RepoSnapshot): WorkRow[] {
   return rows;
 }
 
-export function progress(repo: RepoSnapshot): { done: number; total: number; active: number; pct: number } {
-  const { open, active, done, cancelled } = repo.counts;
-  const total = open + active + done + cancelled;
-  return { done, total, active, pct: total ? Math.round((done / total) * 100) : 0 };
+export function progress(repo: RepoSnapshot): { done: number; total: number; pct: number } {
+  const { open, done, cancelled } = repo.counts;
+  const total = open + done + cancelled;
+  return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
 }
 
 export function cards(repos: RepoSnapshot[], now: Date): Card[] {
   const out: Card[] = [];
   for (const r of repos) {
-    for (const f of r.findings) {
-      out.push({
-        key: `${r.repo}:attention:${f.kind}:${f.subjectWork ?? ""}`,
-        variant: "attention",
-        repo: r.repo,
-        title: f.subjectWork ? `${f.kind} ${f.subjectWork}` : f.kind,
-        sub: "",
-        body: f.packet,
-        command: f.subjectWork ? `maestro work show ${f.subjectWork}` : "maestro attention",
-        at: f.raisedAt,
-        hot: true,
-      });
-    }
-    for (const d of r.decisions.filter((d) => d.state === "draft")) {
+    for (const d of r.decisions) {
       const hours = (now.getTime() - new Date(d.updatedAt).getTime()) / 3600000;
       out.push({
         key: `${r.repo}:decision:${d.id}`,
         variant: "decision",
         repo: r.repo,
         title: `${d.id} chờ lock`,
-        sub: d.workId ? `draft · ${d.workId}` : "draft",
+        sub: d.workId ? `waiting · ${d.workId}` : "waiting",
         body: d.rationale ? `${d.text}\n${d.rationale}` : d.text,
         command: `maestro decision lock ${d.id}`,
         at: d.updatedAt,
@@ -167,21 +153,24 @@ export function cards(repos: RepoSnapshot[], now: Date): Card[] {
 }
 
 export interface Counts {
-  active: number;
+  open: number;
   ready: number;
-  attention: number;
+  resume: number;
+  owner: number;
 }
 
 export function counts(repos: RepoSnapshot[], cardList: Card[]): Counts {
+  const rows = repos.flatMap((r) => r.works.map(status));
   return {
-    active: repos.reduce((n, r) => n + r.counts.active, 0),
-    ready: repos.reduce((n, r) => n + r.works.filter((w) => w.state === "open" && !w.blockedBy.length && !w.gate).length, 0),
-    attention: cardList.length,
+    open: repos.reduce((n, r) => n + r.counts.open, 0),
+    ready: rows.filter((s) => s === "open").length,
+    resume: rows.filter((s) => s === "resume").length,
+    owner: cardList.length,
   };
 }
 
-export type PillState = "idle" | "working" | "attention";
+export type PillState = "idle" | "working" | "owner";
 
 export function pillState(c: Counts): PillState {
-  return c.attention ? "attention" : c.active ? "working" : "idle";
+  return c.owner ? "owner" : c.resume ? "working" : "idle";
 }

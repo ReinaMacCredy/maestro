@@ -76,7 +76,7 @@
   .pill:hover { transform: translateY(-1px); }
   .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
   .pill[data-state="working"] .dot { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent); }
-  .pill[data-state="attention"] .dot { background: var(--amber); animation: pulse 1.6s ease-in-out infinite; }
+  .pill[data-state="owner"] .dot { background: var(--amber); animation: pulse 1.6s ease-in-out infinite; }
   .pill .sep { color: var(--muted); }
   .pill .n { min-width: 1ch; }
   .pill .bang { color: var(--amber); font-weight: 600; }
@@ -116,17 +116,18 @@
   .todoIcon { position: absolute; inset: 0; width: 16px; height: 16px; color: var(--muted); opacity: 0; transition: opacity 320ms ease; }
   .todoIcon.on { opacity: 1; }
   .todoIcon.strong { color: var(--strong); }
+  .todoBody { min-width: 0; display: flex; flex-direction: column; }
+  .todoNext { font-size: 12px; color: var(--muted); }
   .todoLabel { position: relative; font-weight: 400; color: var(--muted); transition: color 360ms ease; min-width: 0; }
   .todoLabel::before { content: attr(data-label); position: absolute; inset: 0; background: var(--shine); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; opacity: 0; transition: opacity 360ms ease; pointer-events: none; }
-  .todoItem.active .todoLabel { color: transparent; }
-  .todoItem.active .todoLabel::before { opacity: 1; animation: todo-shine 2.25s cubic-bezier(.25,.1,.25,1) infinite; }
+  .todoItem.resume .todoLabel { color: transparent; }
+  .todoItem.resume .todoLabel::before { opacity: 1; animation: todo-shine 2.25s cubic-bezier(.25,.1,.25,1) infinite; }
   .todoItem.done .todoLabel { color: var(--muted); text-decoration: line-through; }
   .todoItem.cancelled .todoLabel { color: var(--muted); text-decoration: line-through; opacity: .6; }
   .todoItem.gated .todoLabel { color: var(--muted); }
   @keyframes todo-shine { 0%,18% { background-position: 100% 0; } 82%,100% { background-position: 0% 0; } }
   .todoMeta { margin-left: auto; flex: none; display: inline-flex; gap: 6px; align-items: center; font-family: var(--mono); font-size: 10.5px; color: var(--muted); padding-top: 2px; }
   .todoMeta .id { color: var(--muted); }
-  .todoMeta .lock { color: var(--muted); }
   @property --todo-pie { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
   .todoHeadPie { position: absolute; inset: 0; margin: auto; width: 13px; height: 13px; border-radius: 50%; color: var(--strong); transition: opacity 140ms ease, --todo-pie 400ms ease; }
   .todoHeadPieRing { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; color: var(--muted); }
@@ -140,7 +141,6 @@
   .icon { flex: none; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--cmd-bg); color: var(--fg); }
   .icon svg { width: 14px; height: 14px; }
   .icon[data-variant="decision"] { background: color-mix(in srgb, var(--blue) 12%, var(--bg)); color: var(--blue); }
-  .icon[data-variant="attention"] { background: color-mix(in srgb, var(--amber) 14%, var(--bg)); color: var(--amber); }
   .icon[data-variant="gated"] { background: color-mix(in srgb, var(--fg) 8%, var(--bg)); color: var(--fg); }
   .icon[data-variant="msg"] { background: color-mix(in srgb, var(--green) 12%, var(--bg)); color: var(--green); }
   .headText { min-width: 0; flex: 1; display: flex; flex-direction: column; }
@@ -167,6 +167,6 @@
   @media (prefers-reduced-motion: reduce) {
     .todoItem, .card { animation: none; }
     .todoIcon, .todoLabel, .todoLabel::before, .panelWrap, .todoCollapsible { transition: none; }
-    .todoItem.active .todoLabel::before { animation: none; }
-    .pill[data-state="attention"] .dot { animation: none; }
+    .todoItem.resume .todoLabel::before { animation: none; }
+    .pill[data-state="owner"] .dot { animation: none; }
   }
