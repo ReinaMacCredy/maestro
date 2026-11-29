@@ -10,6 +10,7 @@ import { resolveHubRoom, samePath } from "./home.ts";
 import { refreshManagedIgnore } from "./install.ts";
 import { readInstallStamp } from "./install-stamp.ts";
 import { decisionCarry } from "./decision/carry.ts";
+import { topicCarry } from "./topic/carry.ts";
 import { workCarry } from "./work/carry.ts";
 
 interface Skipped {
@@ -20,10 +21,11 @@ interface Skipped {
 
 export interface RecordRule {
   tables: string[];
-  fill(database: Database, skip: (entries: Skipped[]) => void): Record<string, number>;
+  reads?: string[];
+  fill(database: Database, skip: (entries: Skipped[]) => void, older: string): Record<string, number>;
 }
 
-const recordRules: RecordRule[] = [workCarry, decisionCarry];
+const recordRules: RecordRule[] = [workCarry, decisionCarry, topicCarry];
 
 export function mismatches(database: Database, left: string, right: string): number {
   return database.query<{ count: number }, []>(
@@ -52,6 +54,7 @@ export interface StoreRebuild {
   counts: Record<string, number>;
   older: string;
   sha256: string;
+  skipped: number;
   store: string;
 }
 
@@ -130,7 +133,7 @@ function count(database: Database, schema: string, table: string): number {
   return database.query<{ count: number }, []>(`SELECT count(*) AS count FROM ${schema}."${table}"`).get()?.count ?? 0;
 }
 
-function carry(next: Database): Record<string, number> {
+function carry(next: Database, older: string): Record<string, number> {
   const olderTables = new Set(tableNames(next, "older"));
   const counts: Record<string, number> = {};
   // BEGIN IMMEDIATE would also reserve the attached older file, which the caller's lock already holds.
@@ -150,8 +153,8 @@ function carry(next: Database): Record<string, number> {
     }
     next.run("INSERT OR REPLACE INTO main.meta (key, value) VALUES ('migration.skipped', '[]')");
     for (const rule of recordRules) {
-      if (!rule.tables.some((table) => olderTables.has(table))) continue;
-      Object.assign(counts, rule.fill(next, (entries) => skip(next, entries)));
+      if (!(rule.reads ?? rule.tables).some((table) => olderTables.has(table))) continue;
+      Object.assign(counts, rule.fill(next, (entries) => skip(next, entries), older));
     }
     if (tableExists(next, "older", "search_index")) {
       next.run("DELETE FROM main.search_index");
@@ -171,13 +174,16 @@ function carry(next: Database): Record<string, number> {
   return counts;
 }
 
-async function build(nextPath: string, older: string, sha256: string): Promise<Record<string, number>> {
+async function build(nextPath: string, older: string, sha256: string): Promise<{ counts: Record<string, number>; skipped: number }> {
   for (const suffix of ["", "-wal", "-shm"]) rmSync(`${nextPath}${suffix}`, { force: true });
   const next = new Store(nextPath);
   try {
     await declareTables(next);
     next.database.query("ATTACH DATABASE ? AS older").run(older);
-    const counts = carry(next.database);
+    const counts = carry(next.database, older);
+    const skipped = (JSON.parse(
+      next.database.query<{ value: string }, []>("SELECT value FROM meta WHERE key = 'migration.skipped'").get()?.value ?? "[]",
+    ) as Skipped[]).length;
     const stamp = await readInstallStamp(runningTree);
     const record = next.database.query("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)");
     for (const [key, value] of [
@@ -191,7 +197,7 @@ async function build(nextPath: string, older: string, sha256: string): Promise<R
     }
     next.database.exec("DETACH DATABASE older");
     next.database.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-    return counts;
+    return { counts, skipped };
   } finally {
     next.close();
   }
@@ -208,9 +214,9 @@ export async function rebuildStore(storePath: string, home: string): Promise<Sto
     if (existsSync(storePath)) return null;
     await refreshManagedIgnore(join(dirname(storePath), ".gitignore"));
     const sha256 = new Bun.CryptoHasher("sha256").update(readFileSync(older)).digest("hex");
-    let counts: Record<string, number>;
+    let built: { counts: Record<string, number>; skipped: number };
     try {
-      counts = await build(nextPath, older, sha256);
+      built = await build(nextPath, older, sha256);
     } catch (error) {
       throw new CliError(
         "UPDATE_REBUILD_FAILED",
@@ -221,7 +227,7 @@ export async function rebuildStore(storePath: string, home: string): Promise<Sto
       for (const suffix of ["-wal", "-shm"]) rmSync(`${nextPath}${suffix}`, { force: true });
     }
     renameSync(nextPath, storePath);
-    return { counts, older, sha256, store: storePath };
+    return { ...built, older, sha256, store: storePath };
   } finally {
     rmSync(nextPath, { force: true });
     lock.exec("ROLLBACK");
@@ -241,6 +247,7 @@ export async function rebuildStores(cwd: string, home: string): Promise<string[]
     lines.push(
       `store rebuilt: ${rebuilt.store} from ${rebuilt.older} (${rows} rows in ${Object.keys(rebuilt.counts).length} tables); ${rebuilt.older} is left as the archive`,
     );
+    if (rebuilt.skipped > 0) lines.push(`skipped: ${rebuilt.skipped} rows named in meta migration.skipped`);
   }
   return lines;
 }

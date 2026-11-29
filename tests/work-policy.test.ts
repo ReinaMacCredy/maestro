@@ -373,23 +373,17 @@ test("work done --check runs outside the store write lock, so the check may writ
   });
 });
 
-test("a check-only close writes its command, on one line capped at 160 bytes, and exit code into the proof, so search and handoff find the card", async () => {
+test("a check-only close writes its command, on one line capped at 160 bytes, and exit code into the proof, so search finds the card", async () => {
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
     const command = "printf u19-probe";
     const checked = idFrom(await runCli(fixture, ["work", "add", "checked only"]));
-    const open = idFrom(await runCli(fixture, ["work", "add", "still open"]));
     expect((await runCli(fixture, ["work", "done", checked, "--check", command])).exitCode).toBe(0);
     const proof = shownWork(await runCli(fixture, ["work", "show", checked, "--json"])).proof as string;
     expect(proof).toStartWith(`check: ${command} (exit 0, `);
 
     const found = (await runCli(fixture, ["search", command, "--local"])).stdout;
     expect(found).toContain(`${checked} (work, done): checked only — checked only check: ${command} (exit 0, `);
-
-    expect((await runCli(fixture, ["bundle", "open", "check-evidence", "--work", checked, "--work", open])).exitCode).toBe(0);
-    expect((await runCli(fixture, ["handoff", "check-evidence"])).exitCode).toBe(0);
-    const notes = await Bun.file(join(fixture.repo, ".maestro", "bundle", "check-evidence", "NOTES.md")).text();
-    expect(notes).toContain(`  proof: check: ${command} (exit 0, `);
 
     const long = `true\n\ttrue # ${"é".repeat(200)}`;
     const capped = idFrom(await runCli(fixture, ["work", "add", "long check"]));

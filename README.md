@@ -107,9 +107,9 @@ Empty required arguments are refused.
   blockers are retired, so order work with `--parent` or with the next line of
   a checkpoint.
 - `maestro decision add|draft|lock|withdraw|show|list` records choices.
-- `maestro bundle open|close|list|show|check` runs design bundles;
-  `maestro handoff` renders a bundle's NOTES.md from the store and Git,
-  refreshes what it rendered and keeps hand-edited sections.
+- `maestro topic open|close|list|show|check` runs topics that carry a
+  SPEC.md and a VERIFY.md; the resume source is the checkpoint on work, and
+  NOTES.md in a topic folder is a free file.
 - Attention signals are printed where they apply, in the session brief and in
   `maestro work done`, and `maestro brief` summarizes every registered
   repository.

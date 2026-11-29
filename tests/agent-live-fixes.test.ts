@@ -162,7 +162,7 @@ test("102b UNKNOWN_FLAG redacts a value glued to the flag with = in the message 
 // <token>` made the token a positional and UNKNOWN_ARGUMENT echoed it.
 test("102c UNKNOWN_ARGUMENT never echoes a positional that follows a valueless flag, naming the flag instead", async () => {
   await withFixture(async (fixture) => {
-    const spaced = await runCli(fixture, ["bundle", "list", "--all", "sk-ant-oat01-SEC7-fixture"]);
+    const spaced = await runCli(fixture, ["decision", "list", "--all", "sk-ant-oat01-SEC7-fixture"]);
     expect(spaced.exitCode).toBe(2);
     const error = (JSON.parse(spaced.stderr) as { error: Record<string, unknown> }).error;
     expect(error.code).toBe("UNKNOWN_ARGUMENT");

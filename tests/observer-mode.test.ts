@@ -17,8 +17,7 @@ test("208 a sessionless shell runs the write doors and the event log records no 
     const steps = [
       ["work", "note", work, "sessionless note"],
       ["decision", "draft", "sessionless choice", "--work", work],
-      ["bundle", "open", "sessionless", "--work", work],
-      ["handoff", "sessionless"],
+      ["topic", "open", "sessionless", "--work", work],
       ["plugin", "disable", "policy-auto-pr"],
       ["plugin", "enable", "policy-auto-pr"],
       ["work", "done", work, "--proof", "sessionless"],
@@ -80,9 +79,10 @@ test("214 read-only mode rejects a durable command before it writes", async () =
 
 test("215 read-only mode rejects commands of plugins outside the observer set", async () => {
   await withFixture(async (fixture) => {
-    const result = await runCli(fixture, ["topic", "list"], readOnly);
+    const result = await runCli(fixture, ["room", "forget", fixture.repo], readOnly);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('"code":"READ_ONLY"');
+    expect(result.stderr).toContain("admits observer verbs only");
   });
 });
 
@@ -94,12 +94,10 @@ test("216 read-only startup does not repair persisted indexes", async () => {
     database.run("DELETE FROM search_index_state");
     database.run("INSERT INTO search_index_state(version) VALUES (0)");
     database.run(
-      `INSERT INTO bundles
-       (id, state, directory, spec, notes, verify, created_at, updated_at)
-       VALUES ('observer-bundle', 'archived', '/fixture', 'needle', '', '',
-               '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')`,
+      `INSERT INTO work (id, title, state, created_at, updated_at)
+       VALUES ('w1', 'needle', 'open', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')`,
     );
-    database.run("DELETE FROM search_index WHERE surface = 'bundle'");
+    database.run("DELETE FROM search_index WHERE surface = 'work'");
     database.close();
 
     const result = await runCli(fixture, ["version"], readOnly);
@@ -114,7 +112,7 @@ test("216 read-only startup does not repair persisted indexes", async () => {
       ).toBe(0);
       expect(
         stored.query<{ count: number }, []>(
-          "SELECT count(*) AS count FROM search_index WHERE surface = 'bundle'",
+          "SELECT count(*) AS count FROM search_index WHERE surface = 'work'",
         ).get()?.count,
       ).toBe(0);
     } finally {
@@ -125,11 +123,11 @@ test("216 read-only startup does not repair persisted indexes", async () => {
 
 test("217 read-only mode blocks file-first commands before filesystem effects", async () => {
   await withFixture(async (fixture) => {
-    const result = await runCli(fixture, ["bundle", "open", "blocked-bundle"], readOnly);
+    const result = await runCli(fixture, ["topic", "open", "blocked-topic"], readOnly);
 
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('"code":"READ_ONLY"');
-    expect(existsSync(join(fixture.repo, ".maestro", "bundle", "blocked-bundle"))).toBe(false);
+    expect(existsSync(join(fixture.repo, ".maestro", "topic", "blocked-topic"))).toBe(false);
   });
 });
 

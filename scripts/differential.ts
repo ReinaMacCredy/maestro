@@ -334,7 +334,7 @@ async function checkStore(store: string, oldSide: Side, newSide: Side, rules: Ru
     failures.push(`${label}: maestro update did not rebuild the store: ${excerpt(updated.stdout + updated.stderr)}`);
     return failures;
   }
-  const reads: string[][] = [["work", "list"], ["decision", "list"], ["bundle", "list"], ["search", "the"]];
+  const reads: string[][] = [["work", "list"], ["decision", "list"], ["topic", "list"], ["search", "the"]];
   for (const id of sampledIds(store, "work", 25)) reads.push(["work", "show", id]);
   for (const id of sampledIds(store, "decisions", 25)) reads.push(["decision", "show", id]);
   for (const argv of reads) {

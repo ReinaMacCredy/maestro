@@ -3,10 +3,8 @@ import { join } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import {
   idFrom,
-  initializeGitRepository,
   prepareInstallFixture,
   runCli,
-  runTool,
   type Fixture,
   withFixture,
 } from "./helpers.ts";
@@ -64,27 +62,3 @@ test("165 doctor reports Codex hook trust as unverified until Codex records both
     expect(recorded.stdout).not.toContain("codex hooks: trusted");
   });
 });
-
-test("166 bundle open stamps the base commit git already knows", async () => {
-  await withFixture(async (fixture) => {
-    await initializeGitRepository(fixture.repo);
-    const head = (await runTool(["git", "rev-parse", "--short", "HEAD"], fixture.repo)).stdout.trim();
-    const branch = (await runTool(["git", "branch", "--show-current"], fixture.repo)).stdout.trim();
-
-    expect((await runCli(fixture, ["bundle", "open", "stamped"])).exitCode).toBe(0);
-    const notes = await Bun.file(
-      join(fixture.repo, ".maestro", "bundle", "stamped", "NOTES.md"),
-    ).text();
-    expect(notes).toContain(`Base: ${head} (${branch})`);
-  });
-
-  await withFixture(async (fixture) => {
-    // A directory that is not a git checkout still scaffolds, with Base left blank.
-    expect((await runCli(fixture, ["bundle", "open", "unstamped"])).exitCode).toBe(0);
-    const notes = await Bun.file(
-      join(fixture.repo, ".maestro", "bundle", "unstamped", "NOTES.md"),
-    ).text();
-    expect(notes).toContain("Base:\n");
-  });
-});
-

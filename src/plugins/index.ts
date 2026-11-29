@@ -1,6 +1,5 @@
 import type { BuiltInPlugin } from "../kernel/loader.ts";
 import { briefPlugin } from "./brief.ts";
-import { bundlePlugin } from "./bundle.ts";
 import { coordinationPlugin } from "./coordination.ts";
 import { decisionPlugin } from "./decision.ts";
 import { installPlugin } from "./install.ts";
@@ -33,7 +32,6 @@ export const builtInPlugins: readonly BuiltInPlugin[] = [
   observabilityPlugin,
   topicPlugin,
   memoryPlugin,
-  bundlePlugin,
   mcpPlugin,
   versionPlugin,
   installPlugin,

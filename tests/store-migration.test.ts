@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { olderStoreFile, storeFile } from "../src/kernel/store.ts";
 import {
@@ -110,6 +110,7 @@ test("532 the rebuilt store is ignored by git before it exists", async () => {
       "# maestro-ts:begin\nmaestro.db\nmaestro.db-*\nconfig\n# maestro-ts:end\n",
     );
     await seedOlderStore(fixture);
+    await older(fixture, ["bundle", "open", "plan"]);
     const status = async () =>
       (await runTool(["git", "status", "--porcelain", "--untracked-files=all"], fixture.repo)).stdout;
     const before = await status();
@@ -351,5 +352,136 @@ test("535 the rebuild carries decisions into the four stored states, drops the r
     );
     expect((await runCli(fixture, ["decision", "lock", "d6"])).stdout).toBe("d6 [locked] Ask about retention\n");
     expect((await runCli(fixture, ["decision", "add", "After the rebuild"])).stdout).toBe("d9 [locked] After the rebuild\n");
+  });
+}, 90_000);
+
+
+function tree(root: string): Record<string, string> {
+  if (!existsSync(root)) return {};
+  const found: Record<string, string> = {};
+  const walk = (directory: string, prefix: string) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) walk(path, `${prefix}${entry.name}/`);
+      else found[`${prefix}${entry.name}`] = sha256(path);
+    }
+  };
+  walk(root, "");
+  return found;
+}
+
+test("536 the rebuild carries bundles into topics, copies their folders beside any topic file, and names what it could not carry", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    await writeFile(
+      join(fixture.repo, ".maestro", ".gitignore"),
+      "# maestro-ts:begin\nmaestro.db\nmaestro.db-*\nconfig\n# maestro-ts:end\n",
+    );
+    const maestro = join(realpathSync(fixture.repo), ".maestro");
+    const bundles = join(maestro, "bundle");
+    const topics = join(maestro, "topic");
+    await older(fixture, ["work", "add", "Build the importer"]);
+    await older(fixture, ["bundle", "open", "importer", "--work", "w1"]);
+    await writeFile(join(bundles, "importer", "demo.html"), "<html></html>");
+    await mkdir(join(bundles, "importer", "captures"));
+    await writeFile(join(bundles, "importer", "captures", "a.txt"), "capture\n");
+    await older(fixture, ["bundle", "open", "exporter"]);
+    await writeFile(join(bundles, "exporter", "SPEC.md"), "# SPEC exporter\n");
+    await older(fixture, ["bundle", "close", "exporter"]);
+    await rm(join(bundles, "exporter"), { recursive: true });
+    await older(fixture, ["bundle", "open", "clash"]);
+    await writeFile(join(bundles, "clash", "NOTES.md"), "bundle notes\n");
+    await older(fixture, ["bundle", "open", "ghost", "--work", "w1"]);
+    await rm(join(bundles, "ghost"), { recursive: true });
+    await mkdir(join(topics, "clash"), { recursive: true });
+    await writeFile(join(topics, ".gitignore"), "*\n");
+    await writeFile(join(topics, "clash", "NOTES.md"), "topic notes\n");
+    await writeFile(join(topics, "clash", "SPEC.md"), "topic spec\n");
+    await writeFile(join(topics, "clash", "bundle.SPEC.md"), "an older copy\n");
+    const hand = new Database(olderPath(fixture));
+    let closedAt = "";
+    try {
+      hand.exec("UPDATE bundles SET directory = '/nowhere/' || id");
+      hand.exec("INSERT INTO bundle_work (bundle_id, work_id) VALUES ('importer', 'w77')");
+      closedAt = hand
+        .query<{ created_at: string }, []>("SELECT created_at FROM event_log WHERE type = 'bundle.close' AND entity_id = 'exporter'")
+        .get()?.created_at ?? "missing";
+      hand.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    } finally {
+      hand.close();
+    }
+    const bundleTree = tree(bundles);
+    const status = async () => (await runTool(["git", "status", "--porcelain", "--untracked-files=all"], fixture.repo)).stdout;
+    const statusBefore = await status();
+
+    const updated = await runCli(fixture, ["update"]);
+    expect(updated.stderr).toContain("store rebuilt: ");
+    expect(updated.stderr).toContain("\nskipped: 4 rows named in meta migration.skipped\n");
+
+    const expectedSkipped = [
+      { table: "bundles", id: "clash", reason: "SPEC.md: topic/clash/SPEC.md and topic/clash/bundle.SPEC.md both differ from it; not copied" },
+      { table: "bundles", id: "ghost", reason: "no folder at .maestro/bundle/ghost and no snapshot; not carried" },
+      { table: "bundle_work", id: "ghost", reason: "bundle ghost was not carried; link to w1 not carried" },
+      { table: "bundle_work", id: "importer", reason: "work_id w77 has no work row; not carried" },
+    ];
+    const rebuilt = new Database(storePath(fixture), { readonly: true });
+    const before = new Database(olderPath(fixture), { readonly: true });
+    try {
+      expect(rebuilt.query("SELECT slug, closed_at, created_at, updated_at FROM topics ORDER BY slug").all()).toEqual(
+        before
+          .query("SELECT id AS slug, CASE WHEN state = 'archived' THEN ? END AS closed_at, created_at, updated_at FROM bundles WHERE id != 'ghost' ORDER BY id")
+          .all(closedAt),
+      );
+      expect(rebuilt.query("SELECT spec_snapshot, notes_snapshot, verify_snapshot FROM topics WHERE slug = 'exporter'").get()).toEqual(
+        before.query("SELECT spec AS spec_snapshot, notes AS notes_snapshot, verify AS verify_snapshot FROM bundles WHERE id = 'exporter'").get(),
+      );
+      expect(rebuilt.query("SELECT spec_snapshot FROM topics WHERE slug = 'exporter'").get()).toEqual({ spec_snapshot: "# SPEC exporter\n" });
+      expect(rebuilt.query("SELECT slug, work_id FROM topic_work").all()).toEqual([{ slug: "importer", work_id: "w1" }]);
+      const meta = (key: string) => rebuilt.query<{ value: string }, [string]>("SELECT value FROM meta WHERE key = ?").get(key)?.value;
+      expect(JSON.parse(meta("migration.skipped") ?? "null")).toEqual(expectedSkipped);
+      expect(JSON.parse(meta("migration.counts") ?? "{}")).toMatchObject({ topics: 3, topic_work: 1 });
+    } finally {
+      rebuilt.close();
+      before.close();
+    }
+
+    const importer = tree(join(bundles, "importer"));
+    expect(Object.keys(importer).sort()).toEqual(["NOTES.md", "SPEC.md", "VERIFY.md", "captures/a.txt", "demo.html"]);
+    expect(tree(join(topics, "importer"))).toEqual(importer);
+    expect(existsSync(join(topics, "exporter"))).toBe(false);
+    expect(readFileSync(join(topics, "clash", "NOTES.md"), "utf8")).toBe("topic notes\n");
+    expect(readFileSync(join(topics, "clash", "bundle.NOTES.md"), "utf8")).toBe("bundle notes\n");
+    expect(readFileSync(join(topics, "clash", "SPEC.md"), "utf8")).toBe("topic spec\n");
+    expect(readFileSync(join(topics, "clash", "bundle.SPEC.md"), "utf8")).toBe("an older copy\n");
+    expect(tree(bundles)).toEqual(bundleTree);
+    expect(await status()).toBe(statusBefore);
+    const topicTree = tree(topics);
+
+    expect((await runCli(fixture, ["work", "show", "w1"])).stdout).toContain(
+      "checkpoint: none recorded\ntopic: importer\n  SPEC.md\n  VERIFY.md\ntopic check: 0 of 1 VERIFY rows have a result\n",
+    );
+    expect((await runCli(fixture, ["topic", "show", "exporter"])).stdout).toStartWith(
+      `exporter [closed] ${join(topics, "exporter")}\n--- SPEC.md\n# SPEC exporter\n--- NOTES.md\n# NOTES — exporter`,
+    );
+    expect((await runCli(fixture, ["topic", "list"])).stdout).toBe(
+      "clash  5 files [open]\nexporter  no folder [closed]\nimporter  5 files [open] work: w1\n",
+    );
+
+    const again = await runCli(fixture, ["update"]);
+    expect(again.stderr).not.toContain("store rebuilt");
+    expect(tree(topics)).toEqual(topicTree);
+
+    for (const suffix of ["", "-wal", "-shm"]) await rm(`${storePath(fixture)}${suffix}`, { force: true });
+    const rerun = await runCli(fixture, ["update"]);
+    expect(rerun.stderr).toContain("store rebuilt: ");
+    expect(tree(topics)).toEqual(topicTree);
+    expect(tree(bundles)).toEqual(bundleTree);
+    const second = new Database(storePath(fixture), { readonly: true });
+    try {
+      expect(JSON.parse(second.query<{ value: string }, []>("SELECT value FROM meta WHERE key = 'migration.skipped'").get()?.value ?? "null"))
+        .toEqual(expectedSkipped);
+    } finally {
+      second.close();
+    }
   });
 }, 90_000);

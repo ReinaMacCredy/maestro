@@ -1,10 +1,8 @@
 ### maestro help
 verbs:
   brief      Summarize registered repository work without changing project stores. *
-  bundle     Durable design bundles: scaffold, snapshot, recall. *
   decision   Record durable decisions and their lifecycle. *
   doctor     Diagnose the machine runtime and current repository wiring read-only. *
-  handoff    Render NOTES.md from the store; a re-run refreshes what it rendered and keeps hand-edited sections.
   help       Show top-level or per-verb help. *
   hook       Record harness events and print the current brief.
   install    Install Maestro runtime and repository hook wiring.
@@ -14,7 +12,7 @@ verbs:
   recipe     Browse and read shipped workflow recipes. *
   room       Manage the room repository registry.
   search     Search work, decisions, notes and event history, here and in the Hub. *
-  topic      Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git.
+  topic      Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git. *
   uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.
   update     Fast-forward the recorded source checkout and resync the runtime.
   version    Show the installed or source Maestro version. *
@@ -29,59 +27,6 @@ brief  Summarize registered repository work without changing project stores. *
 usage: maestro brief
     --json     Emit one compact JSON success envelope.
     --session  Print this session's SessionStart brief instead (the hook and MCP text).
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro bundle --help
-bundle  Durable design bundles: scaffold, snapshot, recall.
-subverbs:
-  check  Check that every SPEC unit has a VERIFY row; --final also requires a result in every row. *
-    usage: maestro bundle check <id>
-    --final  Also require every VERIFY row's last cell, its result, to be filled.
-    --json   Emit one compact JSON success envelope.
-  close  Snapshot the trio text into the store and archive the bundle.
-    usage: maestro bundle close <id>
-    --json  Emit one compact JSON success envelope.
-  list   List active bundles, most recently updated first; archived ones are counted. *
-    --all   List archived bundles too.
-    --json  Emit one compact JSON success envelope.
-  open   Scaffold a SPEC/NOTES/VERIFY bundle and record it as active.
-    usage: maestro bundle open <id>
-    --json                       Emit one compact JSON success envelope.
-    --work <value> (repeatable)  Link a work item to this bundle.
-  show   Compose one bundle: trio text, linked work, decisions. *
-    usage: maestro bundle show <id>
-    --json  Emit one compact JSON success envelope.
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro bundle check --help
-bundle check  Check that every SPEC unit has a VERIFY row; --final also requires a result in every row. *
-usage: maestro bundle check <id>
-    --final  Also require every VERIFY row's last cell, its result, to be filled.
-    --json   Emit one compact JSON success envelope.
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro bundle close --help
-bundle close  Snapshot the trio text into the store and archive the bundle.
-usage: maestro bundle close <id>
-    --json  Emit one compact JSON success envelope.
-
-### maestro bundle list --help
-bundle list  List active bundles, most recently updated first; archived ones are counted. *
-usage: maestro bundle list
-    --all   List archived bundles too.
-    --json  Emit one compact JSON success envelope.
-* runs under MAESTRO_READ_ONLY=1
-
-### maestro bundle open --help
-bundle open  Scaffold a SPEC/NOTES/VERIFY bundle and record it as active.
-usage: maestro bundle open <id>
-    --json                       Emit one compact JSON success envelope.
-    --work <value> (repeatable)  Link a work item to this bundle.
-
-### maestro bundle show --help
-bundle show  Compose one bundle: trio text, linked work, decisions. *
-usage: maestro bundle show <id>
-    --json  Emit one compact JSON success envelope.
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro decision --help
@@ -176,18 +121,11 @@ usage: maestro doctor
     --json  Emit one compact JSON success envelope.
 * runs under MAESTRO_READ_ONLY=1
 
-### maestro handoff --help
-handoff  Render NOTES.md from the store; a re-run refreshes what it rendered and keeps hand-edited sections.
-usage: maestro handoff <bundle-id>
-    --json  Emit one compact JSON success envelope.
-
 ### maestro help --help
 verbs:
   brief      Summarize registered repository work without changing project stores. *
-  bundle     Durable design bundles: scaffold, snapshot, recall. *
   decision   Record durable decisions and their lifecycle. *
   doctor     Diagnose the machine runtime and current repository wiring read-only. *
-  handoff    Render NOTES.md from the store; a re-run refreshes what it rendered and keeps hand-edited sections.
   help       Show top-level or per-verb help. *
   hook       Record harness events and print the current brief.
   install    Install Maestro runtime and repository hook wiring.
@@ -197,7 +135,7 @@ verbs:
   recipe     Browse and read shipped workflow recipes. *
   room       Manage the room repository registry.
   search     Search work, decisions, notes and event history, here and in the Hub. *
-  topic      Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git.
+  topic      Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git. *
   uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.
   update     Fast-forward the recorded source checkout and resync the runtime.
   version    Show the installed or source Maestro version. *
@@ -391,21 +329,63 @@ usage: maestro search <query>
 ### maestro topic --help
 topic  Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git.
 subverbs:
-  list  List topics under .maestro/topic with their file counts.
+  check  Check that every SPEC unit has a VERIFY row; --final also requires a result in every row. *
+    usage: maestro topic check <slug>
+    --final  Also require every VERIFY row's last cell, its result, to be filled.
+    --json   Emit one compact JSON success envelope.
+  close  Snapshot SPEC.md, VERIFY.md and NOTES.md into the store and close the topic; the folder stays.
+    usage: maestro topic close <slug>
     --json  Emit one compact JSON success envelope.
-  path  Create the folder for a topic and print its absolute path.
+  list   List topics under .maestro/topic with their file counts, and the state and work of each recorded topic. *
+    --json  Emit one compact JSON success envelope.
+    --open  List only open topics that have a record.
+  open   Scaffold SPEC.md and VERIFY.md in the topic folder, never over a file, and record the topic as open.
+    usage: maestro topic open <slug>
+    --json                       Emit one compact JSON success envelope.
+    --work <value> (repeatable)  Link a work item to this topic.
+  path   Create the folder for a topic and print its absolute path.
     usage: maestro topic path <slug>
+    --json  Emit one compact JSON success envelope.
+  show   Show one topic: SPEC.md, VERIFY.md and DECISIONS.md, its other files, linked work and decisions. *
+    usage: maestro topic show <slug>
+    --json  Emit one compact JSON success envelope.
+* runs under MAESTRO_READ_ONLY=1
+
+### maestro topic check --help
+topic check  Check that every SPEC unit has a VERIFY row; --final also requires a result in every row. *
+usage: maestro topic check <slug>
+    --final  Also require every VERIFY row's last cell, its result, to be filled.
+    --json   Emit one compact JSON success envelope.
+* runs under MAESTRO_READ_ONLY=1
+
+### maestro topic close --help
+topic close  Snapshot SPEC.md, VERIFY.md and NOTES.md into the store and close the topic; the folder stays.
+usage: maestro topic close <slug>
     --json  Emit one compact JSON success envelope.
 
 ### maestro topic list --help
-topic list  List topics under .maestro/topic with their file counts.
+topic list  List topics under .maestro/topic with their file counts, and the state and work of each recorded topic. *
 usage: maestro topic list
     --json  Emit one compact JSON success envelope.
+    --open  List only open topics that have a record.
+* runs under MAESTRO_READ_ONLY=1
+
+### maestro topic open --help
+topic open  Scaffold SPEC.md and VERIFY.md in the topic folder, never over a file, and record the topic as open.
+usage: maestro topic open <slug>
+    --json                       Emit one compact JSON success envelope.
+    --work <value> (repeatable)  Link a work item to this topic.
 
 ### maestro topic path --help
 topic path  Create the folder for a topic and print its absolute path.
 usage: maestro topic path <slug>
     --json  Emit one compact JSON success envelope.
+
+### maestro topic show --help
+topic show  Show one topic: SPEC.md, VERIFY.md and DECISIONS.md, its other files, linked work and decisions. *
+usage: maestro topic show <slug>
+    --json  Emit one compact JSON success envelope.
+* runs under MAESTRO_READ_ONLY=1
 
 ### maestro uninstall --help
 uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.

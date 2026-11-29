@@ -6,6 +6,7 @@ import {
 import type { PluginContext } from "../../kernel/loader.ts";
 import type { DecisionService } from "../decision.ts";
 import { forwardToHub, hubId, isHubStore } from "../hub.ts";
+import type { TopicService, TopicSummary } from "../topic.ts";
 import { requireWork, type WorkRecord, type WorkService } from "./records.ts";
 
 interface WorkNoteRow {
@@ -47,9 +48,18 @@ interface WorkShowData {
   notes: Array<{ text: string; createdAt: string }>;
   noteCount: number;
   decisions: Array<{ id: string; state: string; text: string }>;
+  topics: TopicSummary[];
 }
 
-function workShowText({ work, children, failed, notes, noteCount, decisions }: WorkShowData): string {
+function topicLines(topic: TopicSummary): string[] {
+  return [
+    `topic: ${topic.slug}`,
+    ...topic.files.map((name) => `  ${name}`),
+    ...(topic.verifyRows > 0 ? [`topic check: ${topic.verifyFilled} of ${topic.verifyRows} VERIFY rows have a result`] : []),
+  ];
+}
+
+function workShowText({ work, children, failed, notes, noteCount, decisions, topics }: WorkShowData): string {
   const open = work.state === "open";
   return [
     ...headLines(work),
@@ -61,6 +71,7 @@ function workShowText({ work, children, failed, notes, noteCount, decisions }: W
     ...(failed.length > 0
       ? [`failed checks: ${failed.length}`, ...failed.map((note, index) => `  ${index + 1}. ${note.text}`)]
       : []),
+    ...topics.flatMap(topicLines),
     ...(notes.length < noteCount
       ? [`notes: ${noteCount}, showing the last ${notes.length}; maestro work show ${work.id} --notes all`]
       : []),
@@ -112,7 +123,8 @@ export function registerWorkShow(context: PluginContext, service: WorkService): 
       const notes = allNotes.slice(Math.max(0, allNotes.length - noteLimit));
       const decisions = ((context.decision as DecisionService | undefined)?.list() ?? [])
         .filter((decision) => decision.workId === work.id);
-      const data: WorkShowData = { work, parent: work.parentId, children, failed, notes, noteCount: allNotes.length, decisions };
+      const topics = (context.topic as TopicService | undefined)?.openForWork(work.id) ?? [];
+      const data: WorkShowData = { work, parent: work.parentId, children, failed, notes, noteCount: allNotes.length, decisions, topics };
       return { data, text: workShowText(data) };
     }, {
       description: "Show one work item: acceptance, authority, proof, checkpoint, children, failed checks, the last five notes and how to close it.",

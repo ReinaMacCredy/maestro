@@ -1,4 +1,3 @@
-import { Database } from "bun:sqlite";
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -52,29 +51,29 @@ test("123 decision without rationale stays valid and renders no rationale line",
   });
 });
 
-test("124 bundle open scaffolds the trio, records an active row, and links work", async () => {
+test("124 topic open scaffolds SPEC and VERIFY, records an open row, and links work", async () => {
   await withFixture(async (fixture) => {
     const work = await runCli(fixture, ["work", "add", "wire the amp"]);
     const workId = idFrom(work);
-    const opened = await runCli(fixture, ["bundle", "open", "amp-wiring", "--work", workId]);
+    const opened = await runCli(fixture, ["topic", "open", "amp-wiring", "--work", workId]);
     expect(opened.exitCode).toBe(0);
-    for (const name of ["SPEC.md", "NOTES.md", "VERIFY.md"]) {
-      const file = Bun.file(join(fixture.repo, ".maestro", "bundle", "amp-wiring", name));
+    for (const name of ["SPEC.md", "VERIFY.md"]) {
+      const file = Bun.file(join(fixture.repo, ".maestro", "topic", "amp-wiring", name));
       expect(await file.exists()).toBe(true);
     }
-    const listed = await runCli(fixture, ["bundle", "list"]);
-    expect(listed.stdout).toContain("amp-wiring [active]");
+    const listed = await runCli(fixture, ["topic", "list"]);
+    expect(listed.stdout).toContain(`amp-wiring  2 files [open] work: ${workId}`);
   });
 });
 
-test("124b bundle open links every repeated --work flag, not only the last", async () => {
+test("124b topic open links every repeated --work flag, not only the last", async () => {
   await withFixture(async (fixture) => {
     const first = await runCli(fixture, ["work", "add", "wire the amp"]);
     const second = await runCli(fixture, ["work", "add", "tune the amp"]);
     const firstId = idFrom(first);
     const secondId = idFrom(second);
     const opened = await runCli(fixture, [
-      "bundle",
+      "topic",
       "open",
       "amp-wiring",
       "--work",
@@ -84,34 +83,33 @@ test("124b bundle open links every repeated --work flag, not only the last", asy
     ]);
     expect(opened.exitCode).toBe(0);
     expect(opened.stdout).toContain(`work: ${firstId}, ${secondId}`);
-    const shown = await runCli(fixture, ["bundle", "show", "amp-wiring"]);
+    const shown = await runCli(fixture, ["topic", "show", "amp-wiring"]);
     expect(shown.stdout).toContain(firstId);
     expect(shown.stdout).toContain(secondId);
   });
 });
 
-test("125 bundle close snapshots text into the store and search hits it after the dir dies", async () => {
+test("125 topic close snapshots SPEC, VERIFY and NOTES into the store and hints when no decision links the work", async () => {
   await withFixture(async (fixture) => {
-    await runCli(fixture, ["bundle", "open", "amp-wiring"]);
-    const directory = join(fixture.repo, ".maestro", "bundle", "amp-wiring");
-    await writeFile(join(directory, "NOTES.md"), "# NOTES\n\nultraviolet copper handoff\n");
-    const closed = await runCli(fixture, ["bundle", "close", "amp-wiring"]);
+    await runCli(fixture, ["topic", "open", "amp-wiring"]);
+    const directory = join(fixture.repo, ".maestro", "topic", "amp-wiring");
+    await writeFile(join(directory, "NOTES.md"), "# NOTES\n\nultraviolet copper notes\n");
+    const closed = await runCli(fixture, ["topic", "close", "amp-wiring"]);
     expect(closed.exitCode).toBe(0);
-    expect(closed.stdout).toContain("archived");
+    expect(closed.stdout).toContain("amp-wiring [closed]");
     expect(closed.stdout).toContain("hint:");
     await rm(directory, { recursive: true, force: true });
-    const found = await runCli(fixture, ["search", "copper"]);
-    expect(found.exitCode).toBe(0);
-    expect(found.stdout).toContain("amp-wiring");
-    expect(found.stdout).toContain("(bundle, archived)");
+    const shown = await runCli(fixture, ["topic", "show", "amp-wiring"]);
+    expect(shown.exitCode).toBe(0);
+    expect(shown.stdout).toContain("--- NOTES.md\n# NOTES\n\nultraviolet copper notes");
   });
 });
 
-test("126 bundle show composes prose, linked work, and decisions; snapshot survives close", async () => {
+test("126 topic show composes prose, linked work, and decisions; snapshot survives close", async () => {
   await withFixture(async (fixture) => {
     const work = await runCli(fixture, ["work", "add", "wire the amp"]);
     const workId = idFrom(work);
-    await runCli(fixture, ["bundle", "open", "amp-wiring", "--work", workId]);
+    await runCli(fixture, ["topic", "open", "amp-wiring", "--work", workId]);
     const decision = await runCli(fixture, [
       "decision",
       "draft",
@@ -122,40 +120,26 @@ test("126 bundle show composes prose, linked work, and decisions; snapshot survi
       workId,
     ]);
     const decisionId = idFrom(decision);
-    const directory = join(fixture.repo, ".maestro", "bundle", "amp-wiring");
+    const directory = join(fixture.repo, ".maestro", "topic", "amp-wiring");
     await writeFile(join(directory, "SPEC.md"), "# SPEC\n\namplifier wiring contract\n");
-    const live = await runCli(fixture, ["bundle", "show", "amp-wiring"]);
+    const live = await runCli(fixture, ["topic", "show", "amp-wiring"]);
     expect(live.exitCode).toBe(0);
     expect(live.stdout).toContain("amplifier wiring contract");
     expect(live.stdout).toContain(workId);
     expect(live.stdout).toContain("wire the amp");
     expect(live.stdout).toContain("use copper traces");
     expect(live.stdout.match(new RegExp(decisionId, "g"))).toHaveLength(1);
-    const json = await runCli(fixture, ["bundle", "show", "amp-wiring", "--json"]);
+    const json = await runCli(fixture, ["topic", "show", "amp-wiring", "--json"]);
     expect(json.exitCode).toBe(0);
     const envelope = JSON.parse(json.stdout) as {
       data: { decisions: Array<{ id: string }> };
     };
     expect(envelope.data.decisions.filter((entry) => entry.id === decisionId)).toHaveLength(1);
-    await runCli(fixture, ["bundle", "close", "amp-wiring"]);
+    await runCli(fixture, ["topic", "close", "amp-wiring"]);
     await rm(directory, { recursive: true, force: true });
-    const archived = await runCli(fixture, ["bundle", "show", "amp-wiring"]);
+    const archived = await runCli(fixture, ["topic", "show", "amp-wiring"]);
     expect(archived.exitCode).toBe(0);
     expect(archived.stdout).toContain("amplifier wiring contract");
-  });
-});
-
-test("127 anti-sprawl law: the bundles table only accepts active or archived", async () => {
-  await withFixture(async (fixture) => {
-    await runCli(fixture, ["bundle", "open", "amp-wiring"]);
-    const database = new Database(join(fixture.repo, ".maestro", "store.db"));
-    try {
-      expect(() =>
-        database.run("UPDATE bundles SET state = 'doing' WHERE id = 'amp-wiring'"),
-      ).toThrow();
-    } finally {
-      database.close();
-    }
   });
 });
 

@@ -11,6 +11,7 @@ const kind = "work has no kind; drop --kind";
 const closeForms = 'close with --check "<command>" or --proof "<text>"';
 const candidate = "name the commit in the --proof text";
 const needsOwner = "a drafted decision always waits on the owner; drop --needs-owner";
+const handoff = 'the resume source is the checkpoint on work: maestro work note <id> --state "<text>" --next "<text>"; NOTES.md in a topic folder is a free file';
 
 const cases: Array<[string, string[], string]> = [
   ["lesson", ["lesson"], lesson],
@@ -34,6 +35,13 @@ const cases: Array<[string, string[], string]> = [
   ["work done --candidate", ["work", "done", "w1", "--proof", "bun test", "--candidate", "abc1234"], candidate],
   ["decision draft --needs-owner", ["decision", "draft", "ask the owner", "--needs-owner"], needsOwner],
   ["decision add --needs-owner", ["decision", "add", "ask the owner", "--needs-owner"], needsOwner],
+  ["bundle", ["bundle"], "use maestro topic <open|close|show|check|list> <slug>"],
+  ["bundle open", ["bundle", "open", "plan", "--work", "w1"], "use maestro topic open <slug>"],
+  ["bundle close", ["bundle", "close", "plan"], "use maestro topic close <slug>"],
+  ["bundle show", ["bundle", "show", "plan", "--json"], "use maestro topic show <slug>"],
+  ["bundle check", ["bundle", "check", "plan", "--final"], "use maestro topic check <slug>"],
+  ["bundle list", ["bundle", "list", "--all"], "use maestro topic list"],
+  ["handoff", ["handoff", "plan"], handoff],
 ];
 
 const writes = new Set([
@@ -60,7 +68,7 @@ test("d925 every retired verb and flag answers RETIRED with the rule that replac
 test("d925 retired verbs and the retired flag are absent from help", async () => {
   await withFixture(async (fixture) => {
     const top = (await runCli(fixture, ["help"])).stdout;
-    for (const verb of ["lesson", "term", "legacy", "attention"]) {
+    for (const verb of ["lesson", "term", "legacy", "attention", "bundle", "handoff"]) {
       expect(top).not.toMatch(new RegExp(`^  ${verb} `, "m"));
       const help = await runCli(fixture, [verb, "--help"]);
       expect(help.exitCode).toBe(2);

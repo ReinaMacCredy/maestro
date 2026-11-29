@@ -130,12 +130,12 @@ test("576 [lint] non-SLP procedures share one risk-based workflow without mandat
   await withFixture(async (fixture) => {
     await scaffoldRoom(fixture.home);
     expect(await Bun.file(join(fixture.home, "maestro", "WORKFLOW.md")).text()).toBe(workflow);
-    const opened = await runCli(fixture, ["bundle", "open", "tier-lint"]);
+    const opened = await runCli(fixture, ["topic", "open", "tier-lint"]);
     expect(opened.exitCode).toBe(0);
-    const spec = await Bun.file(join(fixture.repo, ".maestro", "bundle", "tier-lint", "SPEC.md")).text();
+    const spec = await Bun.file(join(fixture.repo, ".maestro", "topic", "tier-lint", "SPEC.md")).text();
     expect(spec).toContain("~/maestro/WORKFLOW.md#testing-discipline");
     expect(spec).not.toContain("Full tier only");
-    expect(sectionOf(spec, "## Decisions")).toContain("maestro bundle show tier-lint");
+    expect(sectionOf(spec, "## Decisions")).toContain("maestro topic show tier-lint");
     expect(sectionOf(spec, "## Anti-goals")).toContain("matching VERIFY.md check");
   });
 });
@@ -397,15 +397,15 @@ test("l8 [lint] WORKFLOW.md falsifies an evidence command before believing its n
 // The deliverable list is the instrument that was missing a slot.
 test("l7 [lint] the SPEC template and the design skill ship the artifact a locked decision rests on", async () => {
   const unwrap = (text: string) => text.replaceAll(/\s+/g, " ");
-  const bundle = unwrap(
-    await Bun.file(join(import.meta.dir, "..", "src", "plugins", "bundle.ts")).text(),
+  const template = unwrap(
+    await Bun.file(join(import.meta.dir, "..", "src", "plugins", "topic", "plan.ts")).text(),
   );
-  expect(bundle).toContain("## Derived artifacts");
-  expect(bundle).toContain(
-    "A table, map, graph or measurement any decision above rests on ships in this bundle beside SPEC.md",
+  expect(template).toContain("## Derived artifacts");
+  expect(template).toContain(
+    "A table, map, graph or measurement any decision above rests on ships in this topic beside SPEC.md",
   );
-  expect(bundle).toContain("what that method over- or under-approximates");
-  expect(bundle).toContain("The conclusion is not the evidence");
+  expect(template).toContain("what that method over- or under-approximates");
+  expect(template).toContain("The conclusion is not the evidence");
 
   const design = unwrap(
     await Bun.file(
@@ -572,11 +572,15 @@ test("U33 [lint] checkpoint texts name the fields handoff renders, one failure c
 
   const workflow = await Bun.file(join(root, "src", "plugins", "resources", "WORKFLOW.md")).text();
   expect(sectionOf(workflow, "## Bundle contract (tier Full)").replaceAll(/\s+/g, " ")).toContain("To hand a section back, replace its body with `<!-- handoff: unfilled -->`.");
-  for (const path of ["src/plugins/bundle.ts", "src/plugins/skills/maestro-bundle/SKILL.md", "site/src/content/docs/reference/cli.md", "README.md", "AGENTS.md"]) {
+  for (const path of ["src/plugins/skills/maestro-bundle/SKILL.md", "site/src/content/docs/reference/cli.md", "AGENTS.md"]) {
     const text = await flat(path);
     expect({ path, refresh: text.includes("refreshes what it rendered and keeps hand-edited sections") }).toEqual({ path, refresh: true });
+  }
+  for (const path of ["src/plugins/topic.ts", "src/plugins/skills/maestro-bundle/SKILL.md", "site/src/content/docs/reference/cli.md", "README.md", "AGENTS.md"]) {
+    const text = await flat(path);
     expect({ path, stale: /seeds? untouched|fills untouched|seeds a bundle|overwrite-only/i.test(text) }).toEqual({ path, stale: false });
   }
+
   expect(await flat("src/plugins/recipes/bug-fix.md")).not.toContain("renders it into NOTES.md");
   for (const name of ["feature", "hillclimb"]) {
     const text = await flat(`src/plugins/recipes/${name}.md`);

@@ -637,7 +637,7 @@ test("680 memory list --stale lists active facts whose code spans name a maestro
     const observer = await runCli(fixture, ["memory", "list", "--stale"], { MAESTRO_READ_ONLY: "1" });
     expect(observer.exitCode).toBe(1);
     expect(observer.stdout).toBe("");
-    expect(observer.stderr).toContain("install, topic");
+    expect(observer.stderr).toContain("and install is not loaded");
     expect(observer.stderr).toContain("MAESTRO_READ_ONLY=1");
     expect(observer.stderr).toContain("maestro memory list --stale");
     expect((await runCli(fixture, ["memory", "list"], { MAESTRO_READ_ONLY: "1" })).exitCode).toBe(0);

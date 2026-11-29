@@ -1,7 +1,3 @@
-index sqlite_autoindex_bundle_work_1
-  (implicit)
-index sqlite_autoindex_bundles_1
-  (implicit)
 index sqlite_autoindex_decisions_1
   (implicit)
 index sqlite_autoindex_id_counters_1
@@ -12,12 +8,12 @@ index sqlite_autoindex_memory_facts_2
   (implicit)
 index sqlite_autoindex_meta_1
   (implicit)
+index sqlite_autoindex_topic_work_1
+  (implicit)
+index sqlite_autoindex_topics_1
+  (implicit)
 index sqlite_autoindex_work_1
   (implicit)
-table bundle_work
-  CREATE TABLE bundle_work ( bundle_id TEXT NOT NULL REFERENCES bundles(id), work_id TEXT NOT NULL, PRIMARY KEY(bundle_id, work_id) )
-table bundles
-  CREATE TABLE bundles ( id TEXT PRIMARY KEY, state TEXT NOT NULL CHECK(state IN ('active', 'archived')), directory TEXT NOT NULL, spec TEXT, notes TEXT, verify TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL , paused_at TEXT)
 table decisions
   CREATE TABLE decisions ( id TEXT PRIMARY KEY, text TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('waiting', 'locked', 'superseded', 'withdrawn')), parent_id TEXT REFERENCES decisions(id), work_id TEXT REFERENCES work(id), supersedes_id TEXT REFERENCES decisions(id), superseded_by_id TEXT REFERENCES decisions(id), rationale TEXT, dissent TEXT, withdrawn_at TEXT, withdraw_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table event_log
@@ -44,6 +40,10 @@ table search_index_state
   CREATE TABLE search_index_state ( version INTEGER NOT NULL )
 table sqlite_sequence
   CREATE TABLE sqlite_sequence(name,seq)
+table topic_work
+  CREATE TABLE topic_work ( slug TEXT NOT NULL REFERENCES topics(slug), work_id TEXT NOT NULL REFERENCES work(id), PRIMARY KEY (slug, work_id) )
+table topics
+  CREATE TABLE topics ( slug TEXT PRIMARY KEY, spec_snapshot TEXT, notes_snapshot TEXT, verify_snapshot TEXT, closed_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table work
   CREATE TABLE work ( id TEXT PRIMARY KEY, title TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('open', 'done', 'cancelled')), parent_id TEXT REFERENCES work(id), acceptance TEXT, proof TEXT, proof_kind TEXT CHECK (proof_kind IN ('check', 'text', 'text-after-failed-check')), authority TEXT, checkpoint_state TEXT, checkpoint_next TEXT, checkpoint_avoid TEXT, checkpoint_at TEXT, cancelled_at TEXT, cancel_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table work_notes

@@ -1,11 +1,11 @@
-table bundle_work
-table bundles
 table decisions
 table event_log
 table id_counters
 table memory_facts
 table meta
 table search_index_state
+table topic_work
+table topics
 table work
 table work_notes
 trigger event_log_no_delete

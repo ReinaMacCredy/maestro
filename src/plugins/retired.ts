@@ -10,6 +10,8 @@ export const startReply = "an open item is worked on directly; read it with maes
 export const kindReply = "work has no kind; drop --kind";
 export const closeFormsReply = 'close with --check "<command>" or --proof "<text>"';
 export const candidateReply = "name the commit in the --proof text";
+const handoffReply =
+  'the resume source is the checkpoint on work: maestro work note <id> --state "<text>" --next "<text>"; NOTES.md in a topic folder is a free file';
 
 const retiredVerbs: ReadonlyArray<{ command: string; reply: string }> = [
   { command: "lesson", reply: lessonReply },
@@ -27,6 +29,13 @@ const retiredVerbs: ReadonlyArray<{ command: string; reply: string }> = [
   { command: "work block", reply: blockerReply },
   { command: "work unblock", reply: blockerReply },
   { command: "work start", reply: startReply },
+  { command: "bundle", reply: "use maestro topic <open|close|show|check|list> <slug>" },
+  { command: "bundle open", reply: "use maestro topic open <slug>" },
+  { command: "bundle close", reply: "use maestro topic close <slug>" },
+  { command: "bundle show", reply: "use maestro topic show <slug>" },
+  { command: "bundle check", reply: "use maestro topic check <slug>" },
+  { command: "bundle list", reply: "use maestro topic list" },
+  { command: "handoff", reply: handoffReply },
 ];
 
 export function retired(command: string, reply: string): CliError {

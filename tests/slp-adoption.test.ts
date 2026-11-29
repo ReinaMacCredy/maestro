@@ -143,24 +143,6 @@ test("135 install materializes intake, council reconcile, and handoff doctrine",
   });
 });
 
-test("136 bundle open scaffolds the NOTES handoff packet after Next Action", async () => {
-  await withFixture(async (fixture) => {
-    const opened = await runCli(fixture, ["bundle", "open", "slp-handoff"]);
-    expect(opened.exitCode).toBe(0);
-
-    const notes = await Bun.file(
-      join(fixture.repo, ".maestro", "bundle", "slp-handoff", "NOTES.md"),
-    ).text();
-    const nextAction = notes.indexOf("## Next Action");
-    const authority = notes.indexOf("## Authority");
-    const failed = notes.indexOf("## Failed approaches");
-    const doNotRepeat = notes.indexOf("## Do not repeat");
-    expect(authority).toBeGreaterThan(nextAction);
-    expect(failed).toBeGreaterThan(authority);
-    expect(doNotRepeat).toBeGreaterThan(failed);
-  });
-});
-
 test("137 SessionStart carries the finding rule and UserPromptSubmit carries session state alone", async () => {
   await withFixture(async (fixture) => {
     const session = {
