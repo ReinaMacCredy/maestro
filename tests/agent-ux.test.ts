@@ -24,7 +24,7 @@ async function noPsEnvironment(fixture: Fixture): Promise<Record<string, string>
   };
 }
 
-test("54 sandboxed processes without an identity close the card another started (d704)", async () => {
+test("54 sandboxed processes without an identity close the work item another started (d704)", async () => {
   await withFixture(async (fixture) => {
     const id = idFrom(await runCli(fixture, ["work", "add", "sandbox bridge"]));
     const environment = await noPsEnvironment(fixture);
@@ -45,7 +45,7 @@ test("54 sandboxed processes without an identity close the card another started 
 });
 
 
-test("56 work done closes an open card (w548/d720)", async () => {
+test("56 work done closes an open work item (w548/d720)", async () => {
   await withFixture(async (fixture) => {
     const openId = idFrom(await runCli(fixture, ["work", "add", "never started"]));
     const open = await runCli(fixture, ["work", "done", openId, "--proof", "none"]);

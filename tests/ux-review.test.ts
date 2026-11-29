@@ -303,7 +303,7 @@ test("643 memory retract and ingest re-render the injected index, or name the re
   });
 });
 
-test("644 a forwarded memory failure keeps its code and details behind stderr noise, and a Hub room that resolves elsewhere fails fast (UX F code findings)", async () => {
+test("644 a forwarded memory failure keeps its code and details behind stderr noise, and a Hub that resolves elsewhere fails fast (UX F code findings)", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     expect((await runCliAt(fixture, room, ["memory", "list"])).exitCode).toBe(0);
@@ -311,7 +311,7 @@ test("644 a forwarded memory failure keeps its code and details behind stderr no
     expect(missing.exitCode).toBe(1);
     const envelope = JSON.parse(missing.stderr.trim().split("\n").at(-1) ?? "{}");
     expect(envelope.error).toMatchObject({ code: "NOT_FOUND", key: "nope" });
-    expect(envelope.error.room).toBe(room);
+    expect(envelope.error.hub).toBe(room);
 
     const reentered = await runCli(fixture, ["memory", "ingest"], { ...session, MAESTRO_MEMORY_FORWARDED: "1" });
     expect(reentered.exitCode).toBe(1);

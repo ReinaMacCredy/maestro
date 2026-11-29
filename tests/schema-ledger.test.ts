@@ -197,7 +197,7 @@ test("d894 ids count 1, 2, 3 in a fresh store", async () => {
   });
 });
 
-test("d894 plain cards draw above the SLP work ledger, and neither counter goes back", async () => {
+test("d894 plain work items draw above the SLP work ledger, and neither counter goes back", async () => {
   await withFixture(async (fixture) => {
     await addWork(fixture, "plain");
     const path = storePath(fixture);

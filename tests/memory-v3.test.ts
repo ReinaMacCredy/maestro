@@ -261,14 +261,14 @@ test("572 R4 cross-store search: one maestro search in a project returns a proje
     const local = await runCli(fixture, ["search", "Seat", "--json", "--local"]);
     expect(JSON.parse(local.stdout).data.matches.map((match: { id: string }) => match.id)).toEqual(["w1"]);
 
-    // From the Hub itself the room is not searched twice.
+    // From the Hub itself the Hub is not searched twice.
     const fromHub = await runCliAt(fixture, room, ["search", "Seat", "--json"]);
     const hubIds = JSON.parse(fromHub.stdout).data.matches.map((match: { id: string; store: string }) => `${match.store}:${match.id}`);
     expect(hubIds).toEqual(["project:d1"]);
   });
 });
 
-test("578 superseded and retracted memory facts leave the search index at once, in the room and through a project's Hub read", async () => {
+test("578 superseded and retracted memory facts leave the search index at once, in the Hub and through a project's Hub read", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     await writeClaudeFact(
@@ -302,7 +302,7 @@ test("578 superseded and retracted memory facts leave the search index at once, 
   });
 });
 
-test("579 search fails closed when the Hub room cannot be read, --local still answers, and a fresh install searches cleanly", async () => {
+test("579 search fails closed when the Hub cannot be read, --local still answers, and a fresh install searches cleanly", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     expect((await runCliAt(fixture, room, ["decision", "draft", "Seat leases expire", "--rationale", "hub"])).exitCode).toBe(0);
@@ -380,7 +380,7 @@ test("611 a buffer fact whose slug takes the generated fact id shape is refused 
   });
 });
 
-test("675 memory kind changes a fact's kind, records memory.kind, and re-renders the index from the room and through a project", async () => {
+test("675 memory kind changes a fact's kind, records memory.kind, and re-renders the index from the Hub and through a project", async () => {
   await withFixture(async (fixture) => {
     const room = await hub(fixture);
     await writeClaudeFact(
@@ -579,7 +579,7 @@ test("d925 R1 a Hub that maestro update has not rebuilt fails memory verbs, prin
     expect(envelope(search.stderr)).toMatchObject({
       code: "HUB_UNAVAILABLE",
       detail: "its store has not been rebuilt; run maestro update",
-      message: `the Hub room at ${room} could not be searched (its store has not been rebuilt; run maestro update); pass --local to search this store only`,
+      message: `the Hub at ${room} could not be searched (its store has not been rebuilt; run maestro update); pass --local to search this store only`,
     });
     expect((await runCli(fixture, ["search", "Seat", "--local"])).exitCode).toBe(0);
 

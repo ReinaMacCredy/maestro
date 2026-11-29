@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { resolveHomeDirectory } from "../src/plugins/home.ts";
 import { expectRetiredSlpFiles, hostEnvironment, idFrom, prepareInstallFixture, runCli, runInstalledCliAt, seedRetiredSlpFiles, storeTables, withFixture } from "./helpers.ts";
 
-const roomTrustPrefix = "room Codex setup:";
+const hubTrustPrefix = "Hub Codex setup:";
 
 test("282 first install needs no rollback binary and leaves every shell startup file alone", async () => {
   const cleanPath = [dirname(process.execPath), "/usr/bin", "/bin"].join(":");
@@ -104,7 +104,7 @@ test("A5 / B3.9 install preserves rollback and writes an adapter for each harnes
     expect(codexHooks.hooks.UserPromptSubmit).toBeArray();
     expect(claudeHooks.hooks.SessionStart).toBeArray();
     expect(claudeHooks.hooks.UserPromptSubmit).toBeArray();
-    // room d140 amends d137: Claude Code has no PostCompact event, so the
+    // hub:d140 amends d137: Claude Code has no PostCompact event, so the
     // compact count rides the SessionStart hook that is already installed and
     // neither harness gains an event here.
     expect(claudeHooks.hooks.PostCompact).toBeUndefined();
@@ -176,21 +176,21 @@ test("A5 / B3.9 install preserves rollback and writes an adapter for each harnes
   });
 });
 
-test("270 unverified Codex hook hashes never suppress room trust guidance", async () => {
+test("270 unverified Codex hook hashes never suppress Hub trust guidance", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
-    const room = join(fixture.home, "maestro");
+    const hub = join(fixture.home, "maestro");
     const first = await runCli(fixture, ["install"], { PATH: path });
 
     expect(first.exitCode).toBe(0);
     expect(first.stdout).toContain(
-      `${roomTrustPrefix} trust ${room} when Codex asks, then open /hooks and trust both room-local Maestro hooks; start a new Codex session afterward`,
+      `${hubTrustPrefix} trust ${hub} when Codex asks, then open /hooks and trust both Hub-local Maestro hooks; start a new Codex session afterward`,
     );
     for (const name of ["AGENTS.md", "CLAUDE.md", "IDENTITY.md"]) {
-      expect(await readFile(join(room, name), "utf8")).not.toContain(roomTrustPrefix);
+      expect(await readFile(join(hub, name), "utf8")).not.toContain(hubTrustPrefix);
     }
 
-    const hooksPath = join(room, ".codex", "hooks.json");
+    const hooksPath = join(hub, ".codex", "hooks.json");
     const config =
       `[hooks.state."${hooksPath}:session_start:0:0"]\ntrusted_hash = "sha256:deadbeef"\n` +
       `[hooks.state."${hooksPath}:user_prompt_submit:0:0"]\ntrusted_hash = "sha256:deadbeef"\n`;
@@ -201,7 +201,7 @@ test("270 unverified Codex hook hashes never suppress room trust guidance", asyn
     const repeated = await runCli(fixture, ["install"], { PATH: path });
 
     expect(repeated.exitCode).toBe(0);
-    expect(repeated.stdout).not.toContain(roomTrustPrefix);
+    expect(repeated.stdout).not.toContain(hubTrustPrefix);
     expect(repeated.stdout).toContain("/hooks");
     expect(repeated.stdout).toContain("Codex has recorded trust for both hooks");
     expect(await readFile(configPath, "utf8")).toBe(config);
@@ -549,12 +549,12 @@ test("retire-slp-files: a symlinked ~/.maestro/claude or ~/maestro is not follow
     const { path } = await prepareInstallFixture(fixture);
     const home = fixture.home;
     const seatTarget = join(fixture.root, "linked-seats");
-    const roomTarget = join(fixture.root, "linked-room");
+    const hubTarget = join(fixture.root, "linked-hub");
     const kept = new Map([
       [join(seatTarget, "lead", "settings.json"), "{}\n"],
       [join(seatTarget, "oauth-token"), "sk-seat-token\n"],
-      [join(roomTarget, "herdr-plugin.toml"), 'id = "maestro"\n'],
-      [join(roomTarget, "shellrc"), "alias hm=_maestro_home\n"],
+      [join(hubTarget, "herdr-plugin.toml"), 'id = "maestro"\n'],
+      [join(hubTarget, "shellrc"), "alias hm=_maestro_home\n"],
     ]);
     for (const [file, content] of kept) {
       await mkdir(dirname(file), { recursive: true });
@@ -562,7 +562,7 @@ test("retire-slp-files: a symlinked ~/.maestro/claude or ~/maestro is not follow
     }
     await mkdir(join(home, ".maestro"), { recursive: true });
     await symlink(seatTarget, join(home, ".maestro", "claude"));
-    await symlink(roomTarget, join(home, "maestro"));
+    await symlink(hubTarget, join(home, "maestro"));
 
     const installed = await runCli(fixture, ["install"], { PATH: path });
     expect({ exitCode: installed.exitCode, stderr: installed.stderr }).toMatchObject({ exitCode: 0 });

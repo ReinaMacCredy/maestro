@@ -6,7 +6,8 @@ import { Events } from "../kernel/events.ts";
 import { Loader } from "../kernel/loader.ts";
 import { EventLog } from "../kernel/log.ts";
 import { olderStorePath, resolveStoreLocation, Store } from "../kernel/store.ts";
-import { resolveHubRoom, samePath } from "./home.ts";
+import { resolveHub, samePath } from "./home.ts";
+import { hubKindCarry } from "./hub-files.ts";
 import { refreshManagedIgnore } from "./install.ts";
 import { readInstallStamp } from "./install-stamp.ts";
 import { decisionCarry } from "./decision/carry.ts";
@@ -28,7 +29,7 @@ export interface RecordRule {
   fill(database: Database, skip: (entries: Skipped[]) => void, older: string): Record<string, number>;
 }
 
-const recordRules: RecordRule[] = [workCarry, decisionCarry, topicCarry, memoryCarry];
+const recordRules: RecordRule[] = [workCarry, decisionCarry, topicCarry, memoryCarry, hubKindCarry];
 
 export function mismatches(database: Database, left: string, right: string): number {
   return database.query<{ count: number }, []>(
@@ -232,7 +233,7 @@ export async function rebuildStore(storePath: string, home: string): Promise<Sto
 
 export async function rebuildStores(cwd: string, home: string): Promise<string[]> {
   const paths = [resolveStoreLocation(cwd).path];
-  const hub = resolveHubRoom(home).storePath;
+  const hub = resolveHub(home).storePath;
   if (!samePath(hub, paths[0] as string)) paths.push(hub);
   const lines: string[] = [];
   for (const path of paths) {

@@ -170,3 +170,9 @@ output hook record --event SessionStart # d925 R9, R10, d925 R13 with ruling 20,
 output brief when /All registered projects are running normally/ # d925 R15: brief has no attention verb to call; it prints each registered repository's decisions that wait on the owner and says so when there are none
 drop-line plugin list /^policy-(card|work)-budget\t/ # d925 R9, R10: policy-card-budget is renamed policy-work-budget and its text says work items
 output search the # d925 R1: the rebuild fills the search index from the four records instead of copying the older index, so event-log rows are gone and a hit's snippets follow the surface order
+
+gone room --help # d925 R11: the room root is retired; its help answers RETIRED and names maestro hub forget
+drop-line help /^  (room|hub) +Manage the (room|Hub) repository registry\.$|^  uninstall +.* run maestro (room|hub) forget <path>\.$/ # d925 R11: the room root becomes hub, its description says the Hub, and uninstall names maestro hub forget
+output doctor when /room deny list: / # d925 R11: the deny-list check in the doctor envelope says Hub
+drop-line recipe list /^figure-it-out\tDesign a bespoke (playbook|recipe) when none fits/ # d925 R10: the figure-it-out description says recipe
+output memory list when /"room":/ # d925 R11: the HUB_UNAVAILABLE envelope names the Hub directory under hub, not room

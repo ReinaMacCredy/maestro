@@ -13,7 +13,7 @@ function sha256(content: string): string {
   return createHash("sha256").update(content).digest("hex");
 }
 
-test("391 install creates the private room deny list and doctor reports it", async () => {
+test("391 install creates the private Hub deny list and doctor reports it", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
@@ -26,11 +26,11 @@ test("391 install creates the private room deny list and doctor reports it", asy
 
     const doctor = await runInstalledCliAt(fixture, fixture.repo, ["doctor"], { PATH: path });
     expect(doctor.exitCode).toBe(0);
-    expect(doctor.stdout).toContain("room deny list: ok");
+    expect(doctor.stdout).toContain("Hub deny list: ok");
   });
 });
 
-test("392 install merges room deny entries without losing foreign settings", async () => {
+test("392 install merges Hub deny entries without losing foreign settings", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     const settingsPath = join(fixture.home, "maestro", ".claude", "settings.json");
@@ -54,7 +54,7 @@ test("392 install merges room deny entries without losing foreign settings", asy
   });
 });
 
-test("393 a second install leaves the room settings hash unchanged", async () => {
+test("393 a second install leaves the Hub settings hash unchanged", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
@@ -68,7 +68,7 @@ test("393 a second install leaves the room settings hash unchanged", async () =>
   });
 });
 
-test("394 doctor reports a missing room deny list", async () => {
+test("394 doctor reports a missing Hub deny list", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
@@ -81,6 +81,6 @@ test("394 doctor reports a missing room deny list", async () => {
 
     const doctor = await runInstalledCliAt(fixture, fixture.repo, ["doctor"], { PATH: path });
     expect(doctor.exitCode).toBe(0);
-    expect(doctor.stdout).toContain("room deny list: missing");
+    expect(doctor.stdout).toContain("Hub deny list: missing");
   });
 });

@@ -519,6 +519,7 @@ test("537 the rebuild carries memory facts into the three states and keys a Clau
       const result = await runOlderCliAt(fixture, room, args);
       expect({ args, code: result.exitCode }).toEqual({ args, code: 0 });
     }
+    expect((await runOlderCliAt(fixture, room, ["room", "mark"], { MAESTRO_ROOM_SCAFFOLD: "1" })).exitCode).toBe(0);
     const hubOlder = join(room, ".maestro", olderStoreFile);
     const hubStore = join(room, ".maestro", storeFile);
     const hand = new Database(hubOlder);
@@ -542,6 +543,8 @@ test("537 the rebuild carries memory facts into the three states and keys a Clau
       ]);
       const counts = rebuilt.query<{ value: string }, []>("SELECT value FROM meta WHERE key = 'migration.counts'").get()?.value;
       expect(JSON.parse(counts ?? "{}")).toMatchObject({ memory: 5 });
+      expect(before.query("SELECT value FROM meta WHERE key = 'kind'").get()).toEqual({ value: "room" });
+      expect(rebuilt.query("SELECT value FROM meta WHERE key = 'kind'").get()).toEqual({ value: "hub" });
     } finally {
       rebuilt.close();
       before.close();
@@ -557,6 +560,7 @@ test("537 the rebuild carries memory facts into the three states and keys a Clau
     expect((await runCli(fixture, ["memory", "show", "app-ships-weekly"])).stdout).toContain(`\nproject: ${realpathSync(checkout)}\n`);
     expect((await runCliAt(fixture, checkout, ["brief", "--session"])).stdout.split("\n"))
       .toContain("project memory (1): app-ships-weekly; maestro memory show <slug>");
+    expect((await runCliAt(fixture, room, ["brief", "--session"])).stdout).toContain("\nHub: this store is the Hub's. ");
     expect(JSON.parse((await runCli(fixture, ["search", "zebra", "--json"])).stdout).data.matches).toEqual([]);
     expect(JSON.parse((await runCli(fixture, ["search", "destructive", "--json"])).stdout).data.matches)
       .toContainEqual(expect.objectContaining({ id: "m2", kind: "memory", store: "hub" }));

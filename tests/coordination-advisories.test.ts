@@ -9,7 +9,7 @@ function sessionEnvironment(id: string, pid = process.pid): Record<string, strin
 }
 
 
-test("B3.6 the SessionStart brief prints the next: of the 3 most recently noted open cards and counts the rest; a prompt brief and other sessions print no peers", async () => {
+test("B3.6 the SessionStart brief prints the next: of the 3 most recently noted open work items and counts the rest; a prompt brief and other sessions print no peers", async () => {
   await withFixture(async (fixture) => {
     const ids: string[] = [];
     for (const title of ["first card", "second card", "third card", "fourth card", "unnoted card"]) {

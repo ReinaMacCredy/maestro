@@ -21,7 +21,7 @@ import { storeFile } from "../kernel/store.ts";
 import { warnBeforeRuntimeActivation } from "./activation-scan.ts";
 import { readInstallStamp, writeInstallStamp } from "./install-stamp.ts";
 import { resolveHomeDirectory, samePath } from "./home.ts";
-import { installInRoomMessage, isRoom, scaffoldRoom } from "./room.ts";
+import { installInHubMessage, isHub, scaffoldHub } from "./hub-files.ts";
 import { formatSkillSync, materializeSkills } from "./skills.ts";
 import { modifiedTrackedFiles } from "./git-status.ts";
 import { sourceRecordPath, writeSourceRecord } from "./source-record.ts";
@@ -52,7 +52,7 @@ interface HookConfig {
   [key: string]: unknown;
 }
 
-interface RoomClaudeSettings extends HookConfig {
+interface HubClaudeSettings extends HookConfig {
   permissions?: {
     deny?: unknown[];
     [key: string]: unknown;
@@ -128,7 +128,7 @@ async function writePolicyConfig(path: string): Promise<void> {
 async function writeHookConfig(path: string, command: string): Promise<void> {
   const config = await readJson<HookConfig>(path, { hooks: {} });
   config.hooks ??= {};
-  // room d140 amends d137: Claude Code has no PostCompact event. A completed
+  // hub:d140 amends d137: Claude Code has no PostCompact event. A completed
   // compaction arrives as SessionStart with source "compact", so the event
   // list is unchanged and the adapter below forwards the source instead.
   for (const event of ["SessionStart", "UserPromptSubmit"]) {
@@ -158,9 +158,9 @@ async function writeHookConfig(path: string, command: string): Promise<void> {
   await writeFile(path, `${JSON.stringify(config, null, 2)}\n`);
 }
 
-async function writeRoomDenySettings(room: string): Promise<void> {
-  const path = join(room, ".claude", "settings.json");
-  const settings = await readJson<RoomClaudeSettings>(path, {});
+async function writeHubDenySettings(hub: string): Promise<void> {
+  const path = join(hub, ".claude", "settings.json");
+  const settings = await readJson<HubClaudeSettings>(path, {});
   const existingPermissions = settings.permissions;
   if (
     existingPermissions !== undefined &&
@@ -290,7 +290,7 @@ async function isSymlink(path: string): Promise<boolean> {
 
 export async function retireSlpFiles(home: string, repo: string): Promise<{ retired: string[]; lines: string[] }> {
   const seatRoot = join(home, ".maestro", "claude");
-  const room = join(home, "maestro");
+  const hub = join(home, "maestro");
   const codexSeats: string[] = [];
   for (const seat of retiredSeatNames) {
     const name = `maestro-${seat}.config.toml`;
@@ -300,7 +300,7 @@ export async function retireSlpFiles(home: string, repo: string): Promise<{ reti
     }
   }
   const linkedRoots: string[] = [];
-  for (const root of [seatRoot, room]) {
+  for (const root of [seatRoot, hub]) {
     if (await isSymlink(root)) linkedRoots.push(root);
   }
   const retired: string[] = [];
@@ -309,9 +309,9 @@ export async function retireSlpFiles(home: string, repo: string): Promise<{ reti
     ...retiredSeatNames.map((seat) => join(seatRoot, seat)),
     join(seatRoot, "oauth-token"),
     ...codexSeats,
-    join(room, "herdr-plugin.toml"),
-    join(room, "shellrc"),
-    join(room, ".maestro", "packs"),
+    join(hub, "herdr-plugin.toml"),
+    join(hub, "shellrc"),
+    join(hub, ".maestro", "packs"),
     join(repo, ".maestro", "SLP.md"),
   ]) {
     if (!(await present(path))) continue;
@@ -324,7 +324,7 @@ export async function retireSlpFiles(home: string, repo: string): Promise<{ reti
     retired.push(path);
   }
   const left = await slpFilesLeft(home);
-  if (retired.includes(join(room, "herdr-plugin.toml"))) {
+  if (retired.includes(join(hub, "herdr-plugin.toml"))) {
     left.push('the herdr plugin link "maestro" (run: herdr plugin unlink maestro)');
   }
   const shown = (paths: readonly string[]) => paths.map((path) => homeRelative(home, path)).join(", ");
@@ -338,12 +338,12 @@ export async function retireSlpFiles(home: string, repo: string): Promise<{ reti
 }
 
 async function slpFilesLeft(home: string): Promise<string[]> {
-  const room = join(home, "maestro");
-  const owner = join(room, "OWNER.md");
+  const hub = join(home, "maestro");
+  const owner = join(hub, "OWNER.md");
   const left: string[] = [];
-  if (existsSync(join(room, "SLP.md"))) left.push(join(room, "SLP.md"));
+  if (existsSync(join(hub, "SLP.md"))) left.push(join(hub, "SLP.md"));
   if (existsSync(owner) && /^## Seat|maestro decide|\bSLP\b/m.test(await readFile(owner, "utf8"))) left.push(owner);
-  if (existsSync(join(room, "profiles"))) left.push(join(room, "profiles"));
+  if (existsSync(join(hub, "profiles"))) left.push(join(hub, "profiles"));
   for (const rcName of [".zshrc", ".bashrc"]) {
     const rc = join(home, rcName);
     if (existsSync(rc) && (await readFile(rc, "utf8")).includes("$HOME/maestro/shellrc")) {
@@ -357,15 +357,15 @@ function homeRelative(home: string, path: string): string {
   return path.startsWith(`${home}${sep}`) ? `~/${relative(home, path)}` : path;
 }
 
-async function initializeRoomStore(home: string, room: string, runtimeRoot: string): Promise<void> {
+async function initializeHubStore(home: string, hub: string, runtimeRoot: string): Promise<void> {
   for (const [args, environment] of [
     [["version"], {}],
-    [["room", "mark"], { MAESTRO_ROOM_SCAFFOLD: "1" }],
+    [["hub", "mark"], { MAESTRO_HUB_SCAFFOLD: "1" }],
   ] as const) {
     const child = Bun.spawn(
       [process.execPath, join(runtimeRoot, "bin", "maestro.ts"), ...args],
       {
-        cwd: room,
+        cwd: hub,
         env: {
           ...process.env,
           ...environment,
@@ -384,14 +384,14 @@ async function initializeRoomStore(home: string, room: string, runtimeRoot: stri
     ]);
     if (exitCode !== 0) {
       throw new CliError(
-        "ROOM_STORE_INIT",
-        `cannot initialize ${join(room, ".maestro", storeFile)}: ${stderr.trim()}`,
+        "HUB_STORE_INIT",
+        `cannot initialize ${join(hub, ".maestro", storeFile)}: ${stderr.trim()}`,
       );
     }
   }
-  await chmod(join(room, ".maestro"), 0o700);
+  await chmod(join(hub, ".maestro"), 0o700);
   for (const suffix of ["", "-wal", "-shm"]) {
-    const path = join(room, ".maestro", `${storeFile}${suffix}`);
+    const path = join(hub, ".maestro", `${storeFile}${suffix}`);
     if (existsSync(path)) await chmod(path, 0o600);
   }
 }
@@ -695,25 +695,25 @@ export const installPlugin: BuiltInPlugin = {
       );
     `);
     context.effect(() =>
-      context.cli.register("room mark", (): CliResult => {
-        if (process.env.MAESTRO_ROOM_SCAFFOLD !== "1") {
+      context.cli.register("hub mark", (): CliResult => {
+        if (process.env.MAESTRO_HUB_SCAFFOLD !== "1") {
           throw new CliError(
-            "ROOM_MARK_INTERNAL",
-            "room mark is reserved for the room-scaffolding code path",
+            "HUB_MARK_INTERNAL",
+            "hub mark is reserved for the Hub scaffolding code path",
           );
         }
         context.store.database
           .query(
-            `INSERT INTO meta (key, value) VALUES ('kind', 'room')
+            `INSERT INTO meta (key, value) VALUES ('kind', 'hub')
              ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
           )
           .run();
-        return { data: { kind: "room" }, text: "room marked" };
+        return { data: { kind: "hub" }, text: "Hub marked" };
       }),
     );
     context.effect(() =>
       context.cli.register(
-        "room forget",
+        "hub forget",
         async (invocation): Promise<CliResult> => {
           const path = resolve(requiredPosition(invocation, 0, "repository path"));
           const forgotten = await forgetRepository(resolveHomeDirectory(), path);
@@ -723,17 +723,17 @@ export const installPlugin: BuiltInPlugin = {
           };
         },
         {
-          description: "Remove one repository from the room registry without uninstalling it.",
+          description: "Remove one repository from the Hub registry without uninstalling it.",
           positionals: [{ name: "path", required: true }],
-          rootDescription: "Manage the room repository registry.",
+          rootDescription: "Manage the Hub repository registry.",
         },
       ),
     );
 
     context.effect(() =>
       context.cli.register("install", async (invocation): Promise<CliResult> => {
-        if (isRoom(context.store.database)) {
-          throw new CliError("INSTALL_IN_ROOM", installInRoomMessage);
+        if (isHub(context.store.database)) {
+          throw new CliError("INSTALL_IN_HUB", installInHubMessage);
         }
         const repo = process.cwd();
         const home = resolveHomeDirectory();
@@ -841,12 +841,12 @@ export const installPlugin: BuiltInPlugin = {
         await rm(observeShim, { force: true });
         await rm(sensorShim, { force: true });
         const slp = await retireSlpFiles(home, repo);
-        const room = await scaffoldRoom(home);
+        const hub = await scaffoldHub(home);
         const retired = formatRetired(await retireAgentFiles(agentDirectories(home)));
-        await writeHarnessWiring(room);
-        await writeRoomDenySettings(room);
-        const roomCodexHookTrustRecorded = await codexHookTrustRecorded(room, home);
-        await initializeRoomStore(home, room, runtimeRoot);
+        await writeHarnessWiring(hub);
+        await writeHubDenySettings(hub);
+        const hubCodexHookTrustRecorded = await codexHookTrustRecorded(hub, home);
+        await initializeHubStore(home, hub, runtimeRoot);
         await registerRepository(home, repo);
         context.log.append({
           type: "install",
@@ -868,11 +868,11 @@ export const installPlugin: BuiltInPlugin = {
             (skillSync ? `\n${formatSkillSync(skillSync)}` : "") +
             (retired ? `\n${retired}` : "") +
             slp.lines.map((line) => `\n${line}`).join("") +
-            `\nroom: ${room}` +
+            `\nHub: ${hub}` +
             `\nregistered: ${resolve(repo)} in ${join(home, "maestro", "registry")}` +
-            (roomCodexHookTrustRecorded
-              ? "\nroom Codex hooks: Codex has recorded trust for both hooks (the hash is not verifiable here); re-check with /hooks if they stop firing"
-              : `\nroom Codex setup: trust ${room} when Codex asks, then open /hooks and trust both room-local Maestro hooks; start a new Codex session afterward`) +
+            (hubCodexHookTrustRecorded
+              ? "\nHub Codex hooks: Codex has recorded trust for both hooks (the hash is not verifiable here); re-check with /hooks if they stop firing"
+              : `\nHub Codex setup: trust ${hub} when Codex asks, then open /hooks and trust both Hub-local Maestro hooks; start a new Codex session afterward`) +
             (codexHooksChanged ? "\nreview Codex hook trust with /hooks" : "") +
             (dirtySource > 0
               ? `\nwarning: ${sourceRoot} has ${dirtySource} modified tracked files; the installed runtime carries uncommitted changes`

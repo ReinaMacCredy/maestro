@@ -11,6 +11,8 @@ const kind = "work has no kind; drop --kind";
 const closeForms = 'close with --check "<command>" or --proof "<text>"';
 const candidate = "name the commit in the --proof text";
 const needsOwner = "a drafted decision always waits on the owner; drop --needs-owner";
+const hubForget = "use maestro hub forget <path>";
+const hubMark = "reserved for the Hub scaffolding code path; nothing to run";
 const handoff = 'the resume source is the checkpoint on work: maestro work note <id> --state "<text>" --next "<text>"; NOTES.md in a topic folder is a free file';
 
 const cases: Array<[string, string[], string]> = [
@@ -42,6 +44,9 @@ const cases: Array<[string, string[], string]> = [
   ["bundle check", ["bundle", "check", "plan", "--final"], "use maestro topic check <slug>"],
   ["bundle list", ["bundle", "list", "--all"], "use maestro topic list"],
   ["handoff", ["handoff", "plan"], handoff],
+  ["room", ["room"], hubForget],
+  ["room forget", ["room", "forget", "/tmp/elsewhere"], hubForget],
+  ["room mark", ["room", "mark"], hubMark],
 ];
 
 const writes = new Set([
@@ -68,7 +73,7 @@ test("d925 every retired verb and flag answers RETIRED with the rule that replac
 test("d925 retired verbs and the retired flag are absent from help", async () => {
   await withFixture(async (fixture) => {
     const top = (await runCli(fixture, ["help"])).stdout;
-    for (const verb of ["lesson", "term", "legacy", "attention", "bundle", "handoff"]) {
+    for (const verb of ["lesson", "term", "legacy", "attention", "bundle", "handoff", "room"]) {
       expect(top).not.toMatch(new RegExp(`^  ${verb} `, "m"));
     }
     for (const verb of ["term", "legacy"]) {
@@ -76,7 +81,7 @@ test("d925 retired verbs and the retired flag are absent from help", async () =>
       expect(help.exitCode).toBe(2);
       expect(JSON.parse(help.stderr).error.code).toBe("UNKNOWN_VERB");
     }
-    for (const argv of [["lesson"], ["attention"], ["bundle"], ["handoff"], ["term", "list"], ["work", "start"], ["work", "start", "w1"]]) {
+    for (const argv of [["lesson"], ["attention"], ["bundle"], ["handoff"], ["room"], ["room", "forget"], ["term", "list"], ["work", "start"], ["work", "start", "w1"]]) {
       const help = await runCli(fixture, [...argv, "--help"]);
       expect(help.exitCode).toBe(1);
       expect(JSON.parse(help.stderr).error.code).toBe("RETIRED");

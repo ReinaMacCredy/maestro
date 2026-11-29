@@ -5,15 +5,15 @@ verbs:
   doctor     Diagnose the machine runtime and current repository wiring read-only. *
   help       Show top-level or per-verb help. *
   hook       Record harness events and print the current brief.
+  hub        Manage the Hub repository registry.
   install    Install Maestro runtime and repository hook wiring.
   mcp        Deliver the session brief through a foreground stdio MCP transport. *
   memory     Global memory facts in the Hub store; every verb runs from any cwd, writes reach the Hub through its own CLI. *
   plugin     Manage built-in plugins. *
   recipe     Browse and read shipped workflow recipes. *
-  room       Manage the room repository registry.
   search     Search work (title, acceptance, proof), work notes, decisions and active memory, here and in the Hub. *
   topic      Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git. *
-  uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.
+  uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro hub forget <path>.
   update     Fast-forward the recorded source checkout and resync the runtime.
   version    Show the installed or source Maestro version. *
   work       Manage tracked work and its proof. *
@@ -128,15 +128,15 @@ verbs:
   doctor     Diagnose the machine runtime and current repository wiring read-only. *
   help       Show top-level or per-verb help. *
   hook       Record harness events and print the current brief.
+  hub        Manage the Hub repository registry.
   install    Install Maestro runtime and repository hook wiring.
   mcp        Deliver the session brief through a foreground stdio MCP transport. *
   memory     Global memory facts in the Hub store; every verb runs from any cwd, writes reach the Hub through its own CLI. *
   plugin     Manage built-in plugins. *
   recipe     Browse and read shipped workflow recipes. *
-  room       Manage the room repository registry.
   search     Search work (title, acceptance, proof), work notes, decisions and active memory, here and in the Hub. *
   topic      Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git. *
-  uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.
+  uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro hub forget <path>.
   update     Fast-forward the recorded source checkout and resync the runtime.
   version    Show the installed or source Maestro version. *
   work       Manage tracked work and its proof. *
@@ -161,6 +161,25 @@ usage: maestro hook record
     --harness <value>  Ignored; hook files written by older installs still pass it.
     --json             Emit one compact JSON success envelope.
     --source <value>   Ignored; hook files written by older installs still pass it.
+
+### maestro hub --help
+hub  Manage the Hub repository registry.
+subverbs:
+  forget  Remove one repository from the Hub registry without uninstalling it.
+    usage: maestro hub forget <path>
+    --json  Emit one compact JSON success envelope.
+  mark    Run hub mark.
+    --json  Emit one compact JSON success envelope.
+
+### maestro hub forget --help
+hub forget  Remove one repository from the Hub registry without uninstalling it.
+usage: maestro hub forget <path>
+    --json  Emit one compact JSON success envelope.
+
+### maestro hub mark --help
+hub mark  Run hub mark.
+usage: maestro hub mark
+    --json  Emit one compact JSON success envelope.
 
 ### maestro install --help
 install  Install Maestro runtime and repository hook wiring.
@@ -299,31 +318,12 @@ usage: maestro recipe show <name>
     --json  Emit one compact JSON success envelope.
 * runs under MAESTRO_READ_ONLY=1
 
-### maestro room --help
-room  Manage the room repository registry.
-subverbs:
-  forget  Remove one repository from the room registry without uninstalling it.
-    usage: maestro room forget <path>
-    --json  Emit one compact JSON success envelope.
-  mark    Run room mark.
-    --json  Emit one compact JSON success envelope.
-
-### maestro room forget --help
-room forget  Remove one repository from the room registry without uninstalling it.
-usage: maestro room forget <path>
-    --json  Emit one compact JSON success envelope.
-
-### maestro room mark --help
-room mark  Run room mark.
-usage: maestro room mark
-    --json  Emit one compact JSON success envelope.
-
 ### maestro search --help
 search  Search work (title, acceptance, proof), work notes, decisions and active memory, here and in the Hub. *
 usage: maestro search <query>
     --json           Emit one compact JSON success envelope.
     --limit <value>  Set the maximum number of results.
-    --local          Search this store only; skip the Hub room.
+    --local          Search this store only; skip the Hub.
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro topic --help
@@ -388,7 +388,7 @@ usage: maestro topic show <slug>
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro uninstall --help
-uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.
+uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro hub forget <path>.
 usage: maestro uninstall
     --json  Emit one compact JSON success envelope.
 

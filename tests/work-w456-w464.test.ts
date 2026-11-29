@@ -76,14 +76,14 @@ test("d925 R15 brief prints the decisions that wait on the owner in each registe
   });
 });
 
-test("405 room forget removes a registry line without uninstalling repository wiring", async () => {
+test("405 hub forget removes a registry line without uninstalling repository wiring", async () => {
   await withFixture(async (fixture) => {
     const installed = await runCli(fixture, ["install"]);
     expect(installed.exitCode).toBe(0);
     const hook = join(fixture.repo, ".codex", "hooks", "maestro-record.ts");
     expect(existsSync(hook)).toBe(true);
 
-    const forgotten = await runCli(fixture, ["room", "forget", fixture.repo]);
+    const forgotten = await runCli(fixture, ["hub", "forget", fixture.repo]);
     expect(forgotten).toEqual({
       exitCode: 0,
       stderr: "",
@@ -92,9 +92,9 @@ test("405 room forget removes a registry line without uninstalling repository wi
     expect(await readFile(join(fixture.home, "maestro", "registry"), "utf8")).toBe("");
     expect(existsSync(hook)).toBe(true);
 
-    const help = await runCli(fixture, ["help", "room"]);
+    const help = await runCli(fixture, ["help", "hub"]);
     expect(help.exitCode).toBe(0);
-    expect(help.stdout).toContain("room forget <path>");
+    expect(help.stdout).toContain("hub forget <path>");
   });
 });
 

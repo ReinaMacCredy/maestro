@@ -235,7 +235,7 @@ test("30 proof blocks name concrete unblocking commands", async () => {
   });
 });
 
-test("a card with nothing linked closes with the command its show prints (d923)", async () => {
+test("a work item with nothing linked closes with the command its show prints (d923)", async () => {
   await withFixture(async (fixture) => {
     const gated = idFrom(await runCli(fixture, ["work", "add", "bare"]));
     expect((await runCli(fixture, ["work", "show", gated])).stdout).toContain(`maestro work done ${gated} --check "<command>"`);
@@ -243,7 +243,7 @@ test("a card with nothing linked closes with the command its show prints (d923)"
   });
 });
 
-test("work add creates an open card (d919)", async () => {
+test("work add creates an open work item (d919)", async () => {
   await withFixture(async (fixture) => {
     const plain = await runCli(fixture, ["work", "add", "unstarted"]);
     expect(plain.stdout).toBe("w1 added: unstarted\n");
@@ -263,7 +263,7 @@ function doneRow(fixture: Fixture, id: string): { events: Array<{ payload: strin
   }
 }
 
-test("540 work done closes an open card in one command and writes no start (w548/d720)", async () => {
+test("540 work done closes an open work item in one command and writes no start (w548/d720)", async () => {
   await withFixture(async (fixture) => {
     const work = idFrom(await runCli(fixture, ["work", "add", "relay card"]));
     const done = await runCli(fixture, ["work", "done", work, "--proof", "relayed: reported done: source: report"], {
@@ -326,7 +326,7 @@ test("work done --check runs the command in the repository root and records it; 
   });
 });
 
-test("work done --check records a failing check on a dirty tree and leaves the card open (d883)", async () => {
+test("work done --check records a failing check on a dirty tree and leaves the work item open (d883)", async () => {
   await withFixture(async (fixture) => {
     await cleanGitRepository(fixture);
     await writeFile(join(fixture.repo, "scratch.txt"), "dirty\n");
@@ -373,7 +373,7 @@ test("work done --check runs outside the store write lock, so the check may writ
   });
 });
 
-test("a check-only close writes its command, on one line capped at 160 bytes, and exit code into the proof, so search finds the card", async () => {
+test("a check-only close writes its command, on one line capped at 160 bytes, and exit code into the proof, so search finds the work item", async () => {
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
     const command = "printf u19-probe";

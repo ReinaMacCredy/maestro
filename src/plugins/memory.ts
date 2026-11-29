@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve, sep } from "node:path";
 import { CliError, stringOptions, type CliInvocation, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
 import { openReadOnly, tableExists } from "../kernel/store.ts";
-import { resolveHomeDirectory, resolveHubRoom, samePath } from "./home.ts";
+import { resolveHomeDirectory, resolveHub, samePath } from "./home.ts";
 import { forwardToHub, hubNeedsUpdate, hubStore, isHubStore } from "./hub.ts";
 import type { BriefService } from "./coordination.ts";
 import { memoryProject } from "./memory/project.ts";
@@ -123,7 +123,7 @@ function stringOption(invocation: CliInvocation, name: string): string | null {
 // verb runs through the Hub's own CLI: the project store
 // never holds global facts, and the child keeps a Hub store this binary cannot
 // read honest. Path options travel as absolute paths because the child's cwd
-// is the Hub room.
+// is the Hub.
 function writesHubDirectly(context: PluginContext): boolean {
   return isHubStore(context.store.path);
 }
@@ -198,7 +198,7 @@ async function refuseWithoutDefaultPlugins(context: PluginContext): Promise<void
     : "the plugin config disables them or they failed to load";
   const instead = context.store.readOnly
     ? "run it without MAESTRO_READ_ONLY: maestro memory list --stale"
-    : `run it where every default plugin loads: cd ${resolveHubRoom().room} && maestro memory list --stale`;
+    : `run it where every default plugin loads: cd ${resolveHub().directory} && maestro memory list --stale`;
   throw new CliError(
     "PLUGINS_NOT_LOADED",
     `memory list --stale compares facts with the verbs of every default plugin, and ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} not loaded (${reason}); ${instead}`,
@@ -654,7 +654,7 @@ interface RenderRefresh {
 }
 
 function refreshRender(context: PluginContext): RenderRefresh {
-  const path = join(resolveHubRoom().room, "MEMORY.md");
+  const path = join(resolveHub().directory, "MEMORY.md");
   const existing = readRendered(path);
   const facts = listFacts(context.store.database, false);
   const listed = renderIndex(facts).listed;
@@ -711,10 +711,10 @@ function indexLine(fact: MemoryFact): string {
   const date = fact.recordedAt ? ` ${fact.recordedAt.slice(0, 10)}` : "";
   const head = `- ${fact.slug}: `;
   const tail = ` (${fact.source}${date})`;
-  const room = indexLineLimit - head.length - tail.length;
-  const description = fact.description.length <= room
+  const space = indexLineLimit - head.length - tail.length;
+  const description = fact.description.length <= space
     ? fact.description
-    : `${fact.description.slice(0, Math.max(0, room - 1)).trimEnd()}…`;
+    : `${fact.description.slice(0, Math.max(0, space - 1)).trimEnd()}…`;
   return `${head}${description}${tail}`;
 }
 
@@ -1023,10 +1023,10 @@ export const memoryPlugin: BuiltInPlugin = {
             const data = await forwardMemory<RenderData>(invocation, "render");
             return { data, text: renderText(data) };
           }
-          const hub = resolveHubRoom();
+          const hub = resolveHub();
           const check = invocation.options.check === true;
           const force = invocation.options.force === true;
-          const path = resolve(stringOption(invocation, "out") ?? join(hub.room, "MEMORY.md"));
+          const path = resolve(stringOption(invocation, "out") ?? join(hub.directory, "MEMORY.md"));
           const facts = listFacts(context.store.database, false);
           const rendered = renderIndex(facts);
           const existing = readRendered(path);

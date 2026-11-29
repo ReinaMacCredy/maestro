@@ -92,15 +92,16 @@ getWork
 gitMainWorktree
 headline
 hubId
+hubKindCarry
 hubNeedsUpdate
 hubStore
 indexMemoryFact
-installInRoomMessage
+installInHubMessage
 installPlugin
 installStampFile
 isFolder
+isHub
 isHubStore
-isRoom
 isSlug
 kindReply
 latestAuthority
@@ -153,7 +154,7 @@ requireSlug
 requireWork
 requiredPosition
 resolveHomeDirectory
-resolveHubRoom
+resolveHub
 resolveSourceRoot
 resolveStoreLocation
 retireAgentFiles
@@ -164,6 +165,7 @@ retiredSkillNames
 run
 runMaestroIn
 samePath
+scaffoldHub
 scaffoldRoom
 schemaGeneration
 skillNames

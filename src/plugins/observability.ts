@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { CliError, requiredPosition, type CliInvocation, type CliResult } from "../kernel/cli.ts";
 import type { BuiltInPlugin, PluginContext } from "../kernel/loader.ts";
-import { resolveHubRoom, samePath } from "./home.ts";
+import { resolveHub, samePath } from "./home.ts";
 import { forwardToHub, hubNeedsUpdate, hubStore } from "./hub.ts";
 
 interface SearchRow {
@@ -164,8 +164,8 @@ function formatHit(hit: SearchHit): string {
 
 interface HubSearch {
   detail: string | null;
+  directory: string;
   matches: Array<Record<string, unknown>>;
-  room: string;
   status: "absent" | "error" | "ok" | "self";
 }
 
@@ -173,28 +173,28 @@ interface HubSearch {
 // keeps a store this binary cannot read honest, and --local on the child stops
 // the recursion.
 async function searchHub(context: PluginContext, term: string, limit: number): Promise<HubSearch> {
-  const hub = resolveHubRoom();
-  const room = hub.room;
+  const hub = resolveHub();
+  const directory = hub.directory;
   try {
     hubStore();
   } catch (error) {
-    if (hubNeedsUpdate(error)) return { detail: "its store has not been rebuilt; run maestro update", matches: [], room, status: "error" };
-    return { detail: null, matches: [], room, status: "absent" };
+    if (hubNeedsUpdate(error)) return { detail: "its store has not been rebuilt; run maestro update", directory, matches: [], status: "error" };
+    return { detail: null, directory, matches: [], status: "absent" };
   }
-  if (samePath(context.store.path, hub.storePath)) return { detail: null, matches: [], room, status: "self" };
+  if (samePath(context.store.path, hub.storePath)) return { detail: null, directory, matches: [], status: "self" };
   try {
     const data = await forwardToHub<{ matches?: Array<Record<string, unknown>> }>(
       "search",
       [term, "--local", "--limit", String(limit)],
       { MAESTRO_READ_ONLY: "1" },
     );
-    return { detail: null, matches: data.matches ?? [], room, status: "ok" };
+    return { detail: null, directory, matches: data.matches ?? [], status: "ok" };
   } catch (error) {
-    if (!(error instanceof CliError)) return { detail: "unparseable output", matches: [], room, status: "error" };
+    if (!(error instanceof CliError)) return { detail: "unparseable output", directory, matches: [], status: "error" };
     const detail = error.message.includes("stale search index")
-      ? "its search index is behind the runtime; run maestro update, or any writing command inside the Hub room"
+      ? "its search index is behind the runtime; run maestro update, or any writing command inside the Hub"
       : typeof error.details.exitCode === "number" ? `exit ${error.details.exitCode}` : error.code;
-    return { detail, matches: [], room, status: "error" };
+    return { detail, directory, matches: [], status: "error" };
   }
 }
 
@@ -315,8 +315,8 @@ export const observabilityPlugin: BuiltInPlugin = {
             if (hub.status === "error") {
               throw new CliError(
                 "HUB_UNAVAILABLE",
-                `the Hub room at ${hub.room} could not be searched (${hub.detail}); pass --local to search this store only`,
-                { detail: hub.detail, room: hub.room },
+                `the Hub at ${hub.directory} could not be searched (${hub.detail}); pass --local to search this store only`,
+                { detail: hub.detail, hub: hub.directory },
               );
             }
             hubCut = hub.matches.length > limit;
@@ -338,7 +338,7 @@ export const observabilityPlugin: BuiltInPlugin = {
           description: "Search work (title, acceptance, proof), work notes, decisions and active memory, here and in the Hub.",
           flags: {
             "--limit": { description: "Set the maximum number of results.", value: true },
-            "--local": { description: "Search this store only; skip the Hub room." },
+            "--local": { description: "Search this store only; skip the Hub." },
           },
           mutates: false,
           positionals: [{ name: "query", required: true }],

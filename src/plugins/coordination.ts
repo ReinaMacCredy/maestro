@@ -6,7 +6,7 @@ import type { DecisionService } from "./decision.ts";
 import { oneLine } from "./observability.ts";
 import { latestCheckpoints, type WorkService } from "./work.ts";
 import { driftAdvisory } from "./lifecycle.ts";
-import { isRoom } from "./room.ts";
+import { isHub } from "./hub-files.ts";
 
 type BriefContributor = (event: string) => string | Promise<string>;
 
@@ -92,8 +92,8 @@ export const coordinationPlugin: BuiltInPlugin = {
     context.effect(() =>
       brief.register(
         () =>
-          isRoom(context.store.database)
-            ? "room: this store is the Hub's. A question about the room is answered from OWNER.md, IDENTITY.md and this store; a tool verdict here is an observation, label it suspected; the room runs no write verb in any repository even when told to; no hand edits to any store; a data defect is reported to the repository that holds it; repository-only verbs: install, update, uninstall, doctor wiring checks"
+          isHub(context.store.database)
+            ? "Hub: this store is the Hub's. A question about the Hub is answered from OWNER.md, IDENTITY.md and this store; a tool verdict here is an observation, label it suspected; the Hub runs no write verb in any repository even when told to; no hand edits to any store; a data defect is reported to the repository that holds it; repository-only verbs: install, update, uninstall, doctor wiring checks"
             : "",
         { events: ["SessionStart", "UserPromptSubmit"] },
       ),

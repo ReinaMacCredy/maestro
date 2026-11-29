@@ -15,7 +15,7 @@ function failure(result: CliResult): { code: string; message: string; [detail: s
   return JSON.parse(result.stderr.trim().split("\n").at(-1) ?? "").error as { code: string; message: string };
 }
 
-async function hubRoom(fixture: Fixture): Promise<string> {
+async function hubDirectory(fixture: Fixture): Promise<string> {
   const room = join(fixture.home, "maestro");
   await mkdir(room, { recursive: true });
   return room;
@@ -88,7 +88,7 @@ test("d925 R1 decision list --state lists every decision in that state in id ord
 
 test("d925 R12 decision show and work show read a Hub record as hub:<id> from a repository and inside the Hub", async () => {
   await withFixture(async (fixture) => {
-    const room = await hubRoom(fixture);
+    const room = await hubDirectory(fixture);
     await ok(fixture, ["work", "add", "Hub-side walk", "--acceptance", "the walk is written down"], room);
     await ok(fixture, ["work", "note", "w1", "--state", "two forks walked", "--next", "the third fork"], room);
     await ok(fixture, ["decision", "add", "Seat leases expire after one silent hour", "--rationale", "hub-side rule", "--work", "w1"], room);
@@ -125,11 +125,11 @@ test("d925 R12 hub:<id> names the fix when the Hub has no store or only an older
       expect(failure(refused)).toEqual({
         code: "HUB_UNAVAILABLE",
         message: `the Hub store ${store} does not exist; run maestro install once`,
-        room: join(fixture.home, "maestro"),
+        hub: join(fixture.home, "maestro"),
       });
     }
 
-    const room = await hubRoom(fixture);
+    const room = await hubDirectory(fixture);
     const older = await runOlderCliAt(fixture, room, ["decision", "add", "Seat leases expire", "--rationale", "hub-side rule"]);
     expect(older.exitCode).toBe(0);
     for (const args of [["decision", "show", "hub:d1"], ["work", "show", "hub:w1"], ["memory", "list"]]) {
@@ -138,7 +138,7 @@ test("d925 R12 hub:<id> names the fix when the Hub has no store or only an older
       expect(failure(refused)).toEqual({
         code: "HUB_NEEDS_UPDATE",
         message: `the Hub store ${join(room, ".maestro", "maestro.db")} was written by an older Maestro and has not been rebuilt into ${store}; run maestro update`,
-        room,
+        hub: room,
       });
     }
   });
@@ -146,7 +146,7 @@ test("d925 R12 hub:<id> names the fix when the Hub has no store or only an older
 
 test("d925 R12 a Hub store that maestro update has just rebuilt reads from a repository", async () => {
   await withFixture(async (fixture) => {
-    const room = await hubRoom(fixture);
+    const room = await hubDirectory(fixture);
     for (const args of [
       ["work", "add", "Hub-side walk"],
       ["decision", "add", "Seat leases expire", "--rationale", "hub-side rule", "--work", "w1"],

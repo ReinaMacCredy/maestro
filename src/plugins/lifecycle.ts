@@ -22,7 +22,7 @@ import { readInstallStamp } from "./install-stamp.ts";
 import { rebuildStores } from "./migrate.ts";
 import { resolveHomeDirectory } from "./home.ts";
 import { bufferFactsLine } from "./memory.ts";
-import { installInRoomMessage, isRoom, scaffoldRoom } from "./room.ts";
+import { installInHubMessage, isHub, scaffoldHub } from "./hub-files.ts";
 import { formatSkillSync, materializeSkills, skillNames } from "./skills.ts";
 import { readSourceRecord } from "./source-record.ts";
 
@@ -52,13 +52,13 @@ function runtimeRoot(home: string): string {
   return join(home, ".maestro", "runtime");
 }
 
-function cwdIsRoom(cwd: string): boolean {
+function cwdIsHub(cwd: string): boolean {
   let database: Database | null = null;
   try {
     const store = resolveStoreLocation(cwd);
     if (!existsSync(store.path)) return false;
     database = openReadOnly(store.path);
-    return isRoom(database);
+    return isHub(database);
   } catch {
     return false;
   } finally {
@@ -66,8 +66,8 @@ function cwdIsRoom(cwd: string): boolean {
   }
 }
 
-function refuseRepositoryWiringInRoom(cwd: string): void {
-  if (cwdIsRoom(cwd)) throw new CliError("INSTALL_IN_ROOM", installInRoomMessage);
+function refuseRepositoryWiringInHub(cwd: string): void {
+  if (cwdIsHub(cwd)) throw new CliError("INSTALL_IN_HUB", installInHubMessage);
 }
 
 async function command(cwd: string, args: string[]): Promise<CommandResult> {
@@ -190,7 +190,7 @@ async function update(): Promise<CliResult> {
 }
 
 async function updateRuntime(): Promise<CliResult> {
-  refuseRepositoryWiringInRoom(resolve(process.cwd()));
+  refuseRepositoryWiringInHub(resolve(process.cwd()));
   const home = homeDirectory();
   const source = await requireSource(home);
   const runtime = runtimeRoot(home);
@@ -455,7 +455,7 @@ async function afterSwap(): Promise<CliResult> {
   const lines = await rebuildStores(resolve(process.cwd()), home);
   if (stamp.status === "valid") lines.push(formatSkillSync(await materializeSkills(home, stamp.stamp.commit)));
   lines.push(...(await retireSlpFiles(home, resolve(process.cwd()))).lines);
-  await scaffoldRoom(home);
+  await scaffoldHub(home);
   await retireAgentFiles(agentDirectories(home));
   return { data: { refreshed: true }, text: lines.join("\n") };
 }
@@ -467,8 +467,8 @@ async function doctor(): Promise<CliResult> {
   const checks: string[] = [];
   const issues: DoctorIssue[] = [];
   const installFix = "run maestro install from the Maestro source checkout";
-  const room = cwdIsRoom(repo);
-  const roomFix =
+  const inHub = cwdIsHub(repo);
+  const hubFix =
     "run maestro install or maestro update from a registered repository checkout (registry lists them)";
   const now = new Date();
   const today = [
@@ -545,21 +545,21 @@ async function doctor(): Promise<CliResult> {
     }
   }
 
-  if (room) {
+  if (inHub) {
     let filesHealthy = true;
     for (const name of ["IDENTITY.md", "AGENTS.md", "CLAUDE.md", "OWNER.md"]) {
       const path = join(repo, name);
       if (!existsSync(path)) {
         filesHealthy = false;
-        issues.push({ component: "room", fix: roomFix, message: `missing room file: ${path}` });
+        issues.push({ component: "hub", fix: hubFix, message: `missing Hub file: ${path}` });
       }
     }
-    if (filesHealthy) checks.push("room files: ok");
+    if (filesHealthy) checks.push("Hub files: ok");
     const registry = join(repo, "registry");
     if (existsSync(registry)) {
-      checks.push("room registry: ok");
+      checks.push("Hub registry: ok");
     } else {
-      issues.push({ component: "room", fix: roomFix, message: `missing room registry: ${registry}` });
+      issues.push({ component: "hub", fix: hubFix, message: `missing Hub registry: ${registry}` });
     }
 
     let hooksHealthy = true;
@@ -569,7 +569,7 @@ async function doctor(): Promise<CliResult> {
     ]) {
       if (!existsSync(path)) {
         hooksHealthy = false;
-        issues.push({ component: "room", fix: roomFix, message: `missing room hook: ${path}` });
+        issues.push({ component: "hub", fix: hubFix, message: `missing Hub hook: ${path}` });
       }
     }
     for (const path of [
@@ -580,13 +580,13 @@ async function doctor(): Promise<CliResult> {
       if (!settings || !JSON.stringify(settings).includes("maestro-record.ts")) {
         hooksHealthy = false;
         issues.push({
-          component: "room",
-          fix: roomFix,
-          message: `missing room hook settings: ${path}`,
+          component: "hub",
+          fix: hubFix,
+          message: `missing Hub hook settings: ${path}`,
         });
       }
     }
-    if (hooksHealthy) checks.push("room hooks: ok");
+    if (hooksHealthy) checks.push("Hub hooks: ok");
   } else {
     const wiringPaths = [
       join(repo, ".claude", "hooks", "maestro-record.ts"),
@@ -614,20 +614,20 @@ async function doctor(): Promise<CliResult> {
     if (!issues.some((issue) => issue.component === "wiring")) checks.push("wiring: ok");
     checks.push(await codexTrustCheck(repo, home));
   }
-  const roomRoot = room ? repo : join(home, "maestro");
-  const roomSettings = await readJsonObject(join(roomRoot, ".claude", "settings.json"));
-  const roomPermissions = roomSettings?.permissions;
-  const roomDeny = roomPermissions && typeof roomPermissions === "object" &&
-      !Array.isArray(roomPermissions)
-    ? (roomPermissions as Record<string, unknown>).deny
+  const hubRoot = inHub ? repo : join(home, "maestro");
+  const hubSettings = await readJsonObject(join(hubRoot, ".claude", "settings.json"));
+  const hubPermissions = hubSettings?.permissions;
+  const hubDeny = hubPermissions && typeof hubPermissions === "object" &&
+      !Array.isArray(hubPermissions)
+    ? (hubPermissions as Record<string, unknown>).deny
     : null;
-  const roomDenyHealthy = Array.isArray(roomDeny) &&
-    roomDeny.includes("Agent") && roomDeny.includes("Task");
+  const hubDenyHealthy = Array.isArray(hubDeny) &&
+    hubDeny.includes("Agent") && hubDeny.includes("Task");
   checks.push(
-    `room deny list: ${roomDenyHealthy ? "ok" : "missing"}`,
+    `Hub deny list: ${hubDenyHealthy ? "ok" : "missing"}`,
   );
-  if (room && !roomDenyHealthy) {
-    issues.push({ component: "room", fix: roomFix, message: "room deny list is missing" });
+  if (inHub && !hubDenyHealthy) {
+    issues.push({ component: "hub", fix: hubFix, message: "Hub deny list is missing" });
   }
 
   const storeLocation = resolveStoreLocation(repo);
@@ -679,7 +679,7 @@ async function doctor(): Promise<CliResult> {
 
 async function uninstall(): Promise<CliResult> {
   const repo = resolve(process.cwd());
-  refuseRepositoryWiringInRoom(repo);
+  refuseRepositoryWiringInHub(repo);
   const removed = await uninstallRepo(repo);
   removed.push(...await retireAgentFiles(agentDirectories(homeDirectory())));
   const leftovers = await retireSlpFiles(homeDirectory(), repo);
@@ -705,7 +705,7 @@ export const lifecyclePlugin: BuiltInPlugin = {
     );
     context.effect(() =>
       context.cli.register("uninstall", () => uninstall(), {
-        description: "Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro room forget <path>.",
+        description: "Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro hub forget <path>.",
       })
     );
     context.effect(() =>

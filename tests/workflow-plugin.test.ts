@@ -221,7 +221,7 @@ test("130 skills re-materialize only on version change", async () => {
   });
 });
 
-test("131 an unstamped legacy skill dir is preserved while the room copy is installed", async () => {
+test("131 an unstamped legacy skill dir is preserved while the Hub copy is installed", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     const foreign = join(fixture.home, ".agents", "skills", "maestro-design");

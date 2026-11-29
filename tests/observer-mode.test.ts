@@ -79,7 +79,7 @@ test("214 read-only mode rejects a durable command before it writes", async () =
 
 test("215 read-only mode rejects commands of plugins outside the observer set", async () => {
   await withFixture(async (fixture) => {
-    const result = await runCli(fixture, ["room", "forget", fixture.repo], readOnly);
+    const result = await runCli(fixture, ["hub", "forget", fixture.repo], readOnly);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain('"code":"READ_ONLY"');
     expect(result.stderr).toContain("admits observer verbs only");

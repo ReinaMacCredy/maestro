@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { builtInPlugins } from "../src/plugins/index.ts";
-import { scaffoldRoom } from "../src/plugins/room.ts";
+import { scaffoldHub } from "../src/plugins/hub-files.ts";
 import { skillNames } from "../src/plugins/skills.ts";
 import { runCli, withFixture } from "./helpers.ts";
 
@@ -128,7 +128,7 @@ test("576 [lint] non-SLP procedures share one risk-based workflow without mandat
   }
 
   await withFixture(async (fixture) => {
-    await scaffoldRoom(fixture.home);
+    await scaffoldHub(fixture.home);
     expect(await Bun.file(join(fixture.home, "maestro", "WORKFLOW.md")).text()).toBe(workflow);
     const opened = await runCli(fixture, ["topic", "open", "tier-lint"]);
     expect(opened.exitCode).toBe(0);
@@ -140,7 +140,7 @@ test("576 [lint] non-SLP procedures share one risk-based workflow without mandat
   });
 });
 
-test("645 [lint] memory help and WORKFLOW.md state the any-cwd rule; uninstall help names room forget (UX F help findings, F10)", async () => {
+test("645 [lint] memory help and WORKFLOW.md state the any-cwd rule; uninstall help names hub forget (UX F help findings, F10)", async () => {
   const workflow = await Bun.file(join(import.meta.dir, "..", "src", "plugins", "resources", "WORKFLOW.md")).text();
   const memory = workflow.match(/## Memory\n\n([\s\S]*?)\n\n## /)?.[1] ?? "";
   expect(memory).toContain("from any cwd");
@@ -151,7 +151,7 @@ test("645 [lint] memory help and WORKFLOW.md state the any-cwd rule; uninstall h
     expect(help.stdout).not.toContain("retract from the Hub");
     for (const args of [["help", "uninstall"], ["uninstall", "--help"]]) {
       const uninstall = await runCli(fixture, args);
-      expect(uninstall.stdout).toContain("maestro room forget <path>");
+      expect(uninstall.stdout).toContain("maestro hub forget <path>");
     }
   });
 });
@@ -244,13 +244,13 @@ test("651 [lint] maestro-council: a short main-chat procedure with the d94 unani
   expect(work).toContain("COUNCIL_REQUEST");
 });
 
-// room lessons l16, l21, l22, l23, l25: the room's own evidence rule. The
-// intake line already sends a question about the room to IDENTITY.md, so the
+// Hub lessons l16, l21, l22, l23, l25: the Hub's own evidence rule. The
+// intake line already sends a question about the Hub to IDENTITY.md, so the
 // corrections land there rather than in the workflow every repository reads.
-test("653 [lint] the room's IDENTITY.md names no Supervisor and carries the evidence rule for documents, instruments and tool refusals (l16, l21, l22, l23, l25)", async () => {
+test("653 [lint] the Hub's IDENTITY.md names no Supervisor and carries the evidence rule for documents, instruments and tool refusals (l16, l21, l22, l23, l25)", async () => {
   await withFixture(async (fixture) => {
-    const room = await scaffoldRoom(fixture.home);
-    const identity = (await Bun.file(join(room, "IDENTITY.md")).text()).replaceAll(/\s+/g, " ");
+    const hub = await scaffoldHub(fixture.home);
+    const identity = (await Bun.file(join(hub, "IDENTITY.md")).text()).replaceAll(/\s+/g, " ");
     expect(identity).toContain("A tool verdict is an observation, and a document is weaker still");
     expect(identity).toContain("Read a constant through the function that consumes it");
     expect(identity).toContain("measure an environment precondition in the environment");
@@ -265,39 +265,39 @@ test("653 [lint] the room's IDENTITY.md names no Supervisor and carries the evid
   });
 });
 
-// room lessons l17, l18: the room's snapshot watcher wedged silently and was
+// Hub lessons l17, l18: the Hub's snapshot watcher wedged silently and was
 // still described as live cover, and its input set emptied on the first
 // commit - the success it was waiting for killed it.
-test("654 [lint] the room scaffold writes no Supervisor, SLP or herdr text and no shellrc, and IDENTITY.md tells a monitor to prove its own liveness and never define itself over a set that empties on success (l17, l18)", async () => {
+test("654 [lint] the Hub scaffold writes no Supervisor, SLP or herdr text and no shellrc, and IDENTITY.md tells a monitor to prove its own liveness and never define itself over a set that empties on success (l17, l18)", async () => {
   await withFixture(async (fixture) => {
-    const room = await scaffoldRoom(fixture.home);
-    const identity = (await Bun.file(join(room, "IDENTITY.md")).text()).replaceAll(/\s+/g, " ");
+    const hub = await scaffoldHub(fixture.home);
+    const identity = (await Bun.file(join(hub, "IDENTITY.md")).text()).replaceAll(/\s+/g, " ");
     expect(identity).toContain("emits a liveness line every cycle");
     expect(identity).toContain("its silence reads as failure rather than as quiet");
     expect(identity).toContain("its input set never empties when the work goes right");
     expect(identity).toContain("Re-measure the monitor before citing it");
     expect(identity).toContain("a watcher that fails only on new arrivals passes every spot-check");
     for (const name of ["AGENTS.md", "CLAUDE.md"]) {
-      expect(await Bun.file(join(room, name)).text()).not.toMatch(/Supervisor|SLP|team start|herdr/i);
+      expect(await Bun.file(join(hub, name)).text()).not.toMatch(/Supervisor|SLP|team start|herdr/i);
     }
-    expect(await Bun.file(join(room, "shellrc")).exists()).toBe(false);
-    expect(await Bun.file(join(room, "SLP.md")).exists()).toBe(false);
+    expect(await Bun.file(join(hub, "shellrc")).exists()).toBe(false);
+    expect(await Bun.file(join(hub, "SLP.md")).exists()).toBe(false);
   });
 });
 
-// room lesson l12: two honest gate reports on the identical tree disagreed
+// Hub lesson l12: two honest gate reports on the identical tree disagreed
 // twenty minutes apart, and the only difference was what else was running.
-test("655 [lint] the room's IDENTITY.md makes a gate result name the machine's load and re-run a loaded-machine timeout (l12)", async () => {
+test("655 [lint] the Hub's IDENTITY.md makes a gate result name the machine's load and re-run a loaded-machine timeout (l12)", async () => {
   await withFixture(async (fixture) => {
-    const room = await scaffoldRoom(fixture.home);
-    const identity = (await Bun.file(join(room, "IDENTITY.md")).text()).replaceAll(/\s+/g, " ");
+    const hub = await scaffoldHub(fixture.home);
+    const identity = (await Bun.file(join(hub, "IDENTITY.md")).text()).replaceAll(/\s+/g, " ");
     expect(identity).toContain("A gate result names the machine's concurrent load");
     expect(identity).toContain("A red that is only a timeout on a loaded machine is re-run on a quiet one");
     expect(identity).toContain("one fact about the box, not two facts about the tree");
   });
 });
 
-// room lesson l19: in one hour a mistyped -only-testing target reported GREEN
+// Hub lesson l19: in one hour a mistyped -only-testing target reported GREEN
 // WITH NOTHING RUN, an appended `; echo EXIT=0` turned a red run into exit 0,
 // and a stale gitignored generated project invited a false accusation.
 test("656 [lint] WORKFLOW.md believes a run on what executed, not on an exit code (l19)", async () => {
@@ -312,7 +312,7 @@ test("656 [lint] WORKFLOW.md believes a run on what executed, not on an exit cod
   expect(workflow).toContain("Distrust hardest the explanation that removes your reason to look further");
 });
 
-// room lesson l24: two safety clauses this room wrote converted into
+// Hub lesson l24: two safety clauses the Hub wrote converted into
 // permissions when their conditions lapsed with nobody deciding anything.
 test("657 [lint] WORKFLOW.md words safety clauses in the affirmative polarity (l24)", async () => {
   const workflow = (await Bun.file(
@@ -334,11 +334,11 @@ test("673 [lint] WORKFLOW.md says the main chat delegates writes to sub-agents i
   expect(workflow).not.toContain("only read-only scouting");
 });
 
-// room d138: the anti-pattern vocabulary ships as one file beside SLP.md and
+// hub:d138: the anti-pattern vocabulary ships as one file beside SLP.md and
 // WORKFLOW.md, the seven named patterns in the order the giáo án walked them and the article's parachute after them, each
 // with the maestro evidence where one exists and "not yet seen here" where
 // none does, so a filed lesson can name the pattern it shows.
-test("674 [lint] ANTI_PATTERN.md carries the eight patterns in order and WORKFLOW.md points at it (room d138)", async () => {
+test("674 [lint] ANTI_PATTERN.md carries the eight patterns in order and WORKFLOW.md points at it (hub:d138)", async () => {
   const root = join(import.meta.dir, "..", "src", "plugins");
   const unwrap = (text: string) => text.replaceAll(/\s+/g, " ");
   const path = join(root, "resources", "ANTI_PATTERN.md");
