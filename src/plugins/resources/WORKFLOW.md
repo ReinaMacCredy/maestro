@@ -152,7 +152,7 @@ Skills load by bare name in every tool and serve steps inside a recipe:
   learn from: `maestro-coach`.
 - A decision owned by someone not in the conversation:
   `maestro-questionnaire`.
-- Record depth, the topic lifecycle, resume, and handoff: `maestro-bundle`.
+- Record depth, the topic lifecycle, resume, and handoff: `maestro-topic`.
 
 Verify owns "does it meet the contract"; review owns "is the code good"
 (`maestro recipe show review`).

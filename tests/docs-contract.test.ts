@@ -118,7 +118,7 @@ test("576 [lint] non-SLP procedures share one risk-based workflow without mandat
   expect(sectionOf(workflow, "## Completion and delivery")).toContain("awaiting delivery approval");
 
   for (const path of [
-    ...["bundle", "design", "work", "verify"].map((name) => `skills/maestro-${name}/SKILL.md`),
+    ...["topic", "design", "work", "verify"].map((name) => `skills/maestro-${name}/SKILL.md`),
     "skills/maestro-design/references/grilling.md",
     "skills/maestro-design/references/domain-modeling.md",
     "recipes/bug-fix.md",
@@ -192,9 +192,9 @@ test("649 [lint] grilling: a fork answer is a decision to record, never an imple
   expect(bullet).toContain("explicit request");
 });
 
-test("650 [lint] the design exit and the maestro-bundle record-depth rule open the topic in the store whose checkout will change (doctrine review 6)", async () => {
+test("650 [lint] the design exit and the maestro-topic record-depth rule open the topic in the store whose checkout will change (doctrine review 6)", async () => {
   const design = await Bun.file(join(skillsRoot, "maestro-design", "SKILL.md")).text();
-  const bundle = await Bun.file(join(skillsRoot, "maestro-bundle", "SKILL.md")).text();
+  const bundle = await Bun.file(join(skillsRoot, "maestro-topic", "SKILL.md")).text();
   const exit = sectionOf(design, "## Readiness gate and exit");
   const full = exit.slice(exit.indexOf("- SPEC.md and VERIFY.md:")).split("\n\n")[0] ?? "";
   const tierRule = sectionOf(bundle, "## Record depth");
@@ -550,7 +550,7 @@ test("U33 [lint] checkpoint texts name the three checkpoint inputs and the autho
   const work = await flat("src/plugins/skills/maestro-work/SKILL.md");
   expect(work).toContain("Only those three inputs are read back: put the base and task-owned dirty paths on `--state`, and record original authorization and retained gates as the item's authority: `maestro work note <id> --authority \"<text>\"`.");
   expect(work).toContain("To pick a lane, read only the Lanes section of [references/writer.md](references/writer.md#lanes)");
-  const bundle = await flat("src/plugins/skills/maestro-bundle/SKILL.md");
+  const bundle = await flat("src/plugins/skills/maestro-topic/SKILL.md");
   expect(bundle).toContain("names what it transfers and what stays retained, and a later authority restates both");
   expect(bundle).toContain("with original authorization and retained gates as the item's authority (`--authority`)");
   expect(bundle).not.toMatch(/checkpoint:` work note with original authorization/);
@@ -574,11 +574,11 @@ test("U33 [lint] checkpoint texts name the three checkpoint inputs and the autho
 
   const workflow = await Bun.file(join(root, "src", "plugins", "resources", "WORKFLOW.md")).text();
   expect(sectionOf(workflow, "## Topic contract").replaceAll(/\s+/g, " ")).toContain("`NOTES.md` is a free file in the topic folder that nobody renders");
-  for (const path of ["src/plugins/skills/maestro-bundle/SKILL.md", "site/src/content/docs/reference/cli.md", "AGENTS.md"]) {
+  for (const path of ["src/plugins/skills/maestro-topic/SKILL.md", "site/src/content/docs/reference/cli.md", "AGENTS.md"]) {
     const text = await flat(path);
     expect({ path, free: text.includes("is a free file nobody renders") }).toEqual({ path, free: true });
   }
-  for (const path of ["src/plugins/topic.ts", "src/plugins/skills/maestro-bundle/SKILL.md", "site/src/content/docs/reference/cli.md", "README.md", "AGENTS.md"]) {
+  for (const path of ["src/plugins/topic.ts", "src/plugins/skills/maestro-topic/SKILL.md", "site/src/content/docs/reference/cli.md", "README.md", "AGENTS.md"]) {
     const text = await flat(path);
     expect({ path, stale: /seeds? untouched|fills untouched|seeds a bundle|overwrite-only/i.test(text) }).toEqual({ path, stale: false });
   }

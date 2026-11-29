@@ -1,11 +1,11 @@
 ---
-name: maestro-bundle
+name: maestro-topic
 description: Choose how much maestro records for a piece of work and drive the topic lifecycle (SPEC.md and VERIFY.md) - open, resume, close, recall.
 review-date: 2027-02-28
 ---
 <!-- maestro-skill-version: dev -->
 
-# maestro-bundle
+# maestro-topic
 
 Use [WORKFLOW.md](~/maestro/WORKFLOW.md) for method rules and routing.
 This skill owns record creation, resume, and handoff procedures.

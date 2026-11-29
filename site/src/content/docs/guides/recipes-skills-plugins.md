@@ -38,7 +38,7 @@ Install writes seven managed skills under `~/maestro/skills/` and the shared
 method at `~/maestro/WORKFLOW.md`, with `PRINCIPLES.md` and `ANTI_PATTERN.md`
 beside it:
 
-- `maestro-bundle` chooses how much maestro records for a piece of work and
+- `maestro-topic` chooses how much maestro records for a piece of work and
   drives a topic's SPEC.md and VERIFY.md.
 - `maestro-design` settles one fork at a time and records locked decisions.
 - `maestro-work` holds the contract every recipe shares: the brief a

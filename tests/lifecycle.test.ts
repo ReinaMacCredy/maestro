@@ -1009,7 +1009,7 @@ test("531 one update materializes a managed skill the commit it installs adds", 
     );
     const skillsPath = join(publisher, "src", "plugins", "skills.ts");
     const skillsSource = await readFile(skillsPath, "utf8");
-    const listAnchor = '  "maestro-bundle",';
+    const listAnchor = '  "maestro-topic",';
     expect(skillsSource).toContain(listAnchor);
     await writeFile(skillsPath, skillsSource.replace(listAnchor, `  "${name}",\n${listAnchor}`));
     await git(publisher, ["add", "src/plugins"]);

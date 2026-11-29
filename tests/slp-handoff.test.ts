@@ -52,15 +52,15 @@ test("172 [lint] the method-skill roster points handoffs at maestro handoff", as
     .map((entry) => entry.name)
     .sort();
   expect(roster).toEqual([
-    "maestro-bundle",
     "maestro-coach",
     "maestro-council",
     "maestro-design",
     "maestro-questionnaire",
+    "maestro-topic",
     "maestro-verify",
     "maestro-work",
   ]);
 
-  const skill = await Bun.file(join(root, "maestro-bundle", "SKILL.md")).text();
+  const skill = await Bun.file(join(root, "maestro-topic", "SKILL.md")).text();
   expect(skill).toContain("Write the checkpoint on the work item first: `maestro work show <id>` reads it back to the next session.");
 });

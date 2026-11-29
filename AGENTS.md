@@ -12,7 +12,7 @@ loader); `src/plugins/` holds verbs and policies; `src/plugins/recipes/` and
 published by `.github/workflows/pages.yml`; `tests/` is `bun:test`.
 
 Method: the recipe for the task (`~/maestro/WORKFLOW.md#routing`,
-`maestro recipe show <name>`), `~/maestro/skills/maestro-bundle`
+`maestro recipe show <name>`), `~/maestro/skills/maestro-topic`
 for the record-depth rule (a one-sentence diff needing no SPEC.md or
 VERIFY.md is done directly with inline verification and no record; work that
 outlives the turn or needs proof is a work item; high-risk scope, coordinated

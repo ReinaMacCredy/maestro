@@ -3,7 +3,7 @@ import { cp, lstat, mkdir, readFile, readlink, rm, symlink, writeFile } from "no
 import { dirname, join, resolve } from "node:path";
 
 export const skillNames = [
-  "maestro-bundle",
+  "maestro-topic",
   "maestro-coach",
   "maestro-council",
   "maestro-design",
@@ -13,7 +13,7 @@ export const skillNames = [
 ] as const;
 
 // Removed by the pstack port (d863), the graph deletion (d886) and d917; install deletes only our stamped copies and links to them.
-export const retiredSkillNames = ["maestro-diagnose", "maestro-explore", "maestro-graph", "maestro-improve"] as const;
+export const retiredSkillNames = ["maestro-bundle", "maestro-diagnose", "maestro-explore", "maestro-graph", "maestro-improve"] as const;
 
 const stampPattern = /<!-- maestro-skill-version: ([0-9a-f]{40}|dev) -->/;
 

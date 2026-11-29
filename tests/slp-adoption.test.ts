@@ -130,7 +130,7 @@ test("135 install materializes intake, council reconcile, and handoff doctrine",
       expect(leadDraft).toContain(`\`${axis}\``);
     }
 
-    const bundle = await Bun.file(join(skillsRoot, "maestro-bundle", "SKILL.md")).text();
+    const bundle = await Bun.file(join(skillsRoot, "maestro-topic", "SKILL.md")).text();
     for (const required of [
       "break-before-make",
       "owner changes",

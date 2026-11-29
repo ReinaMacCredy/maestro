@@ -39,7 +39,7 @@ Install copies the runtime to `~/.maestro/runtime`, writes the shim at
 and wires the current repository. It also creates the Hub at `~/maestro`:
 a folder that holds the shared method `~/maestro/WORKFLOW.md`, the list of
 registered repositories, and seven skills under `~/maestro/skills`
-(`maestro-bundle`, `maestro-design`, `maestro-work`, `maestro-verify`,
+(`maestro-topic`, `maestro-design`, `maestro-work`, `maestro-verify`,
 `maestro-council`, `maestro-coach`, and `maestro-questionnaire`). The skills
 are linked for Claude and Codex without overwriting skills Maestro does not
 manage.

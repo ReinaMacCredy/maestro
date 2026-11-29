@@ -176,7 +176,7 @@ test("129 [lint] install materializes the 7 maestro skills with a version stamp 
     expect(installed.exitCode).toBe(0);
     const skillsRoot = join(fixture.home, "maestro", "skills");
     for (const name of [
-      "maestro-bundle",
+      "maestro-topic",
       "maestro-coach",
       "maestro-council",
       "maestro-design",
@@ -203,7 +203,7 @@ test("130 skills re-materialize only on version change", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     await runCli(fixture, ["install"], { PATH: path });
-    const skillPath = join(fixture.home, "maestro", "skills", "maestro-bundle", "SKILL.md");
+    const skillPath = join(fixture.home, "maestro", "skills", "maestro-topic", "SKILL.md");
     const original = await Bun.file(skillPath).text();
     const edited = `${original}\nlocal drift marker\n`;
     await writeFile(skillPath, edited);
@@ -239,7 +239,7 @@ test("131 an unstamped legacy skill dir is preserved while the Hub copy is insta
 
 test("634 the brief routes to canonical tiers after recon, without making a session change a Full trigger", async () => {
   const skill = await readFile(
-    join(import.meta.dir, "..", "src", "plugins", "skills", "maestro-bundle", "SKILL.md"),
+    join(import.meta.dir, "..", "src", "plugins", "skills", "maestro-topic", "SKILL.md"),
     "utf8",
   );
   const tierRule = skill.split("## Record depth")[1]?.split("\n## ")[0] ?? "";

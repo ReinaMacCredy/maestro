@@ -215,9 +215,20 @@ test("0.128.0's update fast-forwards to this source, swaps the runtime, and the 
     const before = { hub: sha256(hubStore(fixture, olderStoreFile)), repo: sha256(repoStore(fixture, olderStoreFile)) };
     const commit = await publishThisSource(publisher);
 
+    const skills = join(hubOf(fixture), "skills");
+    const links = [".claude", ".codex"].map((harness) => join(fixture.home, harness, "skills"));
+    expect(readFileSync(join(skills, "maestro-bundle", "SKILL.md"), "utf8")).toMatch(/<!-- maestro-skill-version: [0-9a-f]{40} -->/);
+    for (const root of links) expect(realpathSync(join(root, "maestro-bundle"))).toBe(realpathSync(join(skills, "maestro-bundle")));
+
     const updated = await runInstalledCliAt(fixture, fixture.repo, ["update"], { PATH: path });
 
     await expectRebuiltByUpdate(fixture, path, updated, before, commit);
+    expect(existsSync(join(skills, "maestro-bundle"))).toBe(false);
+    expect(readFileSync(join(skills, "maestro-topic", "SKILL.md"), "utf8")).toMatch(/<!-- maestro-skill-version: [0-9a-f]{40} -->/);
+    for (const root of links) {
+      expect(readdirSync(root)).not.toContain("maestro-bundle");
+      expect(realpathSync(join(root, "maestro-topic"))).toBe(realpathSync(join(skills, "maestro-topic")));
+    }
   });
 }, 240_000);
 
