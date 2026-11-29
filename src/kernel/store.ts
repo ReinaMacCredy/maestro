@@ -1,6 +1,7 @@
 import { Database, SQLiteError } from "bun:sqlite";
 import { existsSync, mkdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { CliError } from "./cli.ts";
 
 export interface StoreLocation {
@@ -83,7 +84,9 @@ export function olderStorePath(storePath: string): string | null {
   if (!existsSync(older)) return null;
   let database: Database | null = null;
   try {
-    database = new Database(older, { readonly: true, strict: true });
+    // A read-only open of a WAL store that has no -wal creates -wal and -shm beside it on Linux; immutable reads the settled file and creates nothing.
+    const settled = !existsSync(`${older}-wal`);
+    database = new Database(settled ? `${pathToFileURL(older).href}?immutable=1` : older, { readonly: true, strict: true });
     const holdsTables = database
       .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' LIMIT 1")
       .get() !== null;
