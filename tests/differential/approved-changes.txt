@@ -128,3 +128,5 @@ drop-line work start /^open children:/ # d923: work start names the card's open 
 drop-line work start /^next:/ # d923: work start returns the card's latest checkpoint next
 drop-line work start /^close:/ # d923: work start names the close command the proof policy accepts
 output topic list # d923: topic list prints one line per topic with its file count
+
+output memory list when /the Hub store .* does not exist/ # d925 R3: the rebuilt store is the file store.db, so the path in the message changes
