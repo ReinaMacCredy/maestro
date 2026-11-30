@@ -55,8 +55,10 @@ the reviewer never edits the code.
    it reports items it cannot place, tell the holder instead of guessing. An
    item on the base-commit line gets a verdict only when the diff holds its
    change. An item closed before the range's first commit on a branch that was
-   rebased since is not listed at all; the holder names such an item in the
-   brief.
+   rebased since is not listed at all, and neither is an item of a branch
+   that was squashed, reset and recommitted, or rebased with reset author
+   dates onto a base that moved after the close; the holder names such an
+   item in the brief.
 6. Return findings, most severe first. Each one has a tag, a file and line,
    the input or state that goes wrong, and what happens:
    - `important`: a defect this change adds or makes worse.

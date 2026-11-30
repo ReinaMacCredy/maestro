@@ -76,7 +76,9 @@ maestro work review [<base>..<head>]
   the merge-base go on a base-commit line, and items closed since the earlier
   of the base commit and the range's first commit, at a commit no branch holds
   now, go on a cannot-place line; an item closed before the range's first
-  commit on a branch rebased since is not listed. With no range it lists what
+  commit on a branch rebased since is not listed, and neither is an item of a
+  branch squashed, reset and recommitted, or rebased with reset author dates
+  onto a base that moved after the close. With no range it lists what
   HEAD reaches that has no verdict. It writes nothing.
 - Blockers are retired; order work with `--parent` or with the next line of a
   checkpoint. Every open child holds its parent while `policy-breakdown` is on.
