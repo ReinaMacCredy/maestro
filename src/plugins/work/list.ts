@@ -115,14 +115,19 @@ async function listWorkItems(context: PluginContext, invocation: CliInvocation):
     .filter((work) => parentId || !work.parentId || !shown.has(work.parentId))
     .flatMap((work) => render(work, 0));
   if (!parentId && !showAll) {
-    const grades = database
+    const done = database
       .query<WorkRow, []>("SELECT * FROM work WHERE state = 'done'")
       .all()
-      .flatMap((row) => toWork(row).grade ?? []);
-    const byGrade = doneBuckets.flatMap(([words, members]) => {
-      const count = grades.filter((grade) => members.includes(grade)).length;
-      return count > 0 ? [`${count} ${words}`] : [];
-    });
+      .map(toWork);
+    const grades = done.flatMap((work) => work.grade ?? []);
+    const failed = done.filter((work) => work.verdict === "fail").length;
+    const byGrade = [
+      ...doneBuckets.flatMap(([words, members]) => {
+        const count = grades.filter((grade) => members.includes(grade)).length;
+        return count > 0 ? [`${count} ${words}`] : [];
+      }),
+      ...(failed > 0 ? [`${failed} reviewed FAIL`] : []),
+    ];
     const hidden = [
       counts.done > 0 ? `${counts.done} done (${byGrade.join(", ")})` : null,
       counts.cancelled > 0 ? `${counts.cancelled} cancelled` : null,

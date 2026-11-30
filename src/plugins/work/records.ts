@@ -158,7 +158,13 @@ const gradeText: Record<Exclude<Grade, "check-failed">, string> = {
 
 export function gradeLabel(work: WorkRecord): string {
   if (work.grade === null) return work.state;
-  return work.grade === "check-failed" ? `done, check failed: exit ${work.checkExit}` : `done, ${gradeText[work.grade]}`;
+  const label = work.grade === "check-failed" ? `done, check failed: exit ${work.checkExit}` : `done, ${gradeText[work.grade]}`;
+  return work.verdict ? `${label}; reviewed ${work.verdict.toUpperCase()}` : label;
+}
+
+export function carriesFail(work: WorkRecord): boolean {
+  if (work.state !== "done") return false;
+  return work.verdict === "fail" || (work.grade === "check-failed" && work.verdict !== "pass");
 }
 
 export function toWork(row: WorkRow): WorkRecord {

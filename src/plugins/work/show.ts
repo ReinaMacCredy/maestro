@@ -30,6 +30,7 @@ function headLines(work: WorkRecord): string[] {
             : `proof: ${work.proof ?? "none recorded"}`,
         ]
       : []),
+    ...(work.verdict ? [`verdict: ${work.verdict.toUpperCase()}: ${work.verdictText}`] : []),
     ...(work.state === "cancelled" ? [`cancel reason: ${work.cancelReason ?? "none recorded"}`] : []),
     ...(checkpoint
       ? [
@@ -69,7 +70,7 @@ function workShowText({ work, children, failed, notes, noteCount, decisions, top
     ...(children.length > 0
       ? ["children:", ...children.map((child) => `  ${child.id} [${gradeLabel(child)}] ${child.title}`)]
       : []),
-    ...(children.length > 0 && open ? ["closes when every child is done or cancelled"] : []),
+    ...(children.length > 0 && open ? ["closes when every child is done or cancelled and no closed child carries FAIL"] : []),
     ...(failed.length > 0
       ? [`failed checks: ${failed.length}`, ...failed.map((note, index) => `  ${index + 1}. ${note.text}`)]
       : []),

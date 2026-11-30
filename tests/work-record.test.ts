@@ -58,7 +58,7 @@ test("d926 work show is the one view a session resumes from", async () => {
       "children:",
       "  w3 [open] Store a currency code per invoice",
       "  w4 [done, text] Currency formatting in the PDF",
-      "closes when every child is done or cancelled",
+      "closes when every child is done or cancelled and no closed child carries FAIL",
       ...close("w2"),
     ].join("\n") + "\n");
     expect((await ok(fixture, ["work", "show", "w4"])).stdout).toBe([
@@ -411,5 +411,66 @@ test("d925 R5 every open child holds its parent until each child is done or canc
     await ok(fixture, ["work", "done", "w2", "--proof", "done"]);
     await ok(fixture, ["work", "cancel", "w3", "--reason", "dropped"]);
     expect((await ok(fixture, ["work", "done", "w1", "--proof", "children closed"])).stdout).toBe("w1 done\n");
+  });
+}, 60_000);
+
+test("d931 a verdict on closed work is stored and printed, the newest replaces the last, and the item stays done", async () => {
+  await withFixture(async (fixture) => {
+    await ok(fixture, ["work", "add", "README says what parse('') returns"]);
+    await ok(fixture, ["work", "add", "Still open"]);
+    await ok(fixture, ["work", "done", "w1", "--proof", "README has a line for parse('')"]);
+    const refusals = [
+      ["w2", "pass", "parse.ts:2 returns []"],
+      ["w1", "maybe", "parse.ts:2 returns []"],
+      ["w1", "fail", ""],
+    ];
+    const refused = [];
+    for (const args of refusals) {
+      const result = await runCli(fixture, ["work", "verdict", ...args]);
+      refused.push({ code: result.exitCode, error: failure(result) });
+    }
+    expect(refused).toEqual([
+      { code: 1, error: { code: "INVALID_STATE", message: "w2 is open; a verdict is recorded on closed work" } },
+      { code: 1, error: { code: "INVALID_VALUE", message: 'a verdict is pass, fail or partial, not "maybe": maestro work verdict w1 pass|fail|partial "<file:line evidence>"' } },
+      { code: 1, error: { code: "INVALID_VALUE", message: 'a verdict needs its evidence: maestro work verdict w1 pass|fail|partial "<file:line evidence>"' } },
+    ]);
+    expect(rows(fixture, "SELECT count(*) AS count FROM event_log WHERE type = 'work.verdict'")).toEqual([{ count: 0 }]);
+
+    expect((await ok(fixture, ["work", "verdict", "w1", "fail", "README.md:5 says null, parse.ts:2 returns []"])).stdout).toBe("w1 reviewed FAIL\n");
+    expect((await ok(fixture, ["work", "list", "--all"])).stdout).toBe([
+      "w1 [done, text; reviewed FAIL] README says what parse('') returns",
+      "w2 [open] Still open",
+    ].join("\n") + "\n");
+    expect((await ok(fixture, ["work", "list"])).stdout).toBe([
+      "w2 [open] Still open",
+      "1 done (1 by text, 1 reviewed FAIL) not shown; maestro work list --all",
+    ].join("\n") + "\n");
+
+    const passed = await ok(fixture, ["work", "verdict", "w1", "pass", "README.md:5 says [], parse.test.ts:9 covers it", "--json"]);
+    expect(JSON.parse(passed.stdout).data.work).toEqual(expect.objectContaining({
+      id: "w1",
+      state: "done",
+      verdict: "pass",
+      verdictText: "README.md:5 says [], parse.test.ts:9 covers it",
+    }));
+    expect((await ok(fixture, ["work", "show", "w1"])).stdout).toBe([
+      "w1 [done, text; reviewed PASS] README says what parse('') returns",
+      "acceptance: none recorded",
+      "authority: none recorded: ask before editing",
+      "proof: README has a line for parse('')",
+      "verdict: PASS: README.md:5 says [], parse.test.ts:9 covers it",
+      "checkpoint: none recorded",
+    ].join("\n") + "\n");
+    expect((await ok(fixture, ["work", "list"])).stdout).toBe([
+      "w2 [open] Still open",
+      "1 done (1 by text) not shown; maestro work list --all",
+    ].join("\n") + "\n");
+    expect(rows(fixture, "SELECT state, verdict, verdict_text, verdict_at IS NOT NULL AS stamped FROM work WHERE id = 'w1'")).toEqual([
+      { state: "done", verdict: "pass", verdict_text: "README.md:5 says [], parse.test.ts:9 covers it", stamped: 1 },
+    ]);
+    expect(rows<{ payload: string }>(fixture, "SELECT payload FROM event_log WHERE type = 'work.verdict' AND entity_id = 'w1' ORDER BY id").map((row) => JSON.parse(row.payload))).toEqual([
+      { verdict: "fail", text: "README.md:5 says null, parse.ts:2 returns []" },
+      { verdict: "pass", text: "README.md:5 says [], parse.test.ts:9 covers it" },
+    ]);
   });
 }, 60_000);
