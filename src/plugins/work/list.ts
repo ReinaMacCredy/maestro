@@ -121,15 +121,12 @@ async function listWorkItems(context: PluginContext, invocation: CliInvocation):
       .map(toWork);
     const grades = done.flatMap((work) => work.grade ?? []);
     const failed = done.filter((work) => work.verdict === "fail").length;
-    const byGrade = [
-      ...doneBuckets.flatMap(([words, members]) => {
-        const count = grades.filter((grade) => members.includes(grade)).length;
-        return count > 0 ? [`${count} ${words}`] : [];
-      }),
-      ...(failed > 0 ? [`${failed} reviewed FAIL`] : []),
-    ];
+    const byGrade = doneBuckets.flatMap(([words, members]) => {
+      const count = grades.filter((grade) => members.includes(grade)).length;
+      return count > 0 ? [`${count} ${words}`] : [];
+    });
     const hidden = [
-      counts.done > 0 ? `${counts.done} done (${byGrade.join(", ")})` : null,
+      counts.done > 0 ? `${counts.done} done (${byGrade.join(", ")}${failed > 0 ? `; ${failed} reviewed FAIL` : ""})` : null,
       counts.cancelled > 0 ? `${counts.cancelled} cancelled` : null,
     ].filter((part): part is string => part !== null);
     if (hidden.length > 0) lines.push(`${hidden.join(", ")} not shown; maestro work list --all`);

@@ -136,7 +136,7 @@ export function grade(work: Omit<WorkRecord, "grade">): Grade | null {
   if (work.checkExit !== null && work.checkExit !== 0) return "check-failed";
   if (work.checkCommand !== null) {
     if (work.statedCheck === null) return "check";
-    if (work.checkCommand !== work.statedCheck) return "other-check";
+    if (work.checkCommand.trim() !== work.statedCheck.trim()) return "other-check";
     return work.statedExit === 0 ? "green-before" : "red-then-green";
   }
   if (work.proofKind === "text-after-failed-check") return "text-after-failed-check";

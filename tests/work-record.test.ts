@@ -1,11 +1,12 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   closeFactsBaseTree,
   initializeGitRepository,
   runCli,
+  runCliAt,
   runTool,
   runTreeCliAt,
   withFixture,
@@ -452,7 +453,7 @@ test("d931 a verdict on closed work is stored and printed, the newest replaces t
     ].join("\n") + "\n");
     expect((await ok(fixture, ["work", "list"])).stdout).toBe([
       "w2 [open] Still open",
-      "1 done (1 by text, 1 reviewed FAIL) not shown; maestro work list --all",
+      "1 done (1 by text; 1 reviewed FAIL) not shown; maestro work list --all",
     ].join("\n") + "\n");
 
     const passed = await ok(fixture, ["work", "verdict", "w1", "pass", "README.md:5 says [], parse.test.ts:9 covers it", "--json"]);
@@ -536,7 +537,9 @@ test("d931 work review lists the closed items a reviewer must grade and never th
       range: null,
       needsVerdict: [{ id: "w2", title: "README says what parse('') returns", acceptance: null, grade: "text", doneCommit: readme, verdict: null }],
       byCheck: [{ id: "w1", title: "parse('') returns []", acceptance: null, grade: "red-then-green", doneCommit: fix, verdict: null }],
+      atBase: [],
       reviewed: [],
+      unplaced: [],
     });
 
     await git(fixture, ["checkout", "-q", "-b", "side"]);
@@ -566,14 +569,16 @@ test("d931 work review lists the closed items a reviewer must grade and never th
     expect(ranged.text).toBe([
       "review: 3 closed items in v0.1.0..main",
       "needs a verdict:",
-      "  w2 [done, text] README says what parse('') returns",
       "  w5 [done, text] Empty input throws",
       "    acceptance: parse('x') throws",
+      "closed at the base commit, before the range's first commit: 1 (w2); give one a verdict only if this range holds its change",
       "already reviewed: 1 (w4 FAIL)",
       ...reviewClose("v0.1.0..main"),
     ].join("\n") + "\n");
     expect(ranged.data.range).toBe("v0.1.0..main");
-    expect(ranged.data.needsVerdict.map((item: { id: string }) => item.id)).toEqual(["w2", "w5"]);
+    expect(ranged.data.needsVerdict.map((item: { id: string }) => item.id)).toEqual(["w5"]);
+    expect(ranged.data.atBase.map((item: { id: string }) => item.id)).toEqual(["w2"]);
+    expect(ranged.data.unplaced).toEqual([]);
     expect(ranged.data.byCheck).toEqual([]);
     expect(ranged.data.reviewed).toEqual([
       { id: "w4", title: "Changelog entry", acceptance: "CHANGES.md names parse('')", grade: "text", doneCommit: await git(fixture, ["rev-parse", "HEAD"]), verdict: "fail" },
@@ -639,6 +644,12 @@ test("d931 work review refuses a malformed range or unknown ref, needs a git rep
         error: { code: "INVALID_VALUE", message: `${range} names a ref this repository does not have: ${form}` },
       })),
     ]);
+    await mkdir(join(fixture.repo, "docs"));
+    await git(fixture, ["branch", "docs"]);
+    expect((await ok(fixture, ["work", "review", "main..docs"])).stdout).toBe([
+      "review: 2 closed items in main..docs",
+      "closed at the base commit, before the range's first commit: 2 (w1, w2); give one a verdict only if this range holds its change",
+    ].join("\n") + "\n");
 
     const stored = () => [rows(fixture, "SELECT * FROM work"), rows(fixture, "SELECT * FROM event_log")];
     const before = stored();
@@ -671,3 +682,111 @@ test("d931 work review refuses a malformed range or unknown ref, needs a git rep
     expect(columns()).not.toContain("verdict_at");
   });
 }, 120_000);
+
+async function okAt(fixture: Fixture, cwd: string, args: string[]): Promise<string> {
+  const result = await runCliAt(fixture, cwd, args);
+  expect({ args, code: result.exitCode, stderr: result.stderr }).toEqual({ args, code: 0, stderr: "" });
+  return result.stdout;
+}
+
+async function reviewAt(fixture: Fixture, cwd: string, args: string[]): Promise<{ text: string; data: Record<string, unknown> }> {
+  const text = await okAt(fixture, cwd, ["work", "review", ...args]);
+  return { text, data: JSON.parse(await okAt(fixture, cwd, ["work", "review", ...args, "--json"])).data };
+}
+
+const ids = (items: unknown) => (items as Array<{ id: string }>).map((item) => item.id);
+
+test("d931 work review puts an item another worktree closed at the shared base on its own line", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    const fork = await git(fixture, ["rev-parse", "HEAD"]);
+    const a = join(fixture.root, "worktree-a");
+    const b = join(fixture.root, "worktree-b");
+    await git(fixture, ["worktree", "add", "-q", "-b", "a", a]);
+    await git(fixture, ["worktree", "add", "-q", "-b", "b", b]);
+    await okAt(fixture, b, ["work", "add", "B investigates"]);
+    await okAt(fixture, b, ["work", "done", "w1", "--proof", "b proof"]);
+    await git(fixture, ["-C", a, "commit", "--allow-empty", "-q", "-m", "a1"]);
+    const a1 = await git(fixture, ["-C", a, "rev-parse", "HEAD"]);
+    await okAt(fixture, a, ["work", "add", "A feature"]);
+    await okAt(fixture, a, ["work", "done", "w2", "--proof", "a proof"]);
+    expect(rows(fixture, "SELECT id, done_commit FROM work ORDER BY id")).toEqual([
+      { id: "w1", done_commit: fork },
+      { id: "w2", done_commit: a1 },
+    ]);
+
+    const review = await reviewAt(fixture, a, ["main..HEAD"]);
+    expect(review.text).toBe([
+      "review: 2 closed items in main..HEAD",
+      "needs a verdict:",
+      "  w2 [done, text] A feature",
+      "closed at the base commit, before the range's first commit: 1 (w1); give one a verdict only if this range holds its change",
+      ...reviewClose("main..HEAD"),
+    ].join("\n") + "\n");
+    expect({ needsVerdict: ids(review.data.needsVerdict), atBase: ids(review.data.atBase), unplaced: review.data.unplaced })
+      .toEqual({ needsVerdict: ["w2"], atBase: ["w1"], unplaced: [] });
+  });
+}, 60_000);
+
+test("d931 work review compares to the merge-base, so a base that moved on still finds an item closed at the fork", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    await git(fixture, ["checkout", "-q", "-b", "feat2"]);
+    await ok(fixture, ["work", "add", "Planned before the first commit"]);
+    await ok(fixture, ["work", "done", "w1", "--proof", "planned"]);
+    await commit(fixture, "g1");
+    await git(fixture, ["checkout", "-q", "main"]);
+    await commit(fixture, "main moves on");
+    await git(fixture, ["checkout", "-q", "feat2"]);
+
+    const review = await reviewAt(fixture, fixture.repo, ["main..HEAD"]);
+    expect(review.text).toBe([
+      "review: 1 closed item in main..HEAD",
+      "closed at the base commit, before the range's first commit: 1 (w1); give one a verdict only if this range holds its change",
+    ].join("\n") + "\n");
+    expect({ needsVerdict: ids(review.data.needsVerdict), atBase: ids(review.data.atBase), unplaced: review.data.unplaced })
+      .toEqual({ needsVerdict: [], atBase: ["w1"], unplaced: [] });
+  });
+}, 60_000);
+
+test("d931 work review counts the items it cannot place after an amend instead of dropping them", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    await git(fixture, ["checkout", "-q", "-b", "feat"]);
+    await commit(fixture, "f1");
+    await ok(fixture, ["work", "add", "Did f"]);
+    await ok(fixture, ["work", "done", "w1", "--proof", "did f"]);
+    await ok(fixture, ["work", "add", "Checked f"]);
+    await ok(fixture, ["work", "done", "w2", "--check", "true"]);
+    await git(fixture, ["commit", "--amend", "--allow-empty", "-q", "-m", "f1 amended"]);
+
+    const ranged = await reviewAt(fixture, fixture.repo, ["main..HEAD"]);
+    expect(ranged.text).toBe([
+      "review: no closed item in main..HEAD",
+      "1 closed item without a verdict was closed since the base at a commit no branch holds now (amended or rebased away); this list cannot place it: w1",
+    ].join("\n") + "\n");
+    expect(ids(ranged.data.unplaced)).toEqual(["w1"]);
+    const reachable = await reviewAt(fixture, fixture.repo, []);
+    expect(reachable.text).toBe("review: no closed item reachable from HEAD is without a verdict\n");
+    expect(reachable.data.unplaced).toEqual([]);
+  });
+}, 60_000);
+
+test("d931 work review does not count a close whose commit is gone when it closed before the range's base existed", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    await commit(fixture, "f1");
+    await ok(fixture, ["work", "add", "Closed before the base"]);
+    await ok(fixture, ["work", "done", "w1", "--proof", "old proof"]);
+    await git(fixture, ["reset", "--hard", "-q", "HEAD~1"]);
+    const later = await runTool(
+      ["env", "GIT_COMMITTER_DATE=2099-01-01T00:00:00+00:00", "git", "-c", "user.name=Maestro Tests", "-c", "user.email=maestro-tests@example.invalid", "commit", "--allow-empty", "-q", "-m", "base made later"],
+      fixture.repo,
+    );
+    expect(later.exitCode).toBe(0);
+
+    const review = await reviewAt(fixture, fixture.repo, ["main..HEAD"]);
+    expect(review.text).toBe("review: no closed item in main..HEAD\n");
+    expect(review.data.unplaced).toEqual([]);
+  });
+}, 60_000);

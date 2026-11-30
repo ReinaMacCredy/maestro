@@ -420,7 +420,7 @@ test("d931 a closed child that carries FAIL holds its parent until a pass verdic
     expect((await runCli(fixture, ["work", "verdict", reviewed, "fail", "README.md:5 says null"])).stdout).toBe(`${reviewed} reviewed FAIL\n`);
 
     const held = async (ids: string[]) => {
-      const reason = `${parent} has a closed child that carries FAIL: ${ids.join(", ")}; it closes when a newer verdict replaces it: maestro work verdict ${ids[0]} pass "<evidence>"`;
+      const reason = `${parent} has a closed child that carries FAIL: ${ids.join(", ")}; it closes once that child has a pass verdict: maestro work verdict ${ids[0]} pass "<evidence>"`;
       const refused = await runCli(fixture, ["work", "done", parent, "--proof", "x"]);
       expect({ code: refused.exitCode, error: JSON.parse(refused.stderr).error }).toEqual({
         code: 1,
@@ -439,7 +439,7 @@ test("d931 a closed child that carries FAIL holds its parent until a pass verdic
     expect((await runCli(fixture, ["work", "list"])).stdout).toBe([
       `${parent} [open] Parse empty input`,
       `  gated by policy-breakdown: ${both}`,
-      "2 done (1 with a failed check, 1 by text, 1 reviewed FAIL) not shown; maestro work list --all",
+      "2 done (1 with a failed check, 1 by text; 1 reviewed FAIL) not shown; maestro work list --all",
     ].join("\n") + "\n");
     expect((await runCli(fixture, ["work", "show", parent])).stdout).toContain(
       "\ncloses when every child is done or cancelled and no closed child carries FAIL\n",
