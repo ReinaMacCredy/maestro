@@ -7,7 +7,7 @@ import type { PluginContext } from "../../kernel/loader.ts";
 import type { DecisionService } from "../decision.ts";
 import { forwardToHub, hubId, isHubStore } from "../hub.ts";
 import type { TopicService, TopicSummary } from "../topic.ts";
-import { requireWork, type WorkRecord, type WorkService } from "./records.ts";
+import { gradeLabel, requireWork, type WorkRecord, type WorkService } from "./records.ts";
 
 interface WorkNoteRow {
   text: string;
@@ -18,7 +18,7 @@ interface WorkNoteRow {
 function headLines(work: WorkRecord): string[] {
   const checkpoint = work.checkpoint;
   return [
-    `${work.id} [${work.state}] ${work.title}`,
+    `${work.id} [${gradeLabel(work)}] ${work.title}`,
     `acceptance: ${work.acceptance ?? "none recorded"}`,
     `authority: ${work.authority ?? "none recorded: ask before editing"}`,
     ...(work.state === "done"
@@ -65,7 +65,7 @@ function workShowText({ work, children, failed, notes, noteCount, decisions, top
     ...headLines(work),
     ...(work.parentId ? [`parent: ${work.parentId}`] : []),
     ...(children.length > 0
-      ? ["children:", ...children.map((child) => `  ${child.id} [${child.state}] ${child.title}`)]
+      ? ["children:", ...children.map((child) => `  ${child.id} [${gradeLabel(child)}] ${child.title}`)]
       : []),
     ...(children.length > 0 && open ? ["closes when every child is done or cancelled"] : []),
     ...(failed.length > 0

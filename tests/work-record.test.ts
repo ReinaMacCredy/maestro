@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { runCli, withFixture, type CliResult, type Fixture } from "./helpers.ts";
+import { initializeGitRepository, runCli, runTool, withFixture, type CliResult, type Fixture } from "./helpers.ts";
 
 const close = (id: string) => [
   "close:",
@@ -56,12 +56,12 @@ test("d926 work show is the one view a session resumes from", async () => {
       "checkpoint: none recorded",
       "children:",
       "  w3 [open] Store a currency code per invoice",
-      "  w4 [done] Currency formatting in the PDF",
+      "  w4 [done, text] Currency formatting in the PDF",
       "closes when every child is done or cancelled",
       ...close("w2"),
     ].join("\n") + "\n");
     expect((await ok(fixture, ["work", "show", "w4"])).stdout).toBe([
-      "w4 [done] Currency formatting in the PDF",
+      "w4 [done, text] Currency formatting in the PDF",
       "acceptance: none recorded",
       "authority: none recorded: ask before editing",
       "proof: bun test pdf: 4 pass",
@@ -85,7 +85,7 @@ test("d926 work show is the one view a session resumes from", async () => {
 
     expect((await ok(fixture, ["work", "done", "w5", "--proof", "timed by hand: 2 s"])).stdout).toBe("w5 done (text after a failed check)\n");
     expect((await ok(fixture, ["work", "show", "w5"])).stdout).toBe([
-      "w5 [done] Speed up the export",
+      "w5 [done, text after a failed check] Speed up the export",
       "acceptance: none recorded",
       "authority: none recorded: ask before editing",
       "proof (text after a failed check): timed by hand: 2 s",
@@ -251,9 +251,45 @@ test("d926 work list stamps a close by text after a failed check", async () => {
     await runCli(fixture, ["work", "done", "w2", "--check", "false"]);
     await ok(fixture, ["work", "done", "w2", "--proof", "checked by hand"]);
     expect((await ok(fixture, ["work", "list", "--all"])).stdout).toBe(
-      "w1 [done] Plain close\nw2 [done, text after a failed check] Close after a failure\n",
+      "w1 [done, text] Plain close\nw2 [done, text after a failed check] Close after a failure\n",
     );
-    expect((await ok(fixture, ["work", "list"])).stdout).toBe("2 done not shown; maestro work list --all\n");
+    expect((await ok(fixture, ["work", "list"])).stdout).toBe("2 done (2 by text) not shown; maestro work list --all\n");
+  });
+}, 60_000);
+
+test("d931 the bracket of a closed item names the grade its close facts give", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    const head = (await runTool(["git", "rev-parse", "HEAD"], fixture.repo)).stdout.trim();
+    await ok(fixture, ["work", "add", "Closed by a check"]);
+    await ok(fixture, ["work", "add", "Closed by text"]);
+    await ok(fixture, ["work", "add", "Closed by text after a red check"]);
+    await ok(fixture, ["work", "add", "Closed bare"]);
+    expect((await runCli(fixture, ["topic", "open", "grades", "--work", "w2"])).exitCode).toBe(0);
+    expect((await ok(fixture, ["work", "done", "w1", "--check", "true"])).stdout).toMatch(/^w1 done\ncheck passed: true exited 0 in \d+ ms\n$/);
+    await ok(fixture, ["work", "done", "w2", "--proof", "read the diff"]);
+    expect((await runCli(fixture, ["work", "done", "w3", "--check", "exit 4"])).exitCode).toBe(1);
+    await ok(fixture, ["work", "done", "w3", "--proof", "timed by hand"]);
+    expect((await runCli(fixture, ["plugin", "disable", "policy-proof"])).exitCode).toBe(0);
+    await ok(fixture, ["work", "done", "w4"]);
+
+    expect((await ok(fixture, ["work", "list", "--all"])).stdout).toBe([
+      "w1 [done, check] Closed by a check",
+      "w2 [done, text] Closed by text",
+      "w3 [done, text after a failed check] Closed by text after a red check",
+      "w4 [done, no proof] Closed bare",
+    ].join("\n") + "\n");
+    expect((await ok(fixture, ["work", "list"])).stdout).toBe("4 done (1 by check, 2 by text, 1 with no proof) not shown; maestro work list --all\n");
+    expect((await ok(fixture, ["work", "show", "w1"])).stdout).toStartWith("w1 [done, check] Closed by a check\n");
+    expect((await ok(fixture, ["topic", "show", "grades"])).stdout).toContain("--- work\nw2 [done, text] Closed by text\n");
+    expect(JSON.parse((await ok(fixture, ["work", "show", "w4", "--json"])).stdout).data.work.grade).toBe("none");
+
+    expect(rows(fixture, "SELECT id, check_command, check_exit, done_commit FROM work ORDER BY id")).toEqual([
+      { id: "w1", check_command: "true", check_exit: 0, done_commit: head },
+      { id: "w2", check_command: null, check_exit: null, done_commit: head },
+      { id: "w3", check_command: null, check_exit: null, done_commit: head },
+      { id: "w4", check_command: null, check_exit: null, done_commit: head },
+    ]);
   });
 }, 60_000);
 

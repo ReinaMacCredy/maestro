@@ -10,6 +10,17 @@ import { registerWorkShow } from "./work/show.ts";
 export { latestCheckpoints } from "./work/records.ts";
 export type { Checkpoint, WorkAddGateInput, WorkGateInput, WorkRecord, WorkService } from "./work/records.ts";
 
+const closeFactColumns = [
+  "stated_check TEXT",
+  "stated_exit INTEGER",
+  "check_command TEXT",
+  "check_exit INTEGER",
+  "done_commit TEXT",
+  "verdict TEXT",
+  "verdict_text TEXT",
+  "verdict_at TEXT",
+];
+
 export const workPlugin: BuiltInPlugin = {
   name: "work",
   apply(context) {
@@ -30,7 +41,8 @@ export const workPlugin: BuiltInPlugin = {
         cancelled_at TEXT,
         cancel_reason TEXT,
         created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
+        updated_at TEXT NOT NULL,
+        ${closeFactColumns.join(",\n        ")}
       );
       CREATE TABLE IF NOT EXISTS work_notes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -40,6 +52,25 @@ export const workPlugin: BuiltInPlugin = {
         created_at TEXT NOT NULL
       );
     `);
+    const store = context.store;
+    if (!store.readOnly && !store.hasColumn("work", "verdict_at")) {
+      store.database.transaction(() => {
+        if (store.hasColumn("work", "verdict_at")) return;
+        store.migrate(`
+          ${closeFactColumns.map((column) => `ALTER TABLE work ADD COLUMN ${column};`).join("\n          ")}
+          UPDATE work SET
+            check_command = json_extract(closed.payload, '$.proof.command'),
+            check_exit = json_extract(closed.payload, '$.proof.exitCode'),
+            done_commit = json_extract(closed.payload, '$.proof.commit')
+          FROM (
+            SELECT entity_id, payload FROM event_log WHERE id IN (
+              SELECT MAX(id) FROM event_log WHERE entity_type = 'work' AND type = 'work.done' GROUP BY entity_id
+            )
+          ) AS closed
+          WHERE closed.entity_id = work.id;
+        `);
+      }).immediate();
+    }
 
     const service = createWorkService(context);
     context.effect(() => context.provide("work", service));

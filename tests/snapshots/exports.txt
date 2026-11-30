@@ -22,6 +22,7 @@ EventLog
 Events
 FlagDefinition
 GateResult
+Grade
 IngestAction
 InstallStamp
 InstallStampRead
@@ -94,6 +95,8 @@ gateDetails
 getTopic
 getWork
 gitMainWorktree
+grade
+gradeLabel
 headline
 hubId
 hubKindCarry

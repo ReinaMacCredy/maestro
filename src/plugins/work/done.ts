@@ -40,6 +40,10 @@ function gitOutput(root: string, args: string[]): string | null {
   return result.exitCode === 0 ? result.stdout.toString() : null;
 }
 
+function headCommit(root: string): string | null {
+  return gitOutput(root, ["rev-parse", "HEAD"])?.trim() ?? null;
+}
+
 // The check's stdout joins stderr so a --json caller still reads one envelope on stdout.
 function runCheck(command: string, root: string): CheckRecord {
   const started = performance.now();
@@ -50,7 +54,7 @@ function runCheck(command: string, root: string): CheckRecord {
     command,
     exitCode: result.exitCode ?? 128 + (constants.signals[result.signalCode as keyof typeof constants.signals] ?? 0),
     durationMs,
-    commit: gitOutput(root, ["rev-parse", "HEAD"])?.trim() ?? null,
+    commit: headCommit(root),
     clean: status === null ? null : status.trim() === "",
   };
 }
@@ -115,11 +119,12 @@ async function completeWork(
       async () => ({ blocked: false }),
     ),
   );
+  const root = resolveStoreLocation(process.cwd()).root;
   let proof: ProofRecord = { kind: "text" };
   let text = proofText;
   let proofKind: ProofKind | null = proofText === null ? null : "text";
   if (check !== null) {
-    const record = runCheck(check, resolveStoreLocation(process.cwd()).root);
+    const record = runCheck(check, root);
     if (record.exitCode !== 0) failCheck(context, id, record);
     proof = { kind: "check", ...record };
     text = checkLine(record);
@@ -127,7 +132,8 @@ async function completeWork(
   } else if (proofText !== null && context.log.list("work", id).some((event) => event.type === "work.check-failed")) {
     proofKind = "text-after-failed-check";
   }
-  const completed = writeCompletion(context, service, { id, proof, proofKind, text });
+  const doneCommit = proof.kind === "check" ? proof.commit : headCommit(root);
+  const completed = writeCompletion(context, service, { id, proof, proofKind, text, doneCommit });
   const modified = namesCommit((check ?? text) ?? "") ? 0 : await modifiedTrackedFiles(process.cwd());
   const unlanded = modified > 0
     ? `\nwarning: ${modified} tracked files are modified and the proof names no commit; a deliverable that only lives in the working tree is not landed`
@@ -177,18 +183,19 @@ function failCheck(context: PluginContext, id: string, check: CheckRecord): neve
 function writeCompletion(
   context: PluginContext,
   service: WorkService,
-  completion: { id: string; proof: ProofRecord; proofKind: ProofKind | null; text: string | null },
+  completion: { id: string; proof: ProofRecord; proofKind: ProofKind | null; text: string | null; doneCommit: string | null },
 ): WorkRecord | null {
-  const { id, proof, proofKind, text } = completion;
+  const { id, proof, proofKind, text, doneCommit } = completion;
+  const check = proof.kind === "check" ? proof : null;
   const complete = context.store.database.transaction(() => {
     requireOpen(context, id);
     const completed = context.store.database
       .query(
         `UPDATE work
-                 SET state = 'done', proof = ?, proof_kind = ?, updated_at = ?
+                 SET state = 'done', proof = ?, proof_kind = ?, check_command = ?, check_exit = ?, done_commit = ?, updated_at = ?
                  WHERE id = ? AND state = 'open'`,
       )
-      .run(text, proofKind, new Date().toISOString(), id);
+      .run(text, proofKind, check?.command ?? null, check?.exitCode ?? null, doneCommit, new Date().toISOString(), id);
     if (completed.changes === 0) {
       throw new CliError("INVALID_STATE", `${id} changed while completion was pending`);
     }

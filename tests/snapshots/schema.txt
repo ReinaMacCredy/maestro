@@ -45,7 +45,7 @@ table topic_work
 table topics
   CREATE TABLE topics ( slug TEXT PRIMARY KEY, spec_snapshot TEXT, notes_snapshot TEXT, verify_snapshot TEXT, decisions_snapshot TEXT, closed_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
 table work
-  CREATE TABLE work ( id TEXT PRIMARY KEY, title TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('open', 'done', 'cancelled')), parent_id TEXT REFERENCES work(id), acceptance TEXT, proof TEXT, proof_kind TEXT CHECK (proof_kind IN ('check', 'text', 'text-after-failed-check')), authority TEXT, checkpoint_state TEXT, checkpoint_next TEXT, checkpoint_avoid TEXT, checkpoint_at TEXT, cancelled_at TEXT, cancel_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL )
+  CREATE TABLE work ( id TEXT PRIMARY KEY, title TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('open', 'done', 'cancelled')), parent_id TEXT REFERENCES work(id), acceptance TEXT, proof TEXT, proof_kind TEXT CHECK (proof_kind IN ('check', 'text', 'text-after-failed-check')), authority TEXT, checkpoint_state TEXT, checkpoint_next TEXT, checkpoint_avoid TEXT, checkpoint_at TEXT, cancelled_at TEXT, cancel_reason TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, stated_check TEXT, stated_exit INTEGER, check_command TEXT, check_exit INTEGER, done_commit TEXT, verdict TEXT, verdict_text TEXT, verdict_at TEXT )
 table work_notes
   CREATE TABLE work_notes ( id INTEGER PRIMARY KEY AUTOINCREMENT, work_id TEXT NOT NULL REFERENCES work(id), type TEXT NOT NULL CHECK (type IN ('plain', 'checkpoint', 'failed', 'authority')), text TEXT NOT NULL, created_at TEXT NOT NULL )
 trigger event_log_no_delete

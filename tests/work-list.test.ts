@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { idFrom, runCli, withFixture, type Fixture } from "./helpers.ts";
+import { Database } from "bun:sqlite";
+import { join } from "node:path";
+import { closeFactsBaseTree, idFrom, runCli, runTreeCliAt, withFixture, type Fixture } from "./helpers.ts";
 
 async function add(fixture: Fixture, title: string, extra: string[] = []): Promise<string> {
   return idFrom(await runCli(fixture, ["work", "add", title, ...extra]));
@@ -41,7 +43,7 @@ test("work list prints open items in tree order with gates and a count line (d89
       `  ${reader} [open] split the reader`,
       `  ${offByOne} [open] fix the off-by-one`,
       `  ${waiting} [open] wait for the reader`,
-      "1 done, 1 cancelled not shown; maestro work list --all",
+      "1 done (1 by text), 1 cancelled not shown; maestro work list --all",
       "",
     ]);
   });
@@ -54,7 +56,7 @@ test("work list --all lists every item with the same detail and no count line (d
     const listed = await runCli(fixture, ["work", "list", "--all"]);
     expect(listed.exitCode).toBe(0);
     const lines = listed.stdout.trimEnd().split("\n");
-    expect(lines).toContain(`${chore} [done] old chore`);
+    expect(lines).toContain(`${chore} [done, text] old chore`);
     expect(lines).toContain(`${dropped} [cancelled] dropped idea`);
     expect(lines).toContain(`  ${reader} [open] split the reader`);
     expect(lines).toContain(`  ${waiting} [open] wait for the reader`);
@@ -92,7 +94,7 @@ test("work list prints only the count line when nothing is open (d896)", async (
     const finished = await add(fixture, "finished elsewhere");
     expect((await runCli(fixture, ["work", "list"])).stdout).toBe(`${finished} [open] finished elsewhere\n`);
     expect((await runCli(fixture, ["work", "done", finished, "--proof", "taken over"])).exitCode).toBe(0);
-    expect((await runCli(fixture, ["work", "list"])).stdout).toBe("1 done not shown; maestro work list --all\n");
+    expect((await runCli(fixture, ["work", "list"])).stdout).toBe("1 done (1 by text) not shown; maestro work list --all\n");
   });
 });
 
@@ -109,8 +111,9 @@ test("work list --json keeps every work field and adds gate and counts (d893)", 
     expect(data.works.map((work) => work.id)).toEqual([parent, reader, offByOne, waiting]);
     for (const work of data.works) {
       expect(Object.keys(work).sort()).toEqual([
-        "acceptance", "authority", "cancelReason", "cancelledAt", "checkpoint", "createdAt",
-        "gate", "id", "parentId", "proof", "proofKind", "state", "title", "updatedAt",
+        "acceptance", "authority", "cancelReason", "cancelledAt", "checkCommand", "checkExit", "checkpoint", "createdAt",
+        "doneCommit", "gate", "grade", "id", "parentId", "proof", "proofKind", "state", "statedCheck", "statedExit", "title",
+        "updatedAt", "verdict", "verdictAt", "verdictText",
       ]);
     }
     const byId = new Map(data.works.map((work) => [work.id, work]));
@@ -139,7 +142,32 @@ test("work list works under MAESTRO_READ_ONLY=1 and ready is gone (d896)", async
     expect(brief.stdout).toContain("maestro work list shows what is open");
     expect(brief.stdout).not.toContain("maestro ready");
   });
-});
+
+  await withFixture(async (fixture) => {
+    const tree = await closeFactsBaseTree();
+    for (const args of [["work", "add", "closed before the close facts"], ["work", "done", "w1", "--proof", "read it"]]) {
+      expect((await runTreeCliAt(fixture, tree, fixture.repo, args)).exitCode).toBe(0);
+    }
+    const workColumns = () => {
+      const database = new Database(join(fixture.repo, ".maestro", "store.db"), { readonly: true });
+      try {
+        return database.query<{ name: string }, []>("PRAGMA table_info(work)").all().map((column) => column.name);
+      } finally {
+        database.close();
+      }
+    };
+    expect(workColumns()).not.toContain("verdict_at");
+
+    for (const args of [["work", "list", "--all"], ["work", "list"]]) {
+      const observed = await runCli(fixture, args, { MAESTRO_READ_ONLY: "1" });
+      expect({ args, code: observed.exitCode, stderr: observed.stderr }).toEqual({ args, code: 0, stderr: "" });
+      expect(observed.stdout).toBe(args.includes("--all")
+        ? "w1 [done, text] closed before the close facts\n"
+        : "1 done (1 by text) not shown; maestro work list --all\n");
+    }
+    expect(workColumns()).not.toContain("verdict_at");
+  });
+}, 60_000);
 
 test("decision list prints the 20 most recently updated with the total; --all and --work reach the rest (d893)", async () => {
   await withFixture(async (fixture) => {
