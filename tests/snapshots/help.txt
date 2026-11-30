@@ -410,6 +410,7 @@ subverbs:
     usage: maestro work add <title>
     --acceptance <value>  Record the observable acceptance condition.
     --authority <value>   Record what the owner allows on this item; also written as an authority note.
+    --check <value>       Run this shell command once in the repository root and store it with its exit code as the stated check; maestro work done with neither --check nor --proof runs it again.
     --json                Emit one compact JSON success envelope.
     --parent <value>      Attach the item beneath a parent work ID.
   cancel  Cancel open work and its open descendants with a recorded reason.
@@ -445,6 +446,7 @@ work add  Add a tracked work item.
 usage: maestro work add <title>
     --acceptance <value>  Record the observable acceptance condition.
     --authority <value>   Record what the owner allows on this item; also written as an authority note.
+    --check <value>       Run this shell command once in the repository root and store it with its exit code as the stated check; maestro work done with neither --check nor --proof runs it again.
     --json                Emit one compact JSON success envelope.
     --parent <value>      Attach the item beneath a parent work ID.
 

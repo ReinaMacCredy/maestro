@@ -6,6 +6,7 @@ import {
 import type { PluginContext } from "../../kernel/loader.ts";
 import type { DecisionService } from "../decision.ts";
 import { forwardToHub, hubId, isHubStore } from "../hub.ts";
+import { oneLine } from "../observability.ts";
 import type { TopicService, TopicSummary } from "../topic.ts";
 import { gradeLabel, requireWork, type WorkRecord, type WorkService } from "./records.ts";
 
@@ -21,6 +22,7 @@ function headLines(work: WorkRecord): string[] {
     `${work.id} [${gradeLabel(work)}] ${work.title}`,
     `acceptance: ${work.acceptance ?? "none recorded"}`,
     `authority: ${work.authority ?? "none recorded: ask before editing"}`,
+    ...(work.statedCheck ? [`stated check: ${oneLine(work.statedCheck, 160)} (exit ${work.statedExit} at add)`] : []),
     ...(work.state === "done"
       ? [
           work.proofKind === "text-after-failed-check"
@@ -80,6 +82,7 @@ function workShowText({ work, children, failed, notes, noteCount, decisions, top
     ...(open
       ? [
           "close:",
+          ...(work.statedCheck ? [`  maestro work done ${work.id}   runs the stated check: ${oneLine(work.statedCheck, 160)}`] : []),
           `  maestro work done ${work.id} --check "<command>"   runs the command and records it; a check that fails leaves the work open`,
           `  maestro work done ${work.id} --proof "<text>"   records text when no command can show it`,
         ]

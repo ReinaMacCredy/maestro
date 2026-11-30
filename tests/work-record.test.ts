@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { initializeGitRepository, runCli, runTool, withFixture, type CliResult, type Fixture } from "./helpers.ts";
 
@@ -290,6 +291,107 @@ test("d931 the bracket of a closed item names the grade its close facts give", a
       { id: "w3", check_command: null, check_exit: null, done_commit: head },
       { id: "w4", check_command: null, check_exit: null, done_commit: head },
     ]);
+  });
+}, 60_000);
+
+test("d931 a check stated at add runs once at add, and a close with neither flag runs it again", async () => {
+  await withFixture(async (fixture) => {
+    const lines = async (name: string) => (await readFile(join(fixture.repo, name), "utf8")).split("\n").length - 1;
+    expect((await ok(fixture, ["work", "add", "No stated check"])).stdout).toBe("w1 added: No stated check\n");
+
+    expect((await ok(fixture, ["work", "add", "Red then green", "--check", "echo x >> ran; test -e fixed"])).stdout).toBe(
+      "w2 added: Red then green\nstated check is red (exit 1); maestro work done w2 runs it again\n",
+    );
+    expect(await lines("ran")).toBe(1);
+    expect((await ok(fixture, ["work", "show", "w2"])).stdout).toBe([
+      "w2 [open] Red then green",
+      "acceptance: none recorded",
+      "authority: none recorded: ask before editing",
+      "stated check: echo x >> ran; test -e fixed (exit 1 at add)",
+      "checkpoint: none recorded",
+      "close:",
+      "  maestro work done w2   runs the stated check: echo x >> ran; test -e fixed",
+      ...close("w2").slice(1),
+    ].join("\n") + "\n");
+    const red = await runCli(fixture, ["work", "done", "w2"]);
+    expect({ exit: red.exitCode, code: failure(red).code }).toEqual({ exit: 1, code: "CHECK_FAILED" });
+    expect(await lines("ran")).toBe(2);
+    expect(rows<{ state: string }>(fixture, "SELECT state FROM work WHERE id = 'w2'")[0]?.state).toBe("open");
+    await writeFile(join(fixture.repo, "fixed"), "");
+    expect((await ok(fixture, ["work", "done", "w2"])).stdout).toMatch(/^w2 done\ncheck passed: echo x >> ran; test -e fixed exited 0 in \d+ ms\n$/);
+    expect(await lines("ran")).toBe(3);
+
+    expect((await ok(fixture, ["work", "add", "Green before", "--check", "true"])).stdout).toBe(
+      "w3 added: Green before\nstated check already passes (exit 0); a close by it is graded green before\n",
+    );
+    await ok(fixture, ["work", "done", "w3"]);
+    const shown = (await ok(fixture, ["work", "show", "w3"])).stdout;
+    expect(shown).toContain("\nstated check: true (exit 0 at add)\n");
+    expect(shown).not.toContain("close:");
+
+    await ok(fixture, ["work", "add", "Other check", "--check", "true"]);
+    await ok(fixture, ["work", "done", "w4", "--check", "test -e fixed"]);
+
+    await ok(fixture, ["work", "add", "Text over a stated check", "--check", "echo x >> ran5; exit 3"]);
+    expect((await ok(fixture, ["work", "done", "w5", "--proof", "read by hand"])).stdout).toBe("w5 done\n");
+    expect(await lines("ran5")).toBe(1);
+
+    const missing = await runCli(fixture, ["work", "add", "Not on PATH", "--check", "no-such-command-u2"]);
+    expect({ exit: missing.exitCode, stdout: missing.stdout }).toEqual({
+      exit: 0,
+      stdout: "w6 added: Not on PATH\ncheck not runnable (exit 127): no-such-command-u2; w6 is added without a stated check\n",
+    });
+    await writeFile(join(fixture.repo, "plain.sh"), "true\n");
+    const denied = await runCli(fixture, ["work", "add", "Not executable", "--check", "./plain.sh"]);
+    expect({ exit: denied.exitCode, stdout: denied.stdout }).toEqual({
+      exit: 0,
+      stdout: "w7 added: Not executable\ncheck not runnable (exit 126): ./plain.sh; w7 is added without a stated check\n",
+    });
+    expect(failure(await runCli(fixture, ["work", "done", "w6"])).code).toBe("GATE_BLOCKED");
+
+    const empty = await runCli(fixture, ["work", "add", "Empty check", "--check", ""]);
+    expect({ exit: empty.exitCode, code: failure(empty).code }).toEqual({ exit: 1, code: "INVALID_VALUE" });
+    const closedParent = await runCli(fixture, ["work", "add", "Under a closed item", "--parent", "w3", "--check", "echo x >> ran8"]);
+    expect({ exit: closedParent.exitCode, code: failure(closedParent).code }).toEqual({ exit: 1, code: "INVALID_STATE" });
+    expect(await Bun.file(join(fixture.repo, "ran8")).exists()).toBe(false);
+
+    const writer = `'${process.execPath}' '${join(import.meta.dir, "..", "bin", "maestro.ts")}' work note w1 'written by a stated check'`;
+    const concurrent = await runCli(fixture, ["work", "add", "Writes while its check runs", "--check", writer]);
+    expect({ exit: concurrent.exitCode, stdout: concurrent.stdout }).toEqual({
+      exit: 0,
+      stdout: "w8 added: Writes while its check runs\nstated check already passes (exit 0); a close by it is graded green before\n",
+    });
+
+    expect((await ok(fixture, ["work", "list", "--all"])).stdout).toBe([
+      "w1 [open] No stated check",
+      "w2 [done, check: red then green] Red then green",
+      "w3 [done, check: green before] Green before",
+      "w4 [done, check: not the stated one] Other check",
+      "w5 [done, text: the stated check was not run] Text over a stated check",
+      "w6 [open] Not on PATH",
+      "w7 [open] Not executable",
+      "w8 [open] Writes while its check runs",
+    ].join("\n") + "\n");
+    expect(rows(fixture, "SELECT id, stated_check, stated_exit FROM work ORDER BY id")).toEqual([
+      { id: "w1", stated_check: null, stated_exit: null },
+      { id: "w2", stated_check: "echo x >> ran; test -e fixed", stated_exit: 1 },
+      { id: "w3", stated_check: "true", stated_exit: 0 },
+      { id: "w4", stated_check: "true", stated_exit: 0 },
+      { id: "w5", stated_check: "echo x >> ran5; exit 3", stated_exit: 3 },
+      { id: "w6", stated_check: null, stated_exit: null },
+      { id: "w7", stated_check: null, stated_exit: null },
+      { id: "w8", stated_check: writer, stated_exit: 0 },
+    ]);
+    const added = rows<{ entity_id: string; payload: string }>(
+      fixture,
+      "SELECT entity_id, payload FROM event_log WHERE type = 'work.add' AND entity_id IN ('w2', 'w6') ORDER BY id",
+    ).map((event) => [event.entity_id, JSON.parse(event.payload)]);
+    expect(added).toEqual([
+      ["w2", { title: "Red then green", parentId: null, acceptance: null, authority: null, statedCheck: "echo x >> ran; test -e fixed", statedExit: 1 }],
+      ["w6", { title: "Not on PATH", parentId: null, acceptance: null, authority: null, statedCheck: null, statedExit: null }],
+    ]);
+    expect(rows(fixture, "SELECT entity_id FROM event_log WHERE type = 'work.check-failed' ORDER BY id")).toEqual([{ entity_id: "w2" }]);
+    expect(rows(fixture, "SELECT text FROM work_notes WHERE work_id = 'w1'")).toEqual([{ text: "written by a stated check" }]);
   });
 }, 60_000);
 

@@ -5,12 +5,12 @@ import {
   type CliInvocation,
   type CliResult,
 } from "../../kernel/cli.ts";
-import { constants } from "node:os";
 import type { PluginContext } from "../../kernel/loader.ts";
 import { resolveStoreLocation } from "../../kernel/store.ts";
 import { modifiedTrackedFiles, namesCommit } from "../git-status.ts";
 import { oneLine } from "../observability.ts";
 import { refuseRetiredFlags } from "../retired.ts";
+import { checkLine, headCommit, runCheck, type CheckRecord } from "./check.ts";
 import {
   blockIfNeeded,
   requireWork,
@@ -20,48 +20,11 @@ import {
   type WorkService,
 } from "./records.ts";
 
-export interface CheckRecord {
-  command: string;
-  exitCode: number;
-  durationMs: number;
-  commit: string | null;
-  clean: boolean | null;
-}
-
 export interface WorkDoneGateInput {
   check: string | null;
   children: WorkRecord[];
   proof: string | null;
   work: WorkRecord;
-}
-
-function gitOutput(root: string, args: string[]): string | null {
-  const result = Bun.spawnSync(["git", ...args], { cwd: root, stderr: "ignore", stdout: "pipe" });
-  return result.exitCode === 0 ? result.stdout.toString() : null;
-}
-
-function headCommit(root: string): string | null {
-  return gitOutput(root, ["rev-parse", "HEAD"])?.trim() ?? null;
-}
-
-// The check's stdout joins stderr so a --json caller still reads one envelope on stdout.
-function runCheck(command: string, root: string): CheckRecord {
-  const started = performance.now();
-  const result = Bun.spawnSync(["sh", "-c", command], { cwd: root, stdio: ["ignore", 2, 2] });
-  const durationMs = Math.round(performance.now() - started);
-  const status = gitOutput(root, ["status", "--porcelain"]);
-  return {
-    command,
-    exitCode: result.exitCode ?? 128 + (constants.signals[result.signalCode as keyof typeof constants.signals] ?? 0),
-    durationMs,
-    commit: headCommit(root),
-    clean: status === null ? null : status.trim() === "",
-  };
-}
-
-export function checkLine(check: CheckRecord): string {
-  const tree = check.clean === null ? "no tree" : check.clean ? "clean tree" : "dirty tree";
-  return `check: ${oneLine(check.command, 160)} (exit ${check.exitCode}, ${check.durationMs} ms, commit ${check.commit ?? "none"}, ${tree})`;
 }
 
 export type ProofRecord = { kind: "text" } | ({ kind: "check" } & CheckRecord);
@@ -103,15 +66,16 @@ async function completeWork(
 ): Promise<CliResult> {
   refuseRetiredFlags("work done", invocation.options);
   const id = requiredPosition(invocation, 0, "work id");
-  const check = stringOption(invocation, "check") ?? null;
+  const checkFlag = stringOption(invocation, "check") ?? null;
   const proofText = stringOption(invocation, "proof") ?? null;
-  if (check !== null && proofText !== null) {
+  if (checkFlag !== null && proofText !== null) {
     throw new CliError("INVALID_OPTION", `give one of --check or --proof: maestro work done ${id} --check "<command>" | --proof "<text>"`);
   }
   const work = requireOpen(context, id);
-  if (check !== null && check.trim() === "") {
+  if (checkFlag !== null && checkFlag.trim() === "") {
     throw new CliError("INVALID_VALUE", "--check needs a command to run");
   }
+  const check = checkFlag ?? (proofText === null ? work.statedCheck : null);
   blockIfNeeded(
     await context.events.waterfall<WorkDoneGateInput, GateResult>(
       "work.done",

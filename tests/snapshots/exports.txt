@@ -97,6 +97,7 @@ getWork
 gitMainWorktree
 grade
 gradeLabel
+headCommit
 headline
 hubId
 hubKindCarry
@@ -173,6 +174,7 @@ retiredForms
 retiredPlugin
 retiredSkillNames
 run
+runCheck
 runMaestroIn
 samePath
 scaffoldHub

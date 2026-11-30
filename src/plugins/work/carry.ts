@@ -1,5 +1,5 @@
 import { mismatches, skippedIds, type RecordRule } from "../migrate.ts";
-import { checkLine, type CheckRecord } from "./done.ts";
+import { checkLine, type CheckRecord } from "./check.ts";
 
 const carriedWork = ["id", "title", "parent_id", "acceptance", "created_at", "updated_at", "cancelled_at", "cancel_reason"];
 const carriedNotes = ["id", "work_id", "text", "created_at"];
