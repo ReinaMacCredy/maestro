@@ -159,6 +159,7 @@ registerWorkCancel
 registerWorkDone
 registerWorkList
 registerWorkNote
+registerWorkReview
 registerWorkShow
 registerWorkVerdict
 renderIndex

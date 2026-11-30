@@ -2,7 +2,16 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { initializeGitRepository, runCli, runTool, withFixture, type CliResult, type Fixture } from "./helpers.ts";
+import {
+  closeFactsBaseTree,
+  initializeGitRepository,
+  runCli,
+  runTool,
+  runTreeCliAt,
+  withFixture,
+  type CliResult,
+  type Fixture,
+} from "./helpers.ts";
 
 const close = (id: string) => [
   "close:",
@@ -474,3 +483,191 @@ test("d931 a verdict on closed work is stored and printed, the newest replaces t
     ]);
   });
 }, 60_000);
+
+const reviewClose = (range: string) => [
+  `read the change yourself (git diff ${range}), run what you need, edit nothing, then for each item:`,
+  '  maestro work verdict <id> pass|fail|partial "<file:line evidence; for partial, what could not be checked>"',
+];
+
+async function git(fixture: Fixture, args: string[]): Promise<string> {
+  const result = await runTool(["git", "-c", "user.name=Maestro Tests", "-c", "user.email=maestro-tests@example.invalid", ...args], fixture.repo);
+  expect({ args, code: result.exitCode, stderr: result.exitCode === 0 ? "" : result.stderr }).toEqual({ args, code: 0, stderr: "" });
+  return result.stdout.trim();
+}
+
+async function commit(fixture: Fixture, message: string): Promise<string> {
+  await git(fixture, ["commit", "--allow-empty", "-q", "-m", message]);
+  return git(fixture, ["rev-parse", "HEAD"]);
+}
+
+test("d931 work review lists the closed items a reviewer must grade and never the closer's proof", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    await git(fixture, ["tag", "start"]);
+    const sealed = ["README has a line for parse('')", "side branch proof", "changelog proof", "throws proof", "CHANGES.md:1 is empty"];
+    const review = async (args: string[] = []) => {
+      const text = (await ok(fixture, ["work", "review", ...args])).stdout;
+      const json = (await ok(fixture, ["work", "review", ...args, "--json"])).stdout;
+      for (const proof of sealed) {
+        expect(text).not.toContain(proof);
+        expect(json).not.toContain(proof);
+      }
+      return { text, data: JSON.parse(json).data };
+    };
+
+    await ok(fixture, ["work", "add", "parse('') returns []", "--check", "test -e fixed"]);
+    await writeFile(join(fixture.repo, "fixed"), "");
+    const fix = await commit(fixture, "fix parse");
+    await ok(fixture, ["work", "done", "w1"]);
+    await ok(fixture, ["work", "add", "README says what parse('') returns"]);
+    const readme = await commit(fixture, "readme");
+    await git(fixture, ["tag", "-a", "v0.1.0", "-m", "readme release"]);
+    await ok(fixture, ["work", "done", "w2", "--proof", "README has a line for parse('')"]);
+
+    const first = await review();
+    expect(first.text).toBe([
+      "review: 2 closed items reachable from HEAD without a verdict",
+      "needs a verdict:",
+      "  w2 [done, text] README says what parse('') returns",
+      "graded by a check: 1 (w1)",
+      ...reviewClose("<base>..<head>"),
+    ].join("\n") + "\n");
+    expect(first.data).toEqual({
+      range: null,
+      needsVerdict: [{ id: "w2", title: "README says what parse('') returns", acceptance: null, grade: "text", doneCommit: readme, verdict: null }],
+      byCheck: [{ id: "w1", title: "parse('') returns []", acceptance: null, grade: "red-then-green", doneCommit: fix, verdict: null }],
+      reviewed: [],
+    });
+
+    await git(fixture, ["checkout", "-q", "-b", "side"]);
+    await commit(fixture, "side fix");
+    await ok(fixture, ["work", "add", "Side fix"]);
+    await ok(fixture, ["work", "done", "w3", "--proof", "side branch proof"]);
+    await git(fixture, ["checkout", "-q", "main"]);
+    await commit(fixture, "changelog");
+    await ok(fixture, ["work", "add", "Changelog entry", "--acceptance", "CHANGES.md names parse('')"]);
+    await ok(fixture, ["work", "done", "w4", "--proof", "changelog proof"]);
+    await ok(fixture, ["work", "verdict", "w4", "fail", "CHANGES.md:1 is empty"]);
+    await ok(fixture, ["work", "add", "Empty input throws", "--acceptance", "parse('x') throws"]);
+    await ok(fixture, ["work", "done", "w5", "--proof", "throws proof"]);
+
+    const reachable = await review();
+    expect(reachable.text).toBe([
+      "review: 3 closed items reachable from HEAD without a verdict",
+      "needs a verdict:",
+      "  w2 [done, text] README says what parse('') returns",
+      "  w5 [done, text] Empty input throws",
+      "    acceptance: parse('x') throws",
+      "graded by a check: 1 (w1)",
+      ...reviewClose("<base>..<head>"),
+    ].join("\n") + "\n");
+
+    const ranged = await review(["v0.1.0..main"]);
+    expect(ranged.text).toBe([
+      "review: 3 closed items in v0.1.0..main",
+      "needs a verdict:",
+      "  w2 [done, text] README says what parse('') returns",
+      "  w5 [done, text] Empty input throws",
+      "    acceptance: parse('x') throws",
+      "already reviewed: 1 (w4 FAIL)",
+      ...reviewClose("v0.1.0..main"),
+    ].join("\n") + "\n");
+    expect(ranged.data.range).toBe("v0.1.0..main");
+    expect(ranged.data.needsVerdict.map((item: { id: string }) => item.id)).toEqual(["w2", "w5"]);
+    expect(ranged.data.byCheck).toEqual([]);
+    expect(ranged.data.reviewed).toEqual([
+      { id: "w4", title: "Changelog entry", acceptance: "CHANGES.md names parse('')", grade: "text", doneCommit: await git(fixture, ["rev-parse", "HEAD"]), verdict: "fail" },
+    ]);
+
+    expect((await review(["start..start"])).text).toBe("review: no closed item in start..start\n");
+  });
+}, 60_000);
+
+test("d931 work review lists at most the 20 newest that need a verdict and the JSON holds them all", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    await ok(fixture, ["work", "add", "Closed by a check"]);
+    await ok(fixture, ["work", "done", "w1", "--check", "true"]);
+    expect((await ok(fixture, ["work", "review"])).stdout).toBe("review: 1 closed item reachable from HEAD without a verdict\ngraded by a check: 1 (w1)\n");
+
+    for (let index = 2; index <= 23; index += 1) {
+      await ok(fixture, ["work", "add", `Text close ${index}`]);
+      await ok(fixture, ["work", "done", `w${index}`, "--proof", `proof ${index}`]);
+    }
+    expect((await ok(fixture, ["work", "review"])).stdout).toBe([
+      "review: 23 closed items reachable from HEAD without a verdict",
+      "needs a verdict:",
+      ...Array.from({ length: 20 }, (_, offset) => `  w${offset + 4} [done, text] Text close ${offset + 4}`),
+      "2 more need a verdict; name a range: maestro work review <base>..<head>",
+      "graded by a check: 1 (w1)",
+      ...reviewClose("<base>..<head>"),
+    ].join("\n") + "\n");
+    const data = JSON.parse((await ok(fixture, ["work", "review", "--json"])).stdout).data;
+    expect(data.needsVerdict.map((item: { id: string }) => item.id)).toEqual(Array.from({ length: 22 }, (_, offset) => `w${offset + 2}`));
+    expect(data.byCheck.map((item: { id: string }) => item.id)).toEqual(["w1"]);
+  });
+}, 120_000);
+
+test("d931 work review refuses a malformed range or unknown ref, needs a git repository, and reads only", async () => {
+  await withFixture(async (fixture) => {
+    const outside = await runCli(fixture, ["work", "review"]);
+    expect({ code: outside.exitCode, error: failure(outside) }).toEqual({
+      code: 1,
+      error: { code: "INVALID_STATE", message: "maestro work review reads commits; run it inside the git repository" },
+    });
+
+    await initializeGitRepository(fixture.repo);
+    await ok(fixture, ["work", "add", "Closed by text"]);
+    await ok(fixture, ["work", "done", "w1", "--proof", "read it"]);
+    await ok(fixture, ["work", "add", "Closed by another check", "--check", "true"]);
+    await ok(fixture, ["work", "done", "w2", "--check", "test -d ."]);
+    const refused = [];
+    for (const range of ["main", "main...main", "..main", "main..", "-p..main", "main..nope", "nope..main"]) {
+      const result = await runCli(fixture, ["work", "review", range]);
+      refused.push({ range, code: result.exitCode, error: failure(result) });
+    }
+    const form = "maestro work review <base>..<head>";
+    expect(refused).toEqual([
+      ...["main", "main...main", "..main", "main..", "-p..main"].map((range) => ({
+        range,
+        code: 1,
+        error: { code: "INVALID_VALUE", message: `a range is two refs joined by two dots, not "${range}": ${form}` },
+      })),
+      ...["main..nope", "nope..main"].map((range) => ({
+        range,
+        code: 1,
+        error: { code: "INVALID_VALUE", message: `${range} names a ref this repository does not have: ${form}` },
+      })),
+    ]);
+
+    const stored = () => [rows(fixture, "SELECT * FROM work"), rows(fixture, "SELECT * FROM event_log")];
+    const before = stored();
+    const observed = await runCli(fixture, ["work", "review"], { MAESTRO_READ_ONLY: "1" });
+    expect({ code: observed.exitCode, stderr: observed.stderr }).toEqual({ code: 0, stderr: "" });
+    expect(observed.stdout).toBe([
+      "review: 2 closed items reachable from HEAD without a verdict",
+      "needs a verdict:",
+      "  w1 [done, text] Closed by text",
+      "  w2 [done, check: not the stated one] Closed by another check",
+      ...reviewClose("<base>..<head>"),
+    ].join("\n") + "\n");
+    expect(stored()).toEqual(before);
+  });
+
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    const tree = await closeFactsBaseTree();
+    for (const args of [["work", "add", "closed before the close facts"], ["work", "done", "w1", "--check", "true"]]) {
+      expect((await runTreeCliAt(fixture, tree, fixture.repo, args)).exitCode).toBe(0);
+    }
+    const columns = () => rows<{ name: string }>(fixture, "PRAGMA table_info(work)").map((column) => column.name);
+    expect(columns()).not.toContain("verdict_at");
+    const observed = await runCli(fixture, ["work", "review"], { MAESTRO_READ_ONLY: "1" });
+    expect({ code: observed.exitCode, stderr: observed.stderr, stdout: observed.stdout }).toEqual({
+      code: 0,
+      stderr: "",
+      stdout: "review: no closed item reachable from HEAD is without a verdict\n",
+    });
+    expect(columns()).not.toContain("verdict_at");
+  });
+}, 120_000);

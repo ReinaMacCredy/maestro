@@ -435,6 +435,9 @@ subverbs:
     --json               Emit one compact JSON success envelope.
     --next <value>       Record a checkpoint: the next step (needs --state).
     --state <value>      Record a checkpoint: where the work stands (needs --next).
+  review   List the closed work of a range that needs a reviewer's verdict, without the closer's proof; with no range, what HEAD reaches that has none. *
+    usage: maestro work review [base..head]
+    --json  Emit one compact JSON success envelope.
   show     Show one work item: acceptance, authority, proof, checkpoint, children, failed checks, the last five notes and how to close it. *
     usage: maestro work show <id>
     --json           Emit one compact JSON success envelope.
@@ -484,6 +487,12 @@ usage: maestro work note <id> [text]
     --json               Emit one compact JSON success envelope.
     --next <value>       Record a checkpoint: the next step (needs --state).
     --state <value>      Record a checkpoint: where the work stands (needs --next).
+
+### maestro work review --help
+work review  List the closed work of a range that needs a reviewer's verdict, without the closer's proof; with no range, what HEAD reaches that has none. *
+usage: maestro work review [base..head]
+    --json  Emit one compact JSON success envelope.
+* runs under MAESTRO_READ_ONLY=1
 
 ### maestro work show --help
 work show  Show one work item: acceptance, authority, proof, checkpoint, children, failed checks, the last five notes and how to close it. *
