@@ -11,6 +11,21 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 ## [Unreleased]
 
+## [0.130.0] - 2026-11-30
+
+### Removed
+
+- The desktop app under `apps/desktop`. It was a demo; the repository now
+  ships the CLI and the site only. CI drops the `desktop` and `desktop-rust`
+  jobs and runs `verify` and `site`.
+
+### Changed
+
+- `maestro topic show` of a closed topic that has no stored DECISIONS.md
+  prints the DECISIONS.md in the topic folder when one is there. A topic
+  closed before 0.129.0 was rebuilt without that snapshot, and its file was
+  only listed by name.
+
 ## [0.129.0] - 2026-11-30
 
 A domain-model release. Maestro keeps four records, work, decision, topic and
