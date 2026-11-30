@@ -62,12 +62,18 @@ function commitsOf(root: string, range: string | null): { mergeBase: string | nu
   const merged = git(root, ["merge-base", ...sides]);
   if (!merged.ok) return { mergeBase: null, commits, placing: null };
   const mergeBase = merged.stdout.trim();
-  const dated = git(root, ["show", "-s", "--format=%cI", mergeBase]);
-  const since = Date.parse(dated.stdout.trim());
+  const dated = [
+    git(root, ["show", "-s", "--format=%ct", mergeBase]),
+    ...(commits.size === 0 ? [] : [git(root, ["rev-list", "--format=%at", sides.join("..")])]),
+  ];
+  let since = Number.POSITIVE_INFINITY;
+  for (const line of dated.flatMap((result) => result.stdout.split("\n"))) {
+    if (/^\d+$/.test(line)) since = Math.min(since, Number(line) * 1000);
+  }
   return {
     mergeBase,
     commits,
-    placing: dated.ok && !Number.isNaN(since) ? { reached: commitSet(reached.stdout), since } : null,
+    placing: dated.every((result) => result.ok) && Number.isFinite(since) ? { reached: commitSet(reached.stdout), since } : null,
   };
 }
 

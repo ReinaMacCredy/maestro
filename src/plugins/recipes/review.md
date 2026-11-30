@@ -16,7 +16,7 @@ the reviewer never edits the code.
    nothing about your own conclusions:
    - the repository path, the base ref and the range;
    - `maestro work review <base>..<head>`, where its list of closed work
-     comes from;
+     comes from, and any closed item of this change that it does not list;
    - what the change is meant to do, in the requester's words;
    - "Follow `maestro recipe show review`, section The reviewer."
 3. Answer every `important` finding: fix it, or write why it does not apply
@@ -52,7 +52,11 @@ the reviewer never edits the code.
    `maestro work verdict <id> pass|fail|partial "<file:line evidence; for partial, what could not be checked>"`.
    `maestro work show <id>` prints the closer's proof, so read it only after
    the verdict is recorded. When the list names no item, skip this step; when
-   it reports items it cannot place, tell the holder instead of guessing.
+   it reports items it cannot place, tell the holder instead of guessing. An
+   item on the base-commit line gets a verdict only when the diff holds its
+   change. An item closed before the range's first commit on a branch that was
+   rebased since is not listed at all; the holder names such an item in the
+   brief.
 6. Return findings, most severe first. Each one has a tag, a file and line,
    the input or state that goes wrong, and what happens:
    - `important`: a defect this change adds or makes worse.

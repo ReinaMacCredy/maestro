@@ -72,7 +72,11 @@ maestro work review [<base>..<head>]
 - `review` lists the closed items of a range that need a verdict, with their
   grade and acceptance and never the closer's proof; items closed by a passing
   check, unless it is not the stated one, are counted, and with a range the
-  ones that already carry a verdict are named. With no range it lists what
+  ones that already carry a verdict are named. With a range, items closed at
+  the merge-base go on a base-commit line, and items closed since the earlier
+  of the base commit and the range's first commit, at a commit no branch holds
+  now, go on a cannot-place line; an item closed before the range's first
+  commit on a branch rebased since is not listed. With no range it lists what
   HEAD reaches that has no verdict. It writes nothing.
 - Blockers are retired; order work with `--parent` or with the next line of a
   checkpoint. Every open child holds its parent while `policy-breakdown` is on.

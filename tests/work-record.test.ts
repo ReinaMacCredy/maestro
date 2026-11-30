@@ -772,6 +772,56 @@ test("d931 work review counts the items it cannot place after an amend instead o
   });
 }, 60_000);
 
+test("d931 work review counts an item whose commit an amend with a later author date took away", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    await git(fixture, ["checkout", "-q", "-b", "feat"]);
+    await commit(fixture, "f1");
+    await ok(fixture, ["work", "add", "Did f"]);
+    await ok(fixture, ["work", "done", "w1", "--proof", "did f"]);
+    await git(fixture, ["commit", "--amend", "--allow-empty", "-q", "--date", "2099-01-01T00:00:00+00:00", "-m", "f1 amended"]);
+
+    const ranged = await reviewAt(fixture, fixture.repo, ["main..HEAD"]);
+    expect(ranged.text).toBe([
+      "review: no closed item in main..HEAD",
+      "1 closed item without a verdict was closed since the base at a commit no branch holds now (amended or rebased away); this list cannot place it: w1",
+    ].join("\n") + "\n");
+    expect(ids(ranged.data.unplaced)).toEqual(["w1"]);
+  });
+}, 60_000);
+
+test("d931 work review counts an item whose commit a rebase onto a later base took away", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    await git(fixture, ["checkout", "-q", "-b", "feat"]);
+    await writeFile(join(fixture.repo, "f"), "f\n");
+    await git(fixture, ["add", "f"]);
+    await commit(fixture, "f1");
+    await ok(fixture, ["work", "add", "Did f"]);
+    await ok(fixture, ["work", "done", "w1", "--proof", "did f"]);
+    const authoredLater = await runTool(
+      ["env", "GIT_AUTHOR_DATE=2099-01-01T00:00:00+00:00", "git", "-c", "user.name=Maestro Tests", "-c", "user.email=maestro-tests@example.invalid", "commit", "--allow-empty", "-q", "-m", "f2"],
+      fixture.repo,
+    );
+    expect(authoredLater.exitCode).toBe(0);
+    await git(fixture, ["checkout", "-q", "main"]);
+    const later = await runTool(
+      ["env", "GIT_COMMITTER_DATE=2099-01-01T00:00:00+00:00", "git", "-c", "user.name=Maestro Tests", "-c", "user.email=maestro-tests@example.invalid", "commit", "--allow-empty", "-q", "-m", "main moves on"],
+      fixture.repo,
+    );
+    expect(later.exitCode).toBe(0);
+    await git(fixture, ["checkout", "-q", "feat"]);
+    await git(fixture, ["rebase", "-q", "main"]);
+
+    const ranged = await reviewAt(fixture, fixture.repo, ["main..HEAD"]);
+    expect(ranged.text).toBe([
+      "review: no closed item in main..HEAD",
+      "1 closed item without a verdict was closed since the base at a commit no branch holds now (amended or rebased away); this list cannot place it: w1",
+    ].join("\n") + "\n");
+    expect(ids(ranged.data.unplaced)).toEqual(["w1"]);
+  });
+}, 60_000);
+
 test("d931 work review does not count a close whose commit is gone when it closed before the range's base existed", async () => {
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
@@ -788,5 +838,15 @@ test("d931 work review does not count a close whose commit is gone when it close
     const review = await reviewAt(fixture, fixture.repo, ["main..HEAD"]);
     expect(review.text).toBe("review: no closed item in main..HEAD\n");
     expect(review.data.unplaced).toEqual([]);
+
+    await git(fixture, ["checkout", "-q", "-b", "feat"]);
+    const authoredLater = await runTool(
+      ["env", "GIT_AUTHOR_DATE=2099-01-01T00:00:00+00:00", "GIT_COMMITTER_DATE=2099-01-01T00:00:00+00:00", "git", "-c", "user.name=Maestro Tests", "-c", "user.email=maestro-tests@example.invalid", "commit", "--allow-empty", "-q", "-m", "first branch commit"],
+      fixture.repo,
+    );
+    expect(authoredLater.exitCode).toBe(0);
+    const branched = await reviewAt(fixture, fixture.repo, ["main..HEAD"]);
+    expect(branched.text).toBe("review: no closed item in main..HEAD\n");
+    expect(branched.data.unplaced).toEqual([]);
   });
 }, 60_000);
