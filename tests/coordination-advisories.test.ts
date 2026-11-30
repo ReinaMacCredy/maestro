@@ -69,7 +69,7 @@ test("B3.6 the SessionStart brief prints the next: of the 3 most recently noted 
 });
 
 const fixedLines = [
-  'maestro: track work with maestro work add "<title>"; read or resume it with maestro work show <id>; close it with maestro work done <id> --check "<command>" or --proof "<text>"; maestro work list shows what is open',
+  'maestro: track work with maestro work add "<title>" [--check "<command>"]; read or resume it with maestro work show <id>; close it with maestro work done <id> --check "<command>" or --proof "<text>"; maestro work list shows what is open',
   "  files made while discussing or researching go in the folder maestro topic path <slug> prints",
   "  SPEC.md and VERIFY.md for high-risk scope, coordinated writers or the user's ask: maestro topic open <slug> --work <workId>",
   "  a finding is a note or a report, never a new work item; rules: ~/maestro/WORKFLOW.md",

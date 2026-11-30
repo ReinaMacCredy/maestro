@@ -103,7 +103,7 @@ Empty required arguments are refused.
 
 ## Verb tour
 
-- `maestro work add|note|done|show|list|cancel` runs the work lifecycle;
+- `maestro work add|note|done|show|list|cancel|verdict|review` runs the work lifecycle;
   blockers are retired, so order work with `--parent` or with the next line of
   a checkpoint.
 - `maestro decision add|draft|lock|withdraw|show|list` records choices.
@@ -166,9 +166,10 @@ one kind of task, such as `bug-fix`, `feature`, or `review`.
 `~/maestro/WORKFLOW.md` says which recipe fits which task.
 
 `maestro plugin list` shows the built-in plugins. Two policy gates are on by
-default: `policy-proof` (`work done` needs `--check "<command>"` or
-`--proof "<text>"`) and `policy-breakdown` (every open child holds its
-parent; the parent closes when every child is done or cancelled).
+default: `policy-proof` (`work done` needs `--check "<command>"`,
+`--proof "<text>"` or a check stated at add) and `policy-breakdown` (every open child holds its
+parent; the parent closes when every child is done or cancelled and no
+closed child carries FAIL).
 `policy-work-budget` and `policy-auto-pr` are off until you enable them.
 
 ## Rust-era data

@@ -64,7 +64,8 @@ The holder of a work item keeps its record; a subagent never does.
   parentless item the agent creates carries its why in the title or
   acceptance; a longer why is a `maestro work note <id> "why: <one paragraph>"`.
 - Every open child holds its parent: with `policy-breakdown` enabled a
-  parent closes only when every child is done or cancelled.
+  parent closes only when every child is done or cancelled and no closed
+  child carries FAIL.
 - A pass that failed gets exactly one line,
   `maestro work note <id> --failed "<one line>"`; a failing `--check` writes
   that line itself, and `maestro work show <id>` lists them under

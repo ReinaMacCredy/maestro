@@ -417,7 +417,7 @@ subverbs:
     usage: maestro work cancel <id>
     --json            Emit one compact JSON success envelope.
     --reason <value>  Record why this work is cancelled.
-  done     Close open work with --check "<command>" or --proof "<text>"; a failing check leaves it open.
+  done     Close open work with --check "<command>" or --proof "<text>"; with neither flag, the check stated at add runs; a failing check leaves it open.
     usage: maestro work done <id>
     --check <value>  Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check leaves the work open.
     --json           Emit one compact JSON success envelope.
@@ -463,7 +463,7 @@ usage: maestro work cancel <id>
     --reason <value>  Record why this work is cancelled.
 
 ### maestro work done --help
-work done  Close open work with --check "<command>" or --proof "<text>"; a failing check leaves it open.
+work done  Close open work with --check "<command>" or --proof "<text>"; with neither flag, the check stated at add runs; a failing check leaves it open.
 usage: maestro work done <id>
     --check <value>  Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check leaves the work open.
     --json           Emit one compact JSON success envelope.

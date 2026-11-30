@@ -11,9 +11,12 @@ the reviewer never edits the code.
    (`maestro recipe show no-comments`), nothing else pending in the range.
    Name the base and the range, for example `main..HEAD`.
 2. Start one reviewer as a fresh sub-agent that has not seen the work, on the
-   strongest model the harness offers, read-only. Give it this brief and
+   strongest model the harness offers; it edits no file and its only writes
+   are its verdicts. Give it this brief and
    nothing about your own conclusions:
    - the repository path, the base ref and the range;
+   - `maestro work review <base>..<head>`, where its list of closed work
+     comes from;
    - what the change is meant to do, in the requester's words;
    - "Follow `maestro recipe show review`, section The reviewer."
 3. Answer every `important` finding: fix it, or write why it does not apply
@@ -23,8 +26,9 @@ the reviewer never edits the code.
    and your answer to each. Stop when a round returns no `important` finding.
 5. A third round that still returns an `important` finding goes to the owner
    with all three rounds attached. Do not start a fourth.
-6. Record the outcome on the work item:
-   `maestro work note <id> "review: <rounds> rounds, <n> important fixed, <m> answered"`.
+6. The reviewer's verdicts are the record: `maestro work list --all` shows
+   them, and a FAIL verdict on a child holds its parent until a newer verdict
+   replaces it.
 
 ## The reviewer
 
@@ -41,7 +45,12 @@ the reviewer never edits the code.
    doubt; a claim you could have checked and did not is not a finding.
 4. In a later round, first check each earlier finding against the new diff:
    fixed, answered with evidence, or still open. Only then look for new ones.
-5. Return findings, most severe first. Each one has a tag, a file and line,
+5. Run `maestro work review <base>..<head>`. Judge each item it lists under
+   `needs a verdict:` from the diff and the item's acceptance, and record
+   `maestro work verdict <id> pass|fail|partial "<file:line evidence; for partial, what could not be checked>"`.
+   `maestro work show <id>` prints the closer's proof, so read it only after
+   the verdict is recorded. When the list names no item, skip this step.
+6. Return findings, most severe first. Each one has a tag, a file and line,
    the input or state that goes wrong, and what happens:
    - `important`: a defect this change adds or makes worse.
    - `nit`: small and optional.

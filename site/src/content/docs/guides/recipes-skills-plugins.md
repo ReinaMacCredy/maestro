@@ -72,8 +72,8 @@ is active. The policy plugins add gates:
 
 | Plugin | Default | What it does |
 | --- | --- | --- |
-| `policy-proof` | on | `work done` needs `--check "<command>"` or `--proof "<text>"`. |
-| `policy-breakdown` | on | Every open child holds its parent; the parent closes when every child is done or cancelled. |
+| `policy-proof` | on | `work done` needs `--check "<command>"`, `--proof "<text>"` or a check stated at add. |
+| `policy-breakdown` | on | Every open child holds its parent; the parent closes when every child is done or cancelled and no closed child carries FAIL. |
 | `policy-work-budget` | off | `work add` is refused while the store holds a set number (default 3) of open work items. |
 | `policy-auto-pr` | off | Grants delivery: the deliver step commits, pushes the branch and opens a PR. Merge, tag and release stay the owner's. |
 

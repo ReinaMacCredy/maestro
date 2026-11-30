@@ -39,7 +39,7 @@ export function registerWorkDone(context: PluginContext, service: WorkService): 
       "work done",
       (invocation) => completeWork(context, service, invocation),
       {
-        description: 'Close open work with --check "<command>" or --proof "<text>"; a failing check leaves it open.',
+        description: 'Close open work with --check "<command>" or --proof "<text>"; with neither flag, the check stated at add runs; a failing check leaves it open.',
         flags: {
           "--check": {
             description: "Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check leaves the work open.",
