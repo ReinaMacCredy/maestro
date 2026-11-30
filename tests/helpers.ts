@@ -173,17 +173,19 @@ async function spawnCli(
 }
 
 const lastGenerationOneCommit = "9cddedfc0effbb04b3eaa48e57e7edbe6ed9ee6e";
-let olderTree: Promise<string> | undefined;
+const closeFactsBaseCommit = "cfa940b2672e401ebb73e9e9876170fa19a14792";
+const archivedTrees = new Map<string, Promise<string>>();
 
-// Generation-1 stores in tests are written by the release that wrote them, never hand-built.
-export function olderMaestroTree(): Promise<string> {
-  olderTree ??= (async () => {
-    const tree = join(tmpdir(), `maestro-tree-${lastGenerationOneCommit}`);
+function archivedTree(commit: string): Promise<string> {
+  const known = archivedTrees.get(commit);
+  if (known) return known;
+  const archived = (async () => {
+    const tree = join(tmpdir(), `maestro-tree-${commit}`);
     if (existsSync(join(tree, "bin", "maestro.ts"))) return tree;
     const staging = await mkdtemp(join(tmpdir(), "maestro-tree-"));
     const archive = join(staging, "tree.tar");
     for (const command of [
-      ["git", "archive", "--format=tar", "-o", archive, lastGenerationOneCommit],
+      ["git", "archive", "--format=tar", "-o", archive, commit],
       ["tar", "-xf", archive, "-C", staging],
     ]) {
       const result = await runTool(command, join(import.meta.dir, ".."));
@@ -198,7 +200,17 @@ export function olderMaestroTree(): Promise<string> {
     }
     return tree;
   })();
-  return olderTree;
+  archivedTrees.set(commit, archived);
+  return archived;
+}
+
+// Generation-1 stores in tests are written by the release that wrote them, never hand-built.
+export function olderMaestroTree(): Promise<string> {
+  return archivedTree(lastGenerationOneCommit);
+}
+
+export function closeFactsBaseTree(): Promise<string> {
+  return archivedTree(closeFactsBaseCommit);
 }
 
 export async function runOlderCli(

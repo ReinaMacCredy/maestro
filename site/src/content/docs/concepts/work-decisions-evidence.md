@@ -22,6 +22,9 @@ maestro work done <id> --check "<command>"
   `--authority "<text>"` at add, or `work note <id> --authority "<text>"`
   later, records what the owner allows on it; `work show` prints
   `none recorded: ask before editing` when nothing is recorded.
+- `--check "<command>"` at add states the check that proves the item: Maestro
+  runs it once and stores its exit code, and `work done <id>` with neither
+  flag runs it again.
 - `--parent <id>` places a work item under another one. Blockers are retired:
   order work with `--parent` or with the next line of a checkpoint.
 - `work note <id> --state "<text>" --next "<text>" [--avoid "<text>"]` records
@@ -35,12 +38,13 @@ maestro work done <id> --check "<command>"
   checks, and last notes.
 
 With `policy-breakdown` on, every open child holds its parent; the parent
-closes when every child is done or cancelled.
+closes when every child is done or cancelled and no closed child carries FAIL.
 
 ## Proof
 
 `work done` records what the work item was closed with. The `policy-proof`
-gate, on by default, requires one of two forms:
+gate, on by default, requires one of two forms; `work done <id>` with neither
+runs the check stated at add:
 
 | Form | What is recorded |
 | --- | --- |
@@ -52,6 +56,29 @@ third failed note on one item, `work done` says to stop and report to the
 owner before another attempt. `--proof` given after a failed check is stamped
 `text after a failed check`. Read the result line `work done` prints, or the
 `proof:` line in `work show`, before you call the work finished.
+
+`work list` and `work show` print, in brackets, how each closed item was
+closed:
+
+| Printed | Facts |
+| --- | --- |
+| `done, check: red then green` | stated at add with a non-zero exit, the same command exits 0 at close |
+| `done, check: green before` | stated at add with exit 0, the same command exits 0 at close |
+| `done, check` | no stated check, the close command exits 0 |
+| `done, check: not the stated one` | stated at add, closed by a different command that exits 0 |
+| `done, check failed: exit N` | the recorded close command has a non-zero exit |
+| `done, text` | closed with `--proof`, no check stated |
+| `done, text: the stated check was not run` | stated at add, closed with `--proof` |
+| `done, text after a failed check` | closed with `--proof` after a failed check |
+| `done, no proof` | closed with neither a check nor a text |
+
+`work verdict <id> pass|fail|partial "<evidence>"` records a reviewer's verdict
+on a closed item; the newest replaces the last, the item stays done, and the
+label gains `; reviewed PASS`, `; reviewed FAIL` or `; reviewed PARTIAL`. A
+closed child carries FAIL when its verdict is fail, or when its recorded check
+failed and it has no pass verdict. `work review <base>..<head>` lists the closed
+items of a range that need a verdict, without the closer's proof, for a
+reviewer that did not do the work.
 
 ## Evidence layers
 

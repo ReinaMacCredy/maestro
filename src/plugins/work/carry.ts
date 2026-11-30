@@ -1,5 +1,5 @@
 import { mismatches, skippedIds, type RecordRule } from "../migrate.ts";
-import { checkLine, type CheckRecord } from "./done.ts";
+import { checkLine, type CheckRecord } from "./check.ts";
 
 const carriedWork = ["id", "title", "parent_id", "acceptance", "created_at", "updated_at", "cancelled_at", "cancel_reason"];
 const carriedNotes = ["id", "work_id", "text", "created_at"];
@@ -86,12 +86,16 @@ export const workCarry: RecordRule = {
         )
         .all(),
     );
-    const setProof = database.query("UPDATE main.work SET proof_kind = ?, proof = COALESCE(proof, ?) WHERE id = ?");
+    const setProof = database.query(
+      "UPDATE main.work SET proof_kind = ?, proof = COALESCE(proof, ?), check_command = ?, check_exit = ?, done_commit = ? WHERE id = ?",
+    );
     for (const row of database.query<{ id: string; proof: string | null }, []>("SELECT id, proof FROM main.work").all()) {
       const close = closes.get(row.id);
       const proof = close ? (JSON.parse(close.payload) as { proof?: { kind?: string } & Partial<CheckRecord> }).proof : undefined;
-      if (proof?.kind === "check") setProof.run("check", checkLine(proof as CheckRecord), row.id);
-      else if (row.proof !== null) setProof.run("text", null, row.id);
+      if (proof?.kind === "check") {
+        const check = proof as CheckRecord;
+        setProof.run("check", checkLine(check), check.command, check.exitCode, check.commit ?? null, row.id);
+      } else if (row.proof !== null) setProof.run("text", null, null, null, null, row.id);
     }
 
     const notes = (type: string) =>

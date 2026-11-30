@@ -22,6 +22,7 @@ EventLog
 Events
 FlagDefinition
 GateResult
+Grade
 IngestAction
 InstallStamp
 InstallStampRead
@@ -64,6 +65,7 @@ blockIfNeeded
 briefPlugin
 bufferFactsLine
 builtInPlugins
+carriesFail
 carryCensus
 checkLine
 checkPlan
@@ -94,6 +96,9 @@ gateDetails
 getTopic
 getWork
 gitMainWorktree
+grade
+gradeLabel
+headCommit
 headline
 hubId
 hubKindCarry
@@ -154,7 +159,9 @@ registerWorkCancel
 registerWorkDone
 registerWorkList
 registerWorkNote
+registerWorkReview
 registerWorkShow
+registerWorkVerdict
 renderIndex
 requireSlug
 requireWork
@@ -170,6 +177,7 @@ retiredForms
 retiredPlugin
 retiredSkillNames
 run
+runCheck
 runMaestroIn
 samePath
 scaffoldHub

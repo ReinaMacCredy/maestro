@@ -45,6 +45,23 @@ test("309 [lint] every README verb-tour command resolves through CLI help", asyn
   // actually works under.
 }, 30_000);
 
+test("d931 [lint] every maestro work subverb the review recipe and WORKFLOW.md name resolves through CLI help", async () => {
+  const plugins = join(import.meta.dir, "..", "src", "plugins");
+  const named = new Set<string>();
+  for (const path of ["recipes/review.md", "resources/WORKFLOW.md"]) {
+    const text = await Bun.file(join(plugins, path)).text();
+    for (const match of text.matchAll(/`maestro work ([a-z]+)/g)) named.add(match[1] ?? "");
+  }
+  expect([...named]).toEqual(expect.arrayContaining(["review", "verdict"]));
+
+  await withFixture(async (fixture) => {
+    for (const subverb of named) {
+      const result = await runCli(fixture, ["help", "work", subverb]);
+      expect({ subverb, exitCode: result.exitCode }).toEqual({ subverb, exitCode: 0 });
+    }
+  });
+}, 30_000);
+
 test("310 [lint] the CLI reference documents the retired glossary, memory, --local and HUB_UNAVAILABLE, and read-only mode documents --local", async () => {
   const docsRoot = join(import.meta.dir, "..", "site", "src", "content", "docs");
   const readOnlyMode = await Bun.file(join(docsRoot, "guides", "read-only-mode.md")).text();

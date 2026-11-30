@@ -7,7 +7,7 @@ $ maestro work done w1 --proof "source: rg -n 'install.sh' README.md"
 w1 done
 
 $ maestro work show w1
-w1 [done] README names install.sh
+w1 [done, text] README names install.sh
 acceptance: README install line matches scripts/install.sh
 authority: none recorded: ask before editing
 proof: source: rg -n 'install.sh' README.md

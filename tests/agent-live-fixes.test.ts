@@ -398,7 +398,7 @@ test("117 work list tells a closed ledger and open work apart from an empty one"
 
     const doneOnly = await runCli(fixture, ["work", "list"]);
     expect(doneOnly.exitCode).toBe(0);
-    expect(doneOnly.stdout).toBe("1 done not shown; maestro work list --all\n");
+    expect(doneOnly.stdout).toBe("1 done (1 by text) not shown; maestro work list --all\n");
 
     const cancelled = idFrom(
       await runCli(fixture, ["work", "add", "abandoned"]),
@@ -407,7 +407,7 @@ test("117 work list tells a closed ledger and open work apart from an empty one"
       (await runCli(fixture, ["work", "cancel", cancelled, "--reason", "obsolete"])).exitCode,
     ).toBe(0);
     const mixedTerminal = await runCli(fixture, ["work", "list"]);
-    expect(mixedTerminal.stdout).toBe("1 done, 1 cancelled not shown; maestro work list --all\n");
+    expect(mixedTerminal.stdout).toBe("1 done (1 by text), 1 cancelled not shown; maestro work list --all\n");
 
     const open = idFrom(
       await runCli(fixture, ["work", "add", "an open card"]),

@@ -406,26 +406,27 @@ usage: maestro version
 ### maestro work --help
 work  Manage tracked work and its proof.
 subverbs:
-  add     Add a tracked work item.
+  add      Add a tracked work item.
     usage: maestro work add <title>
     --acceptance <value>  Record the observable acceptance condition.
     --authority <value>   Record what the owner allows on this item; also written as an authority note.
+    --check <value>       Run this shell command once in the repository root and store it with its exit code as the stated check; maestro work done with neither --check nor --proof runs it again.
     --json                Emit one compact JSON success envelope.
     --parent <value>      Attach the item beneath a parent work ID.
-  cancel  Cancel open work and its open descendants with a recorded reason.
+  cancel   Cancel open work and its open descendants with a recorded reason.
     usage: maestro work cancel <id>
     --json            Emit one compact JSON success envelope.
     --reason <value>  Record why this work is cancelled.
-  done    Close open work with --check "<command>" or --proof "<text>"; a failing check leaves it open.
+  done     Close open work with --check "<command>" or --proof "<text>"; with neither flag, the check stated at add runs; a failing check leaves it open.
     usage: maestro work done <id>
     --check <value>  Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check leaves the work open.
     --json           Emit one compact JSON success envelope.
     --proof <value>  Record text as the proof when no command can show it.
-  list    List open work with the gate that holds each parent; done and cancelled work is counted. *
+  list     List open work with the gate that holds each parent; done and cancelled work is counted. *
     --all             List every item, done and cancelled included.
     --json            Emit one compact JSON success envelope.
     --parent <value>  List the children of one work ID in every state.
-  note    Append a note to a work item: plain text, a checkpoint, a failed attempt or an authority.
+  note     Append a note to a work item: plain text, a checkpoint, a failed attempt or an authority.
     usage: maestro work note <id> [text]
     --authority <value>  Record what the owner allows on this item; it becomes the item's authority.
     --avoid <value>      Record a checkpoint: what not to repeat (with --state and --next).
@@ -434,10 +435,16 @@ subverbs:
     --json               Emit one compact JSON success envelope.
     --next <value>       Record a checkpoint: the next step (needs --state).
     --state <value>      Record a checkpoint: where the work stands (needs --next).
-  show    Show one work item: acceptance, authority, proof, checkpoint, children, failed checks, the last five notes and how to close it. *
+  review   List the closed work of a range that needs a reviewer's verdict, without the closer's proof; with no range, what HEAD reaches that has none. *
+    usage: maestro work review [base..head]
+    --json  Emit one compact JSON success envelope.
+  show     Show one work item: acceptance, authority, proof, checkpoint, children, failed checks, the last five notes and how to close it. *
     usage: maestro work show <id>
     --json           Emit one compact JSON success envelope.
     --notes <value>  How many notes to print, newest last: an integer or all (default 5).
+  verdict  Record a reviewer's verdict on closed work: pass, fail or partial, with its evidence; a closed child that carries FAIL holds its parent open.
+    usage: maestro work verdict <id> <verdict> <evidence>
+    --json  Emit one compact JSON success envelope.
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro work add --help
@@ -445,6 +452,7 @@ work add  Add a tracked work item.
 usage: maestro work add <title>
     --acceptance <value>  Record the observable acceptance condition.
     --authority <value>   Record what the owner allows on this item; also written as an authority note.
+    --check <value>       Run this shell command once in the repository root and store it with its exit code as the stated check; maestro work done with neither --check nor --proof runs it again.
     --json                Emit one compact JSON success envelope.
     --parent <value>      Attach the item beneath a parent work ID.
 
@@ -455,7 +463,7 @@ usage: maestro work cancel <id>
     --reason <value>  Record why this work is cancelled.
 
 ### maestro work done --help
-work done  Close open work with --check "<command>" or --proof "<text>"; a failing check leaves it open.
+work done  Close open work with --check "<command>" or --proof "<text>"; with neither flag, the check stated at add runs; a failing check leaves it open.
 usage: maestro work done <id>
     --check <value>  Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check leaves the work open.
     --json           Emit one compact JSON success envelope.
@@ -480,9 +488,20 @@ usage: maestro work note <id> [text]
     --next <value>       Record a checkpoint: the next step (needs --state).
     --state <value>      Record a checkpoint: where the work stands (needs --next).
 
+### maestro work review --help
+work review  List the closed work of a range that needs a reviewer's verdict, without the closer's proof; with no range, what HEAD reaches that has none. *
+usage: maestro work review [base..head]
+    --json  Emit one compact JSON success envelope.
+* runs under MAESTRO_READ_ONLY=1
+
 ### maestro work show --help
 work show  Show one work item: acceptance, authority, proof, checkpoint, children, failed checks, the last five notes and how to close it. *
 usage: maestro work show <id>
     --json           Emit one compact JSON success envelope.
     --notes <value>  How many notes to print, newest last: an integer or all (default 5).
 * runs under MAESTRO_READ_ONLY=1
+
+### maestro work verdict --help
+work verdict  Record a reviewer's verdict on closed work: pass, fail or partial, with its evidence; a closed child that carries FAIL holds its parent open.
+usage: maestro work verdict <id> <verdict> <evidence>
+    --json  Emit one compact JSON success envelope.

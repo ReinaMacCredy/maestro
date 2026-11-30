@@ -5,6 +5,16 @@ import type { PluginContext } from "../../kernel/loader.ts";
 type WorkState = "open" | "done" | "cancelled";
 export type ProofKind = "check" | "text" | "text-after-failed-check";
 export type NoteType = "plain" | "checkpoint" | "failed" | "authority";
+export type Grade =
+  | "red-then-green"
+  | "green-before"
+  | "check"
+  | "other-check"
+  | "check-failed"
+  | "text"
+  | "text-stated"
+  | "text-after-failed-check"
+  | "none";
 
 export interface Checkpoint {
   at: string;
@@ -21,6 +31,15 @@ export interface WorkRecord {
   acceptance: string | null;
   proof: string | null;
   proofKind: ProofKind | null;
+  statedCheck: string | null;
+  statedExit: number | null;
+  checkCommand: string | null;
+  checkExit: number | null;
+  doneCommit: string | null;
+  grade: Grade | null;
+  verdict: "pass" | "fail" | "partial" | null;
+  verdictText: string | null;
+  verdictAt: string | null;
   authority: string | null;
   checkpoint: Checkpoint | null;
   cancelledAt: string | null;
@@ -37,6 +56,14 @@ export interface WorkRow {
   acceptance: string | null;
   proof: string | null;
   proof_kind: ProofKind | null;
+  stated_check?: string | null;
+  stated_exit?: number | null;
+  check_command?: string | null;
+  check_exit?: number | null;
+  done_commit?: string | null;
+  verdict?: "pass" | "fail" | "partial" | null;
+  verdict_text?: string | null;
+  verdict_at?: string | null;
   authority: string | null;
   checkpoint_state: string | null;
   checkpoint_next: string | null;
@@ -104,8 +131,44 @@ export interface GateResult {
   reason?: string;
 }
 
+export function grade(work: Omit<WorkRecord, "grade">): Grade | null {
+  if (work.state !== "done") return null;
+  if (work.checkExit !== null && work.checkExit !== 0) return "check-failed";
+  if (work.checkCommand !== null) {
+    if (work.statedCheck === null) return "check";
+    if (work.checkCommand.trim() !== work.statedCheck.trim()) return "other-check";
+    return work.statedExit === 0 ? "green-before" : "red-then-green";
+  }
+  if (work.proofKind === "text-after-failed-check") return "text-after-failed-check";
+  if (work.proofKind === "check") return "check";
+  if (work.proofKind === "text") return work.statedCheck === null ? "text" : "text-stated";
+  return "none";
+}
+
+const gradeText: Record<Exclude<Grade, "check-failed">, string> = {
+  "red-then-green": "check: red then green",
+  "green-before": "check: green before",
+  check: "check",
+  "other-check": "check: not the stated one",
+  text: "text",
+  "text-stated": "text: the stated check was not run",
+  "text-after-failed-check": "text after a failed check",
+  none: "no proof",
+};
+
+export function gradeLabel(work: WorkRecord): string {
+  if (work.grade === null) return work.state;
+  const label = work.grade === "check-failed" ? `done, check failed: exit ${work.checkExit}` : `done, ${gradeText[work.grade]}`;
+  return work.verdict ? `${label}; reviewed ${work.verdict.toUpperCase()}` : label;
+}
+
+export function carriesFail(work: WorkRecord): boolean {
+  if (work.state !== "done") return false;
+  return work.verdict === "fail" || (work.grade === "check-failed" && work.verdict !== "pass");
+}
+
 export function toWork(row: WorkRow): WorkRecord {
-  return {
+  const work: Omit<WorkRecord, "grade"> = {
     id: row.id,
     title: row.title,
     state: row.state,
@@ -113,6 +176,14 @@ export function toWork(row: WorkRow): WorkRecord {
     acceptance: row.acceptance,
     proof: row.proof,
     proofKind: row.proof_kind,
+    statedCheck: row.stated_check ?? null,
+    statedExit: row.stated_exit ?? null,
+    checkCommand: row.check_command ?? null,
+    checkExit: row.check_exit ?? null,
+    doneCommit: row.done_commit ?? null,
+    verdict: row.verdict ?? null,
+    verdictText: row.verdict_text ?? null,
+    verdictAt: row.verdict_at ?? null,
     authority: row.authority,
     checkpoint: row.checkpoint_at === null
       ? null
@@ -122,6 +193,7 @@ export function toWork(row: WorkRow): WorkRecord {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+  return { ...work, grade: grade(work) };
 }
 
 export function getWork(context: PluginContext, id: string): WorkRecord | null {

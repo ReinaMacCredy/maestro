@@ -7,8 +7,10 @@ import {
 import type { PluginContext } from "../../kernel/loader.ts";
 import {
   gateDetails,
+  gradeLabel,
   toWork,
   type GateResult,
+  type Grade,
   type WorkGateInput,
   type WorkRecord,
   type WorkRow,
@@ -17,6 +19,13 @@ import {
 interface ListedWork extends WorkRecord {
   gate: { command: string | null; origin: string; reason: string } | null;
 }
+
+const doneBuckets: Array<[string, Grade[]]> = [
+  ["by check", ["red-then-green", "green-before", "check", "other-check"]],
+  ["with a failed check", ["check-failed"]],
+  ["by text", ["text", "text-stated", "text-after-failed-check"]],
+  ["with no proof", ["none"]],
+];
 
 export function registerWorkList(context: PluginContext): void {
   context.effect(() =>
@@ -96,9 +105,8 @@ async function listWorkItems(context: PluginContext, invocation: CliInvocation):
   }
   const render = (work: ListedWork, depth: number): string[] => {
     const indent = "  ".repeat(depth);
-    const stamp = work.proofKind === "text-after-failed-check" ? `${work.state}, text after a failed check` : work.state;
     return [
-      `${indent}${work.id} [${stamp}] ${work.title}`,
+      `${indent}${work.id} [${gradeLabel(work)}] ${work.title}`,
       ...(work.gate ? [`${indent}  gated by ${work.gate.origin}: ${work.gate.reason}`] : []),
       ...(childrenByParent.get(work.id) ?? []).flatMap((child) => render(child, depth + 1)),
     ];
@@ -107,8 +115,18 @@ async function listWorkItems(context: PluginContext, invocation: CliInvocation):
     .filter((work) => parentId || !work.parentId || !shown.has(work.parentId))
     .flatMap((work) => render(work, 0));
   if (!parentId && !showAll) {
+    const done = database
+      .query<WorkRow, []>("SELECT * FROM work WHERE state = 'done'")
+      .all()
+      .map(toWork);
+    const grades = done.flatMap((work) => work.grade ?? []);
+    const failed = done.filter((work) => work.verdict === "fail").length;
+    const byGrade = doneBuckets.flatMap(([words, members]) => {
+      const count = grades.filter((grade) => members.includes(grade)).length;
+      return count > 0 ? [`${count} ${words}`] : [];
+    });
     const hidden = [
-      counts.done > 0 ? `${counts.done} done` : null,
+      counts.done > 0 ? `${counts.done} done (${byGrade.join(", ")}${failed > 0 ? `; ${failed} reviewed FAIL` : ""})` : null,
       counts.cancelled > 0 ? `${counts.cancelled} cancelled` : null,
     ].filter((part): part is string => part !== null);
     if (hidden.length > 0) lines.push(`${hidden.join(", ")} not shown; maestro work list --all`);

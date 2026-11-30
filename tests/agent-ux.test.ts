@@ -201,6 +201,6 @@ test("638 work list names the gate that refuses an open item", async () => {
     expect((await runCli(fixture, ["work", "done", tests, "--proof", "red"])).exitCode).toBe(0);
     const after = await runCli(fixture, ["work", "list"]);
     expect(after.stdout).toContain(`${implementation} [open] implementation\n`);
-    expect(after.stdout).toContain("1 done not shown; maestro work list --all");
+    expect(after.stdout).toContain("1 done (1 by text) not shown; maestro work list --all");
   });
 });

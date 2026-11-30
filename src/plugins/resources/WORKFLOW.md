@@ -23,7 +23,9 @@ Reconnaissance does not authorize implementation or unbounded exploration.
   bounded, with clear acceptance and needing no SPEC.md or VERIFY.md.
   `maestro work add "<title>"` creates it open and you work on it directly;
   notes along the way, and `maestro work done <id> --check "<command>"` are
-  the record; no topic or SPEC required. A checkpoint
+  the record; no topic or SPEC required. A check can be stated when the work
+  is added (`maestro work add "<title>" --check "<command>"`), and
+  `maestro work done <id>` then runs it. A checkpoint
   (`maestro work note <id> --state "<text>" --next "<text>"`) supports
   continuation across sessions.
 - **SPEC.md and VERIFY.md**: for high-risk scope (schema change, wide
@@ -377,10 +379,13 @@ bytes, and its exit code into the proof, where `maestro search` finds them
 and `maestro work show` prints them, so no secret belongs in a
 check command. A failing check leaves the item open and writes its own failed
 note. Name the
-narrowest such command, never the whole suite by default. When no command can
+narrowest such command, never the whole suite by default, and state it at add
+when it is known before the work starts. When no command can
 show it (a review, a read, a result produced elsewhere), close with
 `--proof "<what is true, and what would have shown it false>"`. A `--proof`
-close after a failed check is stamped as text after a failed check.
+close after a failed check is stamped as text after a failed check. The label
+`maestro work list --all` prints tells how each item closed, such as red then
+green, green before, not the stated one, text, or a failed check.
 
 Every code recipe ends in its deliver step
 (`maestro recipe show opening-a-pr`). If delivery is part of the acceptance,
@@ -443,8 +448,11 @@ Code comments keep only the kinds `maestro recipe show no-comments` keeps.
 ## Per-tool adapters
 
 Review is the same procedure in every tool: `maestro recipe show review`,
-one fresh read-only reviewer on a frozen diff, against the repository's
-`REVIEW.md`, in rounds until no `important` finding remains. Work without a
+one fresh reviewer that edits no file, on a frozen diff, against the repository's
+`REVIEW.md`, in rounds until no `important` finding remains. The reviewer
+takes its list from `maestro work review <base>..<head>` and records each
+result with `maestro work verdict <id> pass|fail|partial "<evidence>"`; a
+closed child that carries FAIL holds its parent. Work without a
 topic's VERIFY.md runs a simplification pass after green, before reporting
 completion. Work with a topic's VERIFY.md runs the review after maestro-verify
 passes; any simplification pass on it runs after green and before verify, so

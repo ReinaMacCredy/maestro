@@ -21,21 +21,26 @@ JSON success envelope; a failure prints the JSON error envelope on stderr.
 ### `work`
 
 ```sh
-maestro work add "<title>" [--parent <id>] [--acceptance "<condition>"] [--authority "<text>"]
+maestro work add "<title>" [--parent <id>] [--acceptance "<condition>"] [--authority "<text>"] [--check "<command>"]
 maestro work note <id> "<text>" [--file <path>]
 maestro work note <id> --state "<text>" --next "<text>" [--avoid "<text>"]
 maestro work note <id> --failed "<text>"
 maestro work note <id> --authority "<text>"
+maestro work done <id>
 maestro work done <id> --check "<command>"
 maestro work done <id> --proof "<text>"
 maestro work show <id> [--notes <n>|all]
 maestro work list [--all] [--parent <id>]
 maestro work cancel <id> --reason "<why>"
+maestro work verdict <id> pass|fail|partial "<evidence>"
+maestro work review [<base>..<head>]
 ```
 
 - `add` creates an open work item, worked on directly; work has no kind and
   no start step. `--authority` records what the owner allows on the item and is
-  also written as an authority note.
+  also written as an authority note. `--check` runs the command once in the
+  repository root and stores it with its exit code as the item's stated check;
+  a command that cannot run (exit 126 or 127) is not stored.
 - `note` appends a note without changing state; `--file` reads the body from a
   file.
 - `note` takes one form per call. `--state` with `--next`, and `--avoid` when
@@ -49,7 +54,8 @@ maestro work cancel <id> --reason "<why>"
   third failed note on one item adds `stop and report to the owner before
   another attempt`. `--proof` records text when no command can show it; after
   a failed check it is stamped `text after a failed check`.
-  With `policy-proof` on, one of the two forms is required.
+  With neither flag, `done` runs the check stated at add. With
+  `policy-proof` on, one of the two forms or a stated check is required.
 - `show` prints one item with its acceptance, authority (`none recorded: ask
   before editing` when none is recorded), proof, checkpoint, children, failed
   checks, the last five notes, and how to close it.
@@ -59,6 +65,21 @@ maestro work cancel <id> --reason "<why>"
   `{ works: [...], counts: { open, done, cancelled } }`.
 - `cancel` closes open work and its open descendants with
   a recorded reason.
+- `verdict` records a reviewer's verdict on a closed item, with its evidence;
+  the newest replaces the last and the item stays done. A closed child that
+  carries FAIL (a fail verdict, or a failed check with no pass verdict) holds
+  its parent open while `policy-breakdown` is on.
+- `review` lists the closed items of a range that need a verdict, with their
+  grade and acceptance and never the closer's proof; items closed by a passing
+  check, unless it is not the stated one, are counted, and with a range the
+  ones that already carry a verdict are named. With a range, items closed at
+  the merge-base go on a base-commit line, and items closed since the earlier
+  of the base commit and the range's first commit, at a commit no branch holds
+  now, go on a cannot-place line; an item closed before the range's first
+  commit on a branch rebased since is not listed, and neither is an item of a
+  branch squashed, reset and recommitted, or rebased with reset author dates
+  onto a base that moved after the close. With no range it lists what
+  HEAD reaches that has no verdict. It writes nothing.
 - Blockers are retired; order work with `--parent` or with the next line of a
   checkpoint. Every open child holds its parent while `policy-breakdown` is on.
 

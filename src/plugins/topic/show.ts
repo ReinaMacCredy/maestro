@@ -4,6 +4,7 @@ import type { PluginContext } from "../../kernel/loader.ts";
 import type { DecisionRecord, DecisionService } from "../decision.ts";
 import { forwardToHub, hubStore, isHubStore } from "../hub.ts";
 import type { WorkService } from "../work.ts";
+import { gradeLabel } from "../work/records.ts";
 import { namedFiles } from "./plan.ts";
 import {
   folderFiles,
@@ -94,7 +95,7 @@ export function registerTopicShow(context: PluginContext): void {
         const workLines = workIds
           .map((workId) => work.get(workId))
           .filter((record) => record !== null)
-          .map((record) => `${record.id} [${record.state}] ${record.title}`);
+          .map((record) => `${record.id} [${gradeLabel(record)}] ${record.title}`);
         const decisions = ((context.decision as DecisionService | undefined)?.list() ?? [])
           .filter((decision) => decision.workId !== null && workIds.includes(decision.workId))
           .map(({ id, state, text }) => ({ id, state, text }));
