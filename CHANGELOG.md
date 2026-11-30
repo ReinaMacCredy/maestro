@@ -11,6 +11,72 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 ## [Unreleased]
 
+## [0.131.0] - 2026-12-01
+
+A proof-grades release. A closed work item is labelled by what its close
+recorded, a check can be stated when the work is added, and a reviewer
+records a verdict per item. A label is derived from the stored facts (the
+stated and the run command, their exit codes, the verdict), never from the
+flag that was typed (d931).
+
+### Added
+
+- `maestro work add "<title>" --check "<command>"` runs the command once in
+  the repository root and stores it with its exit code as the stated check.
+  `maestro work done <id>` with neither `--check` nor `--proof` runs it
+  again and closes the item when it exits 0. A stated check refuses nothing:
+  one that already passes is stored, one that cannot run (exit 126 or 127)
+  is dropped, and the item is added either way. A close by another check or
+  by text stays allowed and is labelled as such.
+- `maestro work verdict <id> pass|fail|partial "<evidence>"` records a
+  reviewer's verdict on closed work. The item never reopens. A closed child
+  that carries FAIL holds its parent open: a fail verdict until a newer
+  verdict replaces it, a failed check until a pass verdict.
+- `maestro work review [<base>..<head>]` lists the closed work that needs a
+  verdict, with its acceptance and without the closer's proof text, and
+  counts the work a check already graded. Without a range it prints at most
+  the 20 newest items. The recipe `review` gives the reviewer this list and
+  has it record one verdict per item.
+
+### Changed
+
+- `maestro work list --all`, `work show` and `topic show` label a closed
+  item by how it closed. `[done]` becomes one of `[done, check: red then
+  green]`, `[done, check: green before]`, `[done, check]`, `[done, check:
+  not the stated one]`, `[done, check failed: exit N]`, `[done, text]`,
+  `[done, text: the stated check was not run]`, `[done, text after a failed
+  check]` or `[done, no proof]`, followed by `; reviewed PASS|FAIL|PARTIAL`
+  when a verdict is recorded. Closes recorded by an earlier release get
+  their label from the event log.
+- The count line of `maestro work list` names how the hidden work closed:
+  `N done not shown` becomes `N done (A by check, B with a failed check, C
+  by text, D with no proof; E reviewed FAIL) not shown`, with empty buckets
+  left out. A script that matches the older line needs the new shape.
+- `maestro work show` of a parent prints `closes when every child is done or
+  cancelled and no closed child carries FAIL`.
+- The first line of the session brief names the flag:
+  `maestro work add "<title>" [--check "<command>"]`. The brief gains no
+  line.
+- WORKFLOW.md, the recipe `review`, the skill `maestro-work`, README and the
+  site name the stated check, `work verdict` and `work review`.
+
+### Upgrade notes
+
+- The `work` table gains eight nullable columns. They are added once, by the
+  first command of this release that writes to a store, and filled from the
+  event log; no row is removed and the store keeps its generation. Run
+  `maestro update` so every session uses this release.
+- An older maestro still reads and writes such a store, but a close it
+  records carries none of the new facts: its label falls back to the proof
+  kind, and `maestro work review` does not list it.
+- `maestro work review <base>..<head>` ties a close to the range by the
+  commit recorded at the close. When an amend or a rebase replaced that
+  commit, the list reports the close as one it cannot place. It does not
+  list an item closed before the range's first commit on a branch rebased
+  since, nor an item of a branch that was squashed, reset and recommitted,
+  or rebased with reset author dates onto a base that moved after the
+  close; the holder names such an item to the reviewer.
+
 ## [0.130.0] - 2026-11-30
 
 ### Removed
