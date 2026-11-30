@@ -1,6 +1,5 @@
 node_modules/
 .maestro/
-apps/desktop/dist/
 site/node_modules/
 site/.astro/
 site/dist/

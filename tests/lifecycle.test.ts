@@ -722,7 +722,7 @@ test("51 CI runs tests, type-check, and anti-goal greps on push and pull request
     };
 
     expect(Object.keys(workflow.on ?? {}).sort()).toEqual(["pull_request", "push"]);
-    expect(Object.keys(workflow.jobs ?? {})).toEqual(["verify", "desktop", "desktop-rust", "site"]);
+    expect(Object.keys(workflow.jobs ?? {})).toEqual(["verify", "site"]);
     const verify = workflow.jobs?.verify;
     expect(verify?.if).toBeUndefined();
     const steps = verify?.steps ?? [];

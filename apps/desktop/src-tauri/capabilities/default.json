@@ -1,7 +1,0 @@
-{
-  "$schema": "../gen/schemas/desktop-schema.json",
-  "identifier": "default",
-  "description": "Main pill window",
-  "windows": ["main"],
-  "permissions": ["core:default"]
-}
