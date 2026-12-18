@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, diffieHellman, hkdfSync, randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fixture, git, idOf, initRepo, logLines, ok, read, run, type Run, trashOf } from "./helpers.ts";
 
@@ -41,9 +41,9 @@ function rawKey(k: string): Buffer {
   return Buffer.from(out).subarray(0, 32);
 }
 
-/** The public key line of 32 raw bytes, checksum included, as maestro writes one. */
-function pubText(raw: Buffer): string {
-  const b = Buffer.concat([raw, createHash("sha256").update("maestro-pub-").update(raw).digest().subarray(0, 4)]);
+/** A key line of raw bytes, checksum included, as maestro writes one. */
+function keyLine(prefix: string, raw: Buffer): string {
+  const b = Buffer.concat([raw, createHash("sha256").update(prefix).update(raw).digest().subarray(0, 4)]);
   let out = "";
   let bits = 0;
   let acc = 0;
@@ -52,7 +52,7 @@ function pubText(raw: Buffer): string {
     bits += 8;
     while (bits >= 5) out += B32[(acc >>> (bits -= 5)) & 31];
   }
-  return "maestro-pub-" + (bits ? out + B32[(acc << (5 - bits)) & 31] : out);
+  return prefix + (bits ? out + B32[(acc << (5 - bits)) & 31] : out);
 }
 
 function gcmBox(key: Buffer, data: Buffer, aad: Buffer): Buffer {
@@ -374,16 +374,16 @@ test("refused: a changed byte, a machine the pack was not sealed for, a return s
   fillReturn(open, [{ op: "item.state", n: 1, state: "dropped" }]);
   const forged = join(m.root, "forged");
   mkdirSync(forged);
-  const forgedOpen = join(forged, basename(open));
-  writeFileSync(forgedOpen, read(open));
-  ok(run(["seal", forgedOpen], forged, strangerHome));
+  const forgedEnc = join(forged, basename(there));
+  const homeKey = known.match(/^Sealed by (\S+) for /m)![1]!;
+  const K = randomBytes(32);
+  writeFileSync(forgedEnc, forge("a returned pack", id, strangerKey, [[homeKey, makeWrap(strangerSecret, strangerKey, homeKey, K)]], K, Buffer.from(read(open))));
   const before = read(join(dir, "tracker.log"));
-  const refused = run(["unpack", forgedOpen.replace(/\.open\.md$/, ".md.enc")], m.repo, m.home);
+  const refused = run(["unpack", forgedEnc], m.repo, m.home);
   expect(refused.code).toBe(1);
   expect(refused.err).toContain(`sealed by ${strangerKey}, which pack ${id} was not sealed for`);
   // naming a key the pack was sealed for does not help: the wrap for home was made with the stranger's private key
   const cloudKey = known.match(/^Sealed by \S+ for cloud (\S+)\.$/m)![1]!;
-  const forgedEnc = forgedOpen.replace(/\.open\.md$/, ".md.enc");
   writeFileSync(forgedEnc, read(forgedEnc).replace(`from: ${strangerKey}`, `from: ${cloudKey}`));
   const claimed = run(["unpack", forgedEnc], m.repo, m.home);
   expect(claimed.code).toBe(1);
@@ -512,7 +512,7 @@ test("a sealed file whose sender key is not a usable public key is refused with 
     low[0] = u;
     const bad = join(m.root, `low-${u}`, basename(enc));
     mkdirSync(dirname(bad));
-    writeFileSync(bad, forge(A.preamble, A.pack, pubText(low), [[m.cloudPub, randomBytes(60).toString("base64")]], randomBytes(32), Buffer.from("x")));
+    writeFileSync(bad, forge(A.preamble, A.pack, keyLine("maestro-pub-", low), [[m.cloudPub, randomBytes(60).toString("base64")]], randomBytes(32), Buffer.from("x")));
     const { r } = openAs(m.root, m.cloudSecret, bad, "cloud");
     expect(r.code).toBe(1);
     expect(r.err).toMatch(/^maestro: [^\n]*not a usable public key[^\n]*\n$/);
@@ -576,4 +576,69 @@ test("open takes a pack only from a sender it knows, and names the sender on std
   const r = run(["key"], m.repo, box.home, { MAESTRO_KEY: typo });
   expect(r.code).toBe(2);
   expect(r.err).toContain("mistyped or cut short");
+}, 60000);
+
+
+test("seal takes the return's recipient from what open authenticated, never from the editable copy (review S3)", () => {
+  const m = owner();
+  const eveHome = join(m.root, "eve-home");
+  mkdirSync(eveHome);
+  const evePub = ok(run(["key"], m.repo, eveHome)).split("\n")[0]!.split(" ")[2]!;
+  const boxHome = join(m.root, "box-home");
+  mkdirSync(boxHome);
+  const boxPub = ok(run(["key"], m.repo, boxHome)).split("\n")[0]!.split(" ")[2]!;
+  ok(run(["key", "add", "box", boxPub], m.repo, m.home));
+  ok(run(["key", "add", "mac", m.macPub], m.repo, boxHome));
+  // eve would read anything sealed for her by either machine
+  ok(run(["key", "add", "cloud", m.cloudPub], m.repo, eveHome));
+  ok(run(["key", "add", "box", boxPub], m.repo, eveHome));
+  const enc = ok(run(["pack", "rb", "--item", "1", "--to", "cloud", "--to", "box"], m.repo, m.home));
+  const cloudHome = join(m.root, "cloud-home");
+  mkdirSync(cloudHome);
+  type Who = "cloud" | "box" | "eve" | "mac";
+  const cmd = (who: Who, args: string[], cwd: string, key = m.cloudSecret) =>
+    who === "cloud" ? run(args, cwd, cloudHome, { MAESTRO_KEY: key }) : run(args, cwd, who === "box" ? boxHome : who === "eve" ? eveHome : m.home);
+  /** The machines that can open a copy of the sealed file at path. */
+  const readers = (path: string) =>
+    (["box", "cloud", "eve", "mac"] as const).filter((who) => {
+      const ws = join(m.root, "r-" + Math.random().toString(36).slice(2));
+      mkdirSync(ws);
+      copyFileSync(path, join(ws, basename(path)));
+      return cmd(who, ["open", join(ws, basename(path))], ws).code === 0;
+    });
+
+  for (const who of ["cloud", "box"] as const) {
+    const ws = initRepo(join(m.root, who + "-ws"));
+    const there = join(ws, basename(enc));
+    copyFileSync(enc, there);
+    const open = ok(cmd(who, ["open", there], ws));
+    writeFileSync(open, read(open).replace(/^Sealed by maestro-pub-[a-z2-7]+ for /m, `Sealed by ${evePub} for `));
+    fillReturn(open, [{ op: "item.note", n: 1, text: `from ${who}` }]);
+    ok(cmd(who, ["seal", open], ws));
+    expect(readers(there)).toEqual([who, "mac"]);
+    // a second round on the same machine still seals for the owner, not for itself alone
+    ok(cmd(who, ["open", there], ws));
+    ok(cmd(who, ["seal", open], ws));
+    expect(readers(there)).toEqual([who, "mac"]);
+  }
+
+  // with neither the owner key in MAESTRO_KEY nor the sealed file beside the copy, seal refuses
+  const ws = initRepo(join(m.root, "last-ws"));
+  const there = join(ws, basename(enc));
+  copyFileSync(enc, there);
+  const boxOpen = ok(cmd("box", ["open", there], ws));
+  renameSync(there, join(m.root, "away.md.enc"));
+  const noSibling = cmd("box", ["seal", boxOpen], ws);
+  expect(noSibling.code).toBe(1);
+  expect(noSibling.err).toContain(there);
+  expect(existsSync(boxOpen)).toBe(true);
+  unlinkSync(boxOpen);
+  copyFileSync(enc, there);
+  const cloudOpen = ok(cmd("cloud", ["open", there], ws));
+  const bareKey = keyLine("maestro-secret-", rawKey(m.cloudSecret));
+  const noOwner = cmd("cloud", ["seal", cloudOpen], ws, bareKey);
+  expect(noOwner.code).toBe(1);
+  expect(noOwner.err).toContain("maestro key new <name>");
+  expect(noOwner.err).not.toContain(bareKey);
+  expect(read(there)).toBe(read(enc));
 }, 60000);

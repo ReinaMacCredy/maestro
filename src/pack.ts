@@ -8,7 +8,6 @@ import { isSealed, recipients, seal, senderOf, thisMachine, unseal, type Me } fr
 
 const PACK_DIR = ".maestro-pack";
 const OPS = ["item.note", "item.state", "check", "item.add", "artifact.new"];
-const SEALED_BY = /^Sealed by (maestro-pub-[a-z2-7]+) for /m;
 const STAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/;
 
 function gitRaw(cwd: string, ...args: string[]) {
@@ -255,6 +254,22 @@ export function cmdOpen(file: string, cwd: string): string {
   return dest;
 }
 
+/**
+ * Whom a return is sealed for, from authenticated data only: the owner key a MAESTRO_KEY line carries, or the sender
+ * of the sealed file beside the opened copy (the recipients it named, when this machine sealed it, as on a second seal).
+ */
+function returnTo(me: Me, enc: string, id: string): string[] {
+  if (me.from === "MAESTRO_KEY") {
+    senderOf(me, me.pub, enc);
+    return [me.owner!, me.pub];
+  }
+  if (!existsSync(enc)) throw new Fail(`${enc} is not there, and seal reads whom to seal for from it`, "put the .md.enc that maestro open read back beside the opened copy; nothing was sealed");
+  const o = unseal(readFileSync(enc, "utf8"), me, enc);
+  senderOf(me, o.from, enc);
+  if (o.pack !== id) throw new Fail(`${enc} holds pack ${o.pack}, and the opened copy beside it names pack ${id}`, "seal the copy that maestro open wrote of that file; nothing was sealed");
+  return o.from === me.pub ? o.to : [o.from, me.pub];
+}
+
 /** Encrypts an opened pack back for its sender and this machine, with the files its Return names, and removes the readable copy. */
 export function cmdSeal(file: string, cwd: string): string {
   const path = resolve(cwd, file);
@@ -262,8 +277,7 @@ export function cmdSeal(file: string, cwd: string): string {
   if (!existsSync(path)) throw new Fail(`${path} does not exist`, "maestro seal <the .open.md file maestro open wrote>");
   const text = readFileSync(path, "utf8");
   const id = parseHeader(text.replace(/\r\n/g, "\n"))?.fields.id;
-  const sender = text.match(SEALED_BY)?.[1];
-  if (!id || !sender) throw new Fail(`${path} is not an opened sealed pack: it has no pack header or no "Sealed by" line`, "seal the .open.md that maestro open wrote, with those lines as they were");
+  if (!id) throw new Fail(`${path} is not an opened sealed pack: it has no pack header`, "seal the .open.md that maestro open wrote, with its header as it was");
   const lines = returnLines({ label: path, text, has: () => false, copy: () => {}, read: () => Buffer.alloc(0) });
   const files: string[] = [];
   for (const { no, raw } of lines) {
@@ -284,6 +298,7 @@ export function cmdSeal(file: string, cwd: string): string {
   const me = thisMachine(false);
   const dir = dirname(path);
   const enc = path.slice(0, -".open.md".length) + ".md.enc";
+  const to = returnTo(me, enc, id);
   const branch = text.match(/sealed form is committed at (\S+?\.md\.enc)/)?.[1];
   const out: string[] = [];
   for (const rel of [...new Set(files)]) {
@@ -292,7 +307,7 @@ export function cmdSeal(file: string, cwd: string): string {
       process.stderr.write(`maestro: ${rel} is named in the Return but is not beside ${path}; it stays behind\n`);
       continue;
     }
-    writeFileSync(src + ".enc", seal(readFileSync(src), attachmentNote(id), id, me, [sender, me.pub]));
+    writeFileSync(src + ".enc", seal(readFileSync(src), attachmentNote(id), id, me, to));
     out.push(src + ".enc");
   }
   // in a .maestro-pack/ the pack commit made, `git add .` must not pick up the readable originals beside their .enc
@@ -302,7 +317,7 @@ export function cmdSeal(file: string, cwd: string): string {
     const add = out.map((p) => "/" + p.slice(dir.length + 1, -".enc".length).replace(/\\/g, "/")).filter((l) => !had.split(/\r?\n/).includes(l));
     if (add.length) appendFileSync(ignore, (had.endsWith("\n") ? "" : "\n") + add.map((l) => l + "\n").join(""));
   }
-  writeFileSync(enc, seal(Buffer.from(text), preamble(branch ?? basename(enc), !!branch, true), id, me, [sender, me.pub]));
+  writeFileSync(enc, seal(Buffer.from(text), preamble(branch ?? basename(enc), !!branch, true), id, me, to));
   // a derived copy this command's open wrote; moving readable text to the Trash would keep it around
   unlinkSync(path);
   return [enc, ...out].join("\n");
