@@ -166,7 +166,7 @@ test("257 hook record still accepts --harness and a session id, records no promp
 test("258 [closeout-only] re-install removes retired managed PostToolUse hooks and preserves foreign groups", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
-    const first = await runCli(fixture, ["install"], { PATH: path });
+    const first = await runCli(fixture, ["install", "--hooks"], { PATH: path });
     const claudePath = join(fixture.repo, ".claude", "settings.json");
     const codexPath = join(fixture.repo, ".codex", "hooks.json");
     const firstClaude = JSON.parse(await readFile(claudePath, "utf8")) as HookConfig;
@@ -174,7 +174,7 @@ test("258 [closeout-only] re-install removes retired managed PostToolUse hooks a
 
     await seedRetiredHook(claudePath, "bun .claude/hooks/maestro-record.ts");
     await seedRetiredHook(codexPath, "bun .codex/hooks/maestro-record.ts");
-    const repeated = await runInstalledCliAt(fixture, fixture.repo, ["install"], { PATH: path });
+    const repeated = await runInstalledCliAt(fixture, fixture.repo, ["install", "--hooks"], { PATH: path });
     const repeatedClaude = JSON.parse(await readFile(claudePath, "utf8")) as HookConfig;
     const repeatedCodex = JSON.parse(await readFile(codexPath, "utf8")) as HookConfig;
 
@@ -198,7 +198,7 @@ test("258 [closeout-only] re-install removes retired managed PostToolUse hooks a
 test("350 installed hook configuration executes both current adapters, which pass no harness, source or session id", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
-    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
+    expect((await runCli(fixture, ["install", "--hooks"], { PATH: path })).exitCode).toBe(0);
 
     for (const harness of ["claude", "codex"] as const) {
       const source = await readFile(join(fixture.repo, `.${harness}`, "hooks", "maestro-record.ts"), "utf8");
@@ -221,7 +221,7 @@ test("350 installed hook configuration executes both current adapters, which pas
 test("a hook file written by v0.127 still runs against this binary: it exits 0, prints the brief and writes no session row", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
-    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
+    expect((await runCli(fixture, ["install", "--hooks"], { PATH: path })).exitCode).toBe(0);
     for (const harness of ["claude", "codex"] as const) {
       await writeFile(join(fixture.repo, `.${harness}`, "hooks", "maestro-record.ts"), v127HookSource(harness));
     }

@@ -170,7 +170,7 @@ test("137 SessionStart carries the finding rule and UserPromptSubmit carries ses
 test("148 install retires maestro's Claude PreToolUse group and keeps foreign ones (d875)", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
-    const first = await runCli(fixture, ["install"], { PATH: path });
+    const first = await runCli(fixture, ["install", "--hooks"], { PATH: path });
     expect(first.exitCode).toBe(0);
 
     type HookConfig = {
@@ -201,14 +201,14 @@ test("148 install retires maestro's Claude PreToolUse group and keeps foreign on
     firstClaude.hooks.PreToolUse = [foreignPreToolUse, staleManaged];
     await Bun.write(claudePath, `${JSON.stringify(firstClaude, null, 2)}\n`);
 
-    const second = await runCli(fixture, ["install"], { PATH: path });
+    const second = await runCli(fixture, ["install", "--hooks"], { PATH: path });
     expect(second.exitCode).toBe(0);
     const secondClaudeText = await Bun.file(claudePath).text();
     const secondClaude = JSON.parse(secondClaudeText) as HookConfig;
     expect(secondClaude.hooks.PreToolUse).toEqual([foreignPreToolUse]);
     expect((JSON.parse(await Bun.file(codexPath).text()) as HookConfig).hooks.PreToolUse)
       .toBeUndefined();
-    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
+    expect((await runCli(fixture, ["install", "--hooks"], { PATH: path })).exitCode).toBe(0);
     expect(await Bun.file(claudePath).text()).toBe(secondClaudeText);
 
     const uninstalled = await runCli(fixture, ["uninstall"], { PATH: path });

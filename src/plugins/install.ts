@@ -181,6 +181,7 @@ async function writeHubDenySettings(hub: string): Promise<void> {
     if (!deny.includes(tool)) deny.push(tool);
   }
   settings.permissions = { ...permissions, deny };
+  await mkdir(dirname(path), { recursive: true });
   await writeFile(path, `${JSON.stringify(settings, null, 2)}\n`);
   await chmod(path, 0o600);
 }
@@ -440,26 +441,6 @@ async function removeManagedBlock(path: string, pattern: RegExp): Promise<boolea
   return true;
 }
 
-async function removeManagedPolicyConfig(path: string): Promise<boolean> {
-  if (!existsSync(path)) return false;
-  const config = await readJson<Record<string, unknown> & { plugins?: PluginEntry[] }>(path, {});
-  const plugins = Array.isArray(config.plugins) ? config.plugins : [];
-  const managed = new Set([...policyDefaults.map((entry) => entry.name), ...retiredPolicyNames]);
-  const retained = plugins.filter((entry) => !managed.has(entry.name));
-  if (retained.length === plugins.length) return false;
-  if (retained.length > 0) {
-    config.plugins = retained;
-  } else {
-    delete config.plugins;
-  }
-  if (emptyObject(config)) {
-    await rm(path, { force: true });
-  } else {
-    await writeFile(path, `${JSON.stringify(config)}\n`);
-  }
-  return true;
-}
-
 export async function uninstallRepo(repo: string): Promise<string[]> {
   const removed: string[] = [];
   for (const path of [
@@ -484,15 +465,6 @@ export async function uninstallRepo(repo: string): Promise<string[]> {
       )
     ) removed.push(`${path} mirror block`);
   }
-  const config = join(repo, ".maestro", "config");
-  if (await removeManagedPolicyConfig(config)) removed.push(`${config} managed plugins`);
-  const ignore = join(repo, ".maestro", ".gitignore");
-  if (
-    await removeManagedBlock(
-      ignore,
-      /\n?# maestro-ts:begin\n[\s\S]*?# maestro-ts:end\n?/g,
-    )
-  ) removed.push(`${ignore} managed block`);
   return removed;
 }
 
@@ -746,6 +718,7 @@ export const installPlugin: BuiltInPlugin = {
     context.effect(() =>
       context.cli.register("install", async (invocation): Promise<CliResult> => {
         const repo = process.cwd();
+        const wireHooks = invocation.options.hooks === true;
         if (cwdIsHub(repo)) {
           throw new CliError("INSTALL_IN_HUB", installInHubMessage);
         }
@@ -834,8 +807,8 @@ export const installPlugin: BuiltInPlugin = {
         const storeFailed = await initializeStore(home, repo, runtimeRoot, [[["version"], {}]]);
         if (storeFailed) throw new CliError("STORE_INIT", storeFailed);
 
-        const codexHooksChanged = await writeHarnessWiring(repo);
-        const mainWorktree = await gitMainWorktree(repo);
+        const codexHooksChanged = wireHooks && await writeHarnessWiring(repo);
+        const mainWorktree = wireHooks ? await gitMainWorktree(repo) : null;
         if (mainWorktree) {
           const mirrorHook = join(mainWorktree, ".codex", "hooks", "maestro-record.ts");
           await mkdir(dirname(mirrorHook), { recursive: true });
@@ -853,7 +826,9 @@ export const installPlugin: BuiltInPlugin = {
 
         const skillCommit = (await readGitHeadCommit(sourceRoot)) ??
           (await readStampedCommit(runtimeRoot));
-        const skillSync = skillCommit ? await materializeSkills(home, skillCommit) : null;
+        const skillSync = skillCommit
+          ? await materializeSkills(home, skillCommit, { link: invocation.options.skills === true })
+          : null;
 
         await mkdir(localBin, { recursive: true });
         // Hub d97/d98: the sentinel shim is retired with the Observer seat;
@@ -864,9 +839,7 @@ export const installPlugin: BuiltInPlugin = {
         const slp = await retireSlpFiles(home, repo);
         const hub = await scaffoldHub(home);
         const retired = formatRetired(await retireAgentFiles(agentDirectories(home)));
-        await writeHarnessWiring(hub);
         await writeHubDenySettings(hub);
-        const hubCodexHookTrustRecorded = await codexHookTrustRecorded(hub, home);
         await initializeHubStore(home, hub, runtimeRoot);
         await registerRepository(home, repo);
         const store = new Store(repoStore);
@@ -884,7 +857,9 @@ export const installPlugin: BuiltInPlugin = {
           data: { repo, runtimeRoot, shim, legacy },
           text:
             `maestro installed for ${repo}` +
-            "\nwrote: .maestro/, .claude/hooks/, .codex/hooks/" +
+            (wireHooks
+              ? "\nwrote: .maestro/, .claude/hooks/, .codex/hooks/"
+              : "\nwrote: .maestro/\nhooks: off; maestro install --hooks wires them into this repository") +
             (legacyBlocks.length > 0
               ? `\nremoved the legacy maestro managed block from ${legacyBlocks.join(", ")}`
               : "") +
@@ -896,16 +871,17 @@ export const installPlugin: BuiltInPlugin = {
             slp.lines.map((line) => `\n${line}`).join("") +
             `\nHub: ${hub}` +
             `\nregistered: ${resolve(repo)} in ${join(home, "maestro", "registry")}` +
-            (hubCodexHookTrustRecorded
-              ? "\nHub Codex hooks: Codex has recorded trust for both hooks (the hash is not verifiable here); re-check with /hooks if they stop firing"
-              : `\nHub Codex setup: trust ${hub} when Codex asks, then open /hooks and trust both Hub-local Maestro hooks; start a new Codex session afterward`) +
             (codexHooksChanged ? "\nreview Codex hook trust with /hooks" : "") +
             (dirtySource > 0
               ? `\nwarning: ${sourceRoot} has ${dirtySource} modified tracked files; the installed runtime carries uncommitted changes`
               : ""),
         };
       }, {
-        description: "Install Maestro runtime and repository hook wiring.",
+        description: "Install the Maestro runtime and set up the current repository's store; hooks and skill links are opt-in.",
+        flags: {
+          "--hooks": { description: "Also wire the SessionStart and UserPromptSubmit hooks into this repository, so every session there starts with the brief." },
+          "--skills": { description: "Also link the maestro skills into ~/.claude/skills and ~/.codex/skills." },
+        },
       }),
     );
   },

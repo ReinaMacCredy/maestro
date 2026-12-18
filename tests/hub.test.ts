@@ -149,33 +149,18 @@ test("268 first install seeds a neutral OWNER.md", async () => {
   });
 });
 
-test("269 install wires both Hub harnesses without overwriting OWNER.md", async () => {
+test("269 a reinstall does not overwrite OWNER.md", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
     const hub = join(fixture.home, "maestro");
-    const ownerEdit = "# OWNER\n\nHub harness wiring preserves this owner edit.\n";
+    const ownerEdit = "# OWNER\n\nA reinstall preserves this owner edit.\n";
     await writeFile(join(hub, "OWNER.md"), ownerEdit);
 
     expect(
       (await runInstalledCliAt(fixture, fixture.repo, ["install"], { PATH: path })).exitCode,
     ).toBe(0);
     expect(await readFile(join(hub, "OWNER.md"), "utf8")).toBe(ownerEdit);
-    // 04045420: the Claude hook resolves against $CLAUDE_PROJECT_DIR rather
-    // than the cwd; Codex keeps the relative form.
-    for (const [harness, configName, hookCommand] of [
-      ["claude", "settings.json", 'bun "${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/maestro-record.ts"'],
-      ["codex", "hooks.json", "bun .codex/hooks/maestro-record.ts"],
-    ] as const) {
-      const hookPath = join(hub, `.${harness}`, "hooks", "maestro-record.ts");
-      const config = JSON.parse(
-        await readFile(join(hub, `.${harness}`, configName), "utf8"),
-      ) as { hooks: Record<string, Array<{ hooks: Array<{ command: string }> }>> };
-      expect(await readFile(hookPath, "utf8")).toContain('["maestro", "hook", "record", "--event", event]');
-      expect(config.hooks.SessionStart?.at(-1)?.hooks[0]?.command).toBe(hookCommand);
-      expect(config.hooks.UserPromptSubmit?.at(-1)?.hooks[0]?.command).toBe(hookCommand);
-      expect(config.hooks.PostToolUse).toBeUndefined();
-    }
   });
 });
 
@@ -292,7 +277,7 @@ test("240 brief names a deleted registered repository and continues", async () =
   });
 });
 
-test("241 install moves the four method skills into the Hub and links only those into Claude", async () => {
+test("241 install --skills moves the four method skills into the Hub and links only those into Claude", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     const unrelatedAgentSkill = join(fixture.home, ".agents", "skills", "unrelated", "SKILL.md");
@@ -308,7 +293,7 @@ test("241 install moves the four method skills into the Hub and links only those
     await writeFile(unrelatedAgentSkill, "# unrelated agent skill\n");
     await writeFile(excludedClaudeSkill, "# excluded Claude skill\n");
 
-    const installed = await runCli(fixture, ["install"], { PATH: path });
+    const installed = await runCli(fixture, ["install", "--skills"], { PATH: path });
 
     expect(installed.exitCode).toBe(0);
     for (const name of ["maestro-topic", "maestro-design", "maestro-work", "maestro-verify"]) {
@@ -338,7 +323,12 @@ test("577 materializeSkills links every skill for Codex, relinks a dangling link
     await writeFile(join(codexSkills, "maestro-work", "SKILL.md"), "---\nname: maestro-work\n---\nowner's own\n");
     await symlink(join(fixture.home, ".maestro", "skills", "maestro-design"), join(codexSkills, "maestro-design"));
 
-    const sync = await materializeSkills(fixture.home, "abc1234");
+    const unlinked = await materializeSkills(fixture.home, "abc1234", { link: false });
+    expect([unlinked.linked, unlinked.linkedCodex, unlinked.linkSkippedCodex]).toEqual([[], [], []]);
+    expect(existsSync(join(fixture.home, ".claude", "skills"))).toBe(false);
+    expect((await readdir(codexSkills)).sort()).toEqual(["maestro-design", "maestro-work"]);
+
+    const sync = await materializeSkills(fixture.home, "abc1234", { link: true });
 
     const others = skillNames.filter((name) => name !== "maestro-work");
     expect(sync.linked).toEqual([...skillNames]);

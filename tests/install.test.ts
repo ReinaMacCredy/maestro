@@ -5,8 +5,6 @@ import { dirname, join } from "node:path";
 import { resolveHomeDirectory } from "../src/plugins/home.ts";
 import { expectRetiredSlpFiles, hostEnvironment, idFrom, prepareInstallFixture, runCli, runInstalledCliAt, seedRetiredSlpFiles, storeTables, withFixture } from "./helpers.ts";
 
-const hubTrustPrefix = "Hub Codex setup:";
-
 test("282 first install needs no rollback binary and leaves every shell startup file alone", async () => {
   const cleanPath = [dirname(process.execPath), "/usr/bin", "/bin"].join(":");
 
@@ -74,13 +72,13 @@ test("439 install completes with open work in a registered repository and names 
   });
 });
 
-test("A5 / B3.9 install preserves rollback and writes an adapter for each harness", async () => {
+test("A5 / B3.9 install --hooks preserves rollback and writes an adapter for each harness", async () => {
   await withFixture(async (fixture) => {
     const legacySource = "#!/bin/sh\necho legacy-maestro\n";
     const { localBin, path, shim } = await prepareInstallFixture(fixture, legacySource);
     const legacy = join(localBin, "maestro-legacy");
 
-    const installed = await runCli(fixture, ["install"], { PATH: path });
+    const installed = await runCli(fixture, ["install", "--hooks"], { PATH: path });
 
     expect(installed.exitCode).toBe(0);
     expect(installed.stdout).toContain("review Codex hook trust with /hooks");
@@ -114,7 +112,7 @@ test("A5 / B3.9 install preserves rollback and writes an adapter for each harnes
     expect(await Bun.file(join(localBin, "maestro-slp-watch")).exists()).toBe(false);
 
     const codexHooksBefore = await readFile(join(fixture.repo, ".codex", "hooks.json"), "utf8");
-    const repeated = await runCli(fixture, ["install"], { PATH: path });
+    const repeated = await runCli(fixture, ["install", "--hooks"], { PATH: path });
     expect(repeated.exitCode).toBe(0);
     expect(repeated.stdout).not.toContain("review Codex hook trust with /hooks");
     expect(await readFile(join(fixture.repo, ".codex", "hooks.json"), "utf8")).toBe(
@@ -176,37 +174,50 @@ test("A5 / B3.9 install preserves rollback and writes an adapter for each harnes
   });
 });
 
-test("270 unverified Codex hook hashes never suppress Hub trust guidance", async () => {
+test("w759 install wires no hooks and links no skills without a flag, in the repository or the Hub", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
+    const foreign = `${JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "foreign-hook" }] }] } }, null, 2)}\n`;
+    await mkdir(join(fixture.repo, ".claude"), { recursive: true });
+    await writeFile(join(fixture.repo, ".claude", "settings.json"), foreign);
     const hub = join(fixture.home, "maestro");
-    const first = await runCli(fixture, ["install"], { PATH: path });
+    const absent = () =>
+      [fixture.repo, hub]
+        .flatMap((root) => [".claude/hooks", ".codex"].map((wiring) => join(root, wiring)))
+        .filter((wiring) => existsSync(wiring));
 
-    expect(first.exitCode).toBe(0);
-    expect(first.stdout).toContain(
-      `${hubTrustPrefix} trust ${hub} when Codex asks, then open /hooks and trust both Hub-local Maestro hooks; start a new Codex session afterward`,
-    );
-    for (const name of ["AGENTS.md", "CLAUDE.md", "IDENTITY.md"]) {
-      expect(await readFile(join(hub, name), "utf8")).not.toContain(hubTrustPrefix);
+    const installed = await runCli(fixture, ["install"], { PATH: path });
+
+    expect({ exitCode: installed.exitCode, stderr: installed.stderr }).toMatchObject({ exitCode: 0 });
+    expect(absent()).toEqual([]);
+    expect(await readFile(join(fixture.repo, ".claude", "settings.json"), "utf8")).toBe(foreign);
+    expect(JSON.parse(await readFile(join(hub, ".claude", "settings.json"), "utf8"))).toEqual({
+      permissions: { deny: ["Agent", "Task"] },
+    });
+    expect(existsSync(join(hub, "skills", "maestro-work", "SKILL.md"))).toBe(true);
+    for (const harness of [".claude", ".codex"]) {
+      expect({ harness, linked: existsSync(join(fixture.home, harness, "skills")) }).toEqual({ harness, linked: false });
     }
+    expect(installed.stdout).toContain("\nwrote: .maestro/\nhooks: off; maestro install --hooks wires them into this repository\n");
+    expect(installed.stdout).not.toContain("/hooks");
+    expect(installed.stdout).not.toContain("skills linked");
 
-    const hooksPath = join(hub, ".codex", "hooks.json");
-    const config =
-      `[hooks.state."${hooksPath}:session_start:0:0"]\ntrusted_hash = "sha256:deadbeef"\n` +
-      `[hooks.state."${hooksPath}:user_prompt_submit:0:0"]\ntrusted_hash = "sha256:deadbeef"\n`;
-    const configPath = join(fixture.home, ".codex", "config.toml");
-    await mkdir(join(configPath, ".."), { recursive: true });
-    await writeFile(configPath, config);
+    const wired = await runInstalledCliAt(fixture, fixture.repo, ["install", "--hooks", "--skills"], { PATH: path });
+    expect({ exitCode: wired.exitCode, stderr: wired.stderr }).toMatchObject({ exitCode: 0 });
+    expect(wired.stdout).toContain("\nwrote: .maestro/, .claude/hooks/, .codex/hooks/\n");
+    expect(wired.stdout).toContain("skills linked for Claude: ");
+    expect(wired.stdout).toContain("skills linked for Codex: ");
+    // The flag wires the repository it runs in; the Hub gets no hooks from any install.
+    expect(absent()).toEqual([join(fixture.repo, ".claude/hooks"), join(fixture.repo, ".codex")]);
+    expect(await readFile(join(fixture.repo, ".claude", "settings.json"), "utf8")).toContain("foreign-hook");
 
-    const repeated = await runCli(fixture, ["install"], { PATH: path });
-
-    expect(repeated.exitCode).toBe(0);
-    expect(repeated.stdout).not.toContain(hubTrustPrefix);
-    expect(repeated.stdout).toContain("/hooks");
-    expect(repeated.stdout).toContain("Codex has recorded trust for both hooks");
-    expect(await readFile(configPath, "utf8")).toBe(config);
+    // An install without the flag leaves wiring and links an earlier opt-in made.
+    const again = await runInstalledCliAt(fixture, fixture.repo, ["install"], { PATH: path });
+    expect(again.exitCode).toBe(0);
+    expect(existsSync(join(fixture.repo, ".codex", "hooks", "maestro-record.ts"))).toBe(true);
+    expect(existsSync(join(fixture.home, ".codex", "skills", "maestro-work", "SKILL.md"))).toBe(true);
   });
-});
+}, 30_000);
 
 test("613 machine-scoped paths use an absolute home or fail before writing", async () => {
   expect(
@@ -234,12 +245,12 @@ test("613 machine-scoped paths use an absolute home or fail before writing", asy
   });
 });
 
-test("29 [lint] install writes portable hook files without machine-absolute paths", async () => {
+test("29 [lint] install --hooks writes portable hook files without machine-absolute paths", async () => {
   await withFixture(async (fixture) => {
     // Proves generated-file portability lint, not execution after relocating the installed fixture.
     const { path } = await prepareInstallFixture(fixture);
 
-    const installed = await runCli(fixture, ["install"], {
+    const installed = await runCli(fixture, ["install", "--hooks"], {
       PATH: path,
     });
     const codexHookSource = await readFile(

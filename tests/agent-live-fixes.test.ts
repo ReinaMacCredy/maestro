@@ -203,7 +203,7 @@ test("103 plugin list states what each policy requires", async () => {
 test("107 install reports harness wiring and names the legacy managed block only when it removed one", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
-    const installed = await runCli(fixture, ["install"], { PATH: path });
+    const installed = await runCli(fixture, ["install", "--hooks"], { PATH: path });
     expect(installed.exitCode).toBe(0);
     expect(installed.stdout).toContain(".claude/hooks/");
     expect(installed.stdout).toContain(".codex/hooks/");
@@ -212,7 +212,7 @@ test("107 install reports harness wiring and names the legacy managed block only
     expect(await Bun.file(join(fixture.repo, "CLAUDE.md")).exists()).toBe(false);
 
     await writeFile(join(fixture.repo, "AGENTS.md"), "owner text\n\n<!-- maestro:begin -->\nold mirror\n<!-- maestro:end -->\n");
-    const again = await runCli(fixture, ["install"], { PATH: path });
+    const again = await runCli(fixture, ["install", "--hooks"], { PATH: path });
     expect(again.exitCode).toBe(0);
     expect(again.stdout).toContain("\nremoved the legacy maestro managed block from AGENTS.md\n");
     expect(again.stdout).not.toContain("CLAUDE.md");
@@ -357,7 +357,7 @@ test("116 repository install from the installed runtime avoids machine-global wr
     await chmod(stamp, 0o444);
     await chmod(shim, 0o444);
     try {
-      const child = Bun.spawn([process.execPath, runtimeCli, "install"], {
+      const child = Bun.spawn([process.execPath, runtimeCli, "install", "--hooks"], {
         cwd: secondRepo,
         env: {
           ...hostEnvironment(),

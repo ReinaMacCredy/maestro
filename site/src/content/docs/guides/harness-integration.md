@@ -1,12 +1,14 @@
 ---
 title: Harness integration
-description: How install wires Claude Code and Codex, and how the session brief reaches an agent.
+description: How install --hooks wires Claude Code and Codex, and how the session brief reaches an agent.
 ---
 
 ## Claude Code and Codex hooks
 
-`maestro install` writes hooks for Claude Code and Codex into the repository
-and merges only Maestro's own entries into each harness's settings.
+Hooks are opt-in. `maestro install --hooks` writes hooks for Claude Code and
+Codex into the repository and merges only Maestro's own entries into each
+harness's settings; a plain `maestro install` writes none, and
+`maestro uninstall` removes them.
 `SessionStart` and `UserPromptSubmit` record the event. `SessionStart` prints
 the current brief; `UserPromptSubmit` prints only an `[update]` line when the
 runtime differs from its source, and the Hub line in the Hub's own store. No

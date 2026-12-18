@@ -14,7 +14,7 @@ import {
 test("225 the codex check verifies hook declarations but never guesses trusted hashes", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
-    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
+    expect((await runCli(fixture, ["install", "--hooks"], { PATH: path })).exitCode).toBe(0);
     const hooksPath = join(fixture.repo, ".codex", "hooks.json");
     const installed = JSON.parse(await Bun.file(hooksPath).text()) as
       { hooks: Record<string, unknown> };
@@ -54,7 +54,7 @@ test("232 install writes Codex wiring into the git main worktree, where Codex re
     ).toBe(0);
 
     const { path } = await prepareInstallFixture(fixture);
-    const installed = await runCliAt(fixture, linked, ["install"], { PATH: path });
+    const installed = await runCliAt(fixture, linked, ["install", "--hooks"], { PATH: path });
     expect(installed.exitCode).toBe(0);
 
     // Codex resolves project config to the main worktree, so wiring written only
@@ -76,7 +76,7 @@ test("233 the codex check reads the wiring Codex reads, not the linked worktree'
       (await runTool(["git", "worktree", "add", "-b", "feature", linked], fixture.repo)).exitCode,
     ).toBe(0);
     const { path } = await prepareInstallFixture(fixture);
-    expect((await runCliAt(fixture, linked, ["install"], { PATH: path })).exitCode).toBe(0);
+    expect((await runCliAt(fixture, linked, ["install", "--hooks"], { PATH: path })).exitCode).toBe(0);
 
     const mainHooks = join(fixture.repo, ".codex", "hooks.json");
     const wiring = JSON.parse(await Bun.file(mainHooks).text()) as

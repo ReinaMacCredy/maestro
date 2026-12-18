@@ -30,9 +30,16 @@ bun bin/maestro.ts install
 
 Installation copies the runtime into `~/.maestro/runtime`, writes the shim at
 `~/.local/bin/maestro`, records the source in `~/.maestro/source.json`, and
-wires the current repository. It also creates the Hub at `~/maestro`: a
+sets up the current repository's store. It also creates the Hub at `~/maestro`: a
 folder with the shared method `WORKFLOW.md`, the registry of repositories that
 `maestro brief` reads, and the seven managed skills under `~/maestro/skills`.
+
+Nothing loads into an agent session by default. Two flags opt in:
+
+```sh
+maestro install --hooks    # session hooks in the current repository
+maestro install --skills   # skill links in ~/.claude/skills and ~/.codex/skills
+```
 
 ## Verify
 
@@ -63,7 +70,7 @@ without partially updating the runtime.
 maestro uninstall
 ```
 
-Uninstall removes Maestro's hooks and settings keys from the current
-repository and Maestro's entries in `.maestro/config`. It does not delete
-repository data, the machine runtime, the shim, or the Hub. To drop a
-repository from the Hub registry only, run `maestro hub forget <path>`.
+Uninstall removes Maestro's hooks and their settings keys from the current
+repository. It does not delete repository data, `.maestro/config`, the
+machine runtime, the shim, the Hub, or the repository's line in the Hub
+registry. To drop that line, run `maestro hub forget <path>`.

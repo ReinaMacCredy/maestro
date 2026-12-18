@@ -40,7 +40,7 @@ test("162 work done on a parent with an open child is refused by the open-childr
 test("165 doctor reports Codex hook trust as unverified until Codex records both events, never as verified", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
-    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
+    expect((await runCli(fixture, ["install", "--hooks"], { PATH: path })).exitCode).toBe(0);
 
     const untrusted = await runCli(fixture, ["doctor"], { PATH: path });
     expect(untrusted.exitCode).toBe(0);

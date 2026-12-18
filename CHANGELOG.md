@@ -11,6 +11,26 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 ## [Unreleased]
 
+### Changed
+
+- `maestro install` wires no hooks and links no skills unless asked (owner
+  ruling d936: nothing of maestro loads into a session by default).
+  `maestro install --hooks` writes the `SessionStart` and `UserPromptSubmit`
+  hooks into the current repository, and `maestro install --skills` links
+  the skills into `~/.claude/skills` and `~/.codex/skills`. An install
+  without a flag leaves hooks and links an earlier install made.
+- No install writes hooks into the Hub any more, and `maestro doctor` there
+  no longer asks for them.
+- `maestro update` links no skill. It still refreshes the skill files in
+  `~/maestro/skills`, keeps existing links, and removes the link to a
+  retired skill.
+- `maestro doctor` reports a repository without hooks as healthy
+  (`hooks: off`). The one hook issue left is a settings file that runs a
+  hook script that is missing.
+- `maestro uninstall` removes the hook wiring only. `.maestro/config`, the
+  `.maestro/.gitignore` block and the repository's line in the Hub registry
+  stay; `maestro hub forget <path>` drops the registry line.
+
 ## [0.131.0] - 2026-12-01
 
 A proof-grades release. A closed work item is labelled by what its close

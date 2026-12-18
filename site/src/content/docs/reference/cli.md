@@ -229,12 +229,16 @@ session brief as its initialize instructions. It offers no tools.
 
 ### `install`, `update`, and `uninstall`
 
-- `maestro install` installs the runtime, wires the current repository, and
-  creates or refreshes the Hub.
+- `maestro install` installs the runtime, sets up the current repository's
+  store, and creates or refreshes the Hub. `--hooks` also wires the
+  `SessionStart` and `UserPromptSubmit` hooks into that repository, and
+  `--skills` also links the skills into `~/.claude/skills` and
+  `~/.codex/skills`. Without a flag nothing loads into a session.
 - `maestro update` fast-forwards the recorded source and resynchronizes the
   runtime.
-- `maestro uninstall` removes managed repository wiring without deleting its
-  data or the Hub.
+- `maestro uninstall` removes the hook wiring from the current repository.
+  The store, `.maestro/config`, the `.maestro/.gitignore` block, the Hub and
+  the repository's registry line stay.
 
 ### `hub`
 
@@ -243,7 +247,8 @@ without uninstalling it. `hub mark` is run by the installer only.
 
 ### `doctor`, `version`, and `hook`
 
-- `maestro doctor` checks runtime and repository wiring read-only.
+- `maestro doctor` checks runtime and repository wiring read-only. A
+  repository without hooks is healthy and reads `hooks: off`.
 - `maestro version` prints the package and source identity.
 - `maestro hook record --event <name>` records a harness event and prints the
   brief. It ignores `--harness` and `--source`, which hook files written by

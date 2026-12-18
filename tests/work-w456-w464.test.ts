@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { idFrom, runCli, runCliAt, runOlderCliAt, withFixture } from "./helpers.ts";
 
-test("403 uninstall removes only the repository's absolute registry line", async () => {
+test("403 uninstall leaves the registry alone, and hub forget removes only the repository's absolute line", async () => {
   await withFixture(async (fixture) => {
     const installed = await runCli(fixture, ["install"]);
     expect(installed.exitCode).toBe(0);
@@ -15,6 +15,9 @@ test("403 uninstall removes only the repository's absolute registry line", async
 
     const uninstalled = await runCli(fixture, ["uninstall"]);
     expect(uninstalled.exitCode).toBe(0);
+    expect(await readFile(registry, "utf8")).toBe(`${fixture.repo}\n${otherRepo}\n`);
+
+    expect((await runCli(fixture, ["hub", "forget", fixture.repo])).exitCode).toBe(0);
     expect(await readFile(registry, "utf8")).toBe(`${otherRepo}\n`);
   });
 });
@@ -78,7 +81,7 @@ test("d925 R15 brief prints the decisions that wait on the owner in each registe
 
 test("405 hub forget removes a registry line without uninstalling repository wiring", async () => {
   await withFixture(async (fixture) => {
-    const installed = await runCli(fixture, ["install"]);
+    const installed = await runCli(fixture, ["install", "--hooks"]);
     expect(installed.exitCode).toBe(0);
     const hook = join(fixture.repo, ".codex", "hooks", "maestro-record.ts");
     expect(existsSync(hook)).toBe(true);

@@ -92,7 +92,7 @@ async function createSourceCheckout(fixture: Fixture): Promise<{
     "CLAUDE.md",
   ]) {
     // .claude/ and .codex/ are not copied: a working checkout keeps agent
-    // worktrees there, and the install below writes the wiring a clone needs.
+    // worktrees there, and a source checkout needs no hook wiring.
     if (!existsSync(join(projectRoot, entry))) continue;
     await cp(join(projectRoot, entry), join(source, entry), { recursive: true });
   }
@@ -106,10 +106,7 @@ async function createSourceCheckout(fixture: Fixture): Promise<{
     PATH: installFixture.path,
   });
   expect(materialized).toMatchObject({ exitCode: 0 });
-  // -f because the repository ignores that wiring per checkout; a published source
-  // ships it, which is what the clone below has to find.
-  await git(source, ["add", "-f", "AGENTS.md", "CLAUDE.md", ".claude", ".codex"]);
-  await git(source, ["commit", "--allow-empty", "-m", "materialize current wiring"]);
+  await git(source, ["commit", "--allow-empty", "-m", "second source commit"]);
   await git(fixture.root, ["init", "--bare", "--initial-branch=main", bare]);
   await git(source, ["remote", "add", "origin", bare]);
   await git(source, ["push", "-u", "origin", "main"]);
@@ -189,7 +186,7 @@ test("497 doctor applies the Hub contract instead of repository wiring checks", 
     expect(diagnosed.stdout).toContain("doctor: healthy");
     expect(diagnosed.stdout).toContain("Hub files: ok");
     expect(diagnosed.stdout).toContain("Hub registry: ok");
-    expect(diagnosed.stdout).toContain("Hub hooks: ok");
+    expect(diagnosed.stdout).toContain("\nhooks: off\n");
     expect(diagnosed.stdout).toContain("Hub deny list: ok");
     expect(diagnosed.stdout).toContain("store: ok");
     expect(diagnosed.stdout).not.toContain("wiring:");
@@ -228,7 +225,7 @@ test("498 a missing Hub file gets only the repository-checkout repair, and a Hub
   });
 });
 
-test("46 uninstall reverses managed wiring while preserving foreign content and stores", async () => {
+test("46 uninstall removes the hook wiring and keeps foreign content, the stores, the plugin config, the ignore block and the registry line", async () => {
   await withFixture(async (fixture) => {
     const { path } = await prepareInstallFixture(fixture);
     const claudeSettings = join(fixture.repo, ".claude", "settings.json");
@@ -255,7 +252,12 @@ test("46 uninstall reverses managed wiring while preserving foreign content and 
       `${JSON.stringify({ plugins: [{ name: "foreign-plugin", disabled: false }] })}\n`,
     );
     await writeFile(join(fixture.repo, ".maestro", ".gitignore"), "foreign-cache/\n");
-    expect((await runCli(fixture, ["install"], { PATH: path })).exitCode).toBe(0);
+    expect((await runCli(fixture, ["install", "--hooks"], { PATH: path })).exitCode).toBe(0);
+    const kept = [join(fixture.repo, ".maestro", "config"), join(fixture.repo, ".maestro", ".gitignore"), join(fixture.home, "maestro", "registry")];
+    const keptBefore = await Promise.all(kept.map((file) => readFile(file, "utf8")));
+    expect(keptBefore[0]).toContain("policy-proof");
+    expect(keptBefore[1]).toContain("# maestro-ts:begin");
+    expect(keptBefore[2]).toBe(`${await realpath(fixture.repo)}\n`);
 
     const databasePath = join(fixture.repo, ".maestro", "store.db");
     const legacyPath = join(fixture.repo, ".maestro", "store.sqlite");
@@ -276,15 +278,13 @@ test("46 uninstall reverses managed wiring while preserving foreign content and 
       expect(JSON.stringify(settings)).toContain("foreign-hook");
       expect(JSON.stringify(settings)).not.toContain("maestro-record.ts");
     }
-    const config = JSON.parse(
-      await readFile(join(fixture.repo, ".maestro", "config"), "utf8"),
-    ) as { plugins: Array<{ disabled?: boolean; name: string }> };
-    expect(config.plugins).toEqual([{ name: "foreign-plugin", disabled: false }]);
+    expect(await Promise.all(kept.map((file) => readFile(file, "utf8")))).toEqual(keptBefore);
+    expect(first.stdout).toContain("\nkept: the store, .maestro/config, .maestro/.gitignore and the Hub registry line");
     expect(await readFile(join(fixture.repo, "AGENTS.md"), "utf8")).toBe("foreign agents\n");
     expect(await readFile(join(fixture.repo, "CLAUDE.md"), "utf8")).toBe("foreign claude\n");
-    expect(await readFile(join(fixture.repo, ".maestro", ".gitignore"), "utf8")).toBe(
-      "foreign-cache/\n",
-    );
+    const diagnosed = await runInstalledCliAt(fixture, fixture.repo, ["doctor"], { PATH: path });
+    expect({ exitCode: diagnosed.exitCode, stderr: diagnosed.stderr }).toMatchObject({ exitCode: 0 });
+    expect(diagnosed.stdout).toContain("\nhooks: off\nwiring: ok\n");
     expect(sha256(await readFile(databasePath))).toBe(databaseBefore);
     expect(sha256(await readFile(legacyPath))).toBe(legacyBefore);
 
@@ -628,13 +628,27 @@ test("49 doctor reports healthy components and structured fixable issues without
     expect(healthy.stdout).not.toContain("store: ok schema");
     expect(sha256(await readFile(databasePath))).toBe(databaseBefore);
 
+    expect(healthy.stdout).toContain("\nhooks: off\nwiring: ok\n");
+    expect(healthy.stdout).not.toContain("codex hooks");
+
+    const wired = await runInstalled(fixture, runtime, source, ["install", "--hooks"]);
+    expect({ exitCode: wired.exitCode, stderr: wired.stderr }).toMatchObject({ exitCode: 0 });
+    const withHooks = await runInstalled(fixture, runtime, source, ["doctor"]);
+    expect(withHooks.exitCode).toBe(0);
+    expect(withHooks.stdout).toContain("\nhooks: wired (claude, codex)\nwiring: ok\ncodex hooks: unverified");
+
     const missingHook = join(source, ".claude", "hooks", "maestro-record.ts");
     await rm(missingHook);
     const broken = await runInstalled(fixture, runtime, source, ["doctor"]);
 
     expect(broken.exitCode).not.toBe(0);
-    expect(broken.stderr).toContain("DOCTOR_ISSUES");
-    expect(broken.stderr).toContain("maestro install");
+    const issues = (JSON.parse(broken.stderr) as { error: { code: string; issues: unknown[] } }).error;
+    expect(issues.code).toBe("DOCTOR_ISSUES");
+    expect(issues.issues).toEqual([{
+      component: "wiring",
+      fix: "run maestro install --hooks to restore the hook, or maestro uninstall to remove the wiring",
+      message: `${join(await realpath(source), ".claude", "settings.json")} runs a hook that is missing: ${join(await realpath(source), ".claude", "hooks", "maestro-record.ts")}`,
+    }]);
     expect(existsSync(missingHook)).toBe(false);
 
     await writeFile(
@@ -1026,6 +1040,6 @@ test("531 one update materializes a managed skill the commit it installs adds", 
     const installed = join(fixture.home, "maestro", "skills", name, "SKILL.md");
     expect(await readFile(installed, "utf8")).toContain(`maestro-skill-version: ${remoteCommit}`);
     expect(updated.stdout).toContain(name);
-    expect(existsSync(join(fixture.home, ".claude", "skills", name))).toBe(true);
+    expect(existsSync(join(fixture.home, ".claude", "skills", name))).toBe(false);
   });
 }, 120_000);

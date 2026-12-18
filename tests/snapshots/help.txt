@@ -6,14 +6,14 @@ verbs:
   help       Show top-level or per-verb help. *
   hook       Record harness events and print the current brief.
   hub        Manage the Hub repository registry.
-  install    Install Maestro runtime and repository hook wiring.
+  install    Install the Maestro runtime and set up the current repository's store; hooks and skill links are opt-in.
   mcp        Deliver the session brief through a foreground stdio MCP transport. *
   memory     Global memory facts in the Hub store; every verb runs from any cwd, writes reach the Hub through its own CLI. *
   plugin     Manage built-in plugins. *
   recipe     Browse and read shipped workflow recipes. *
   search     Search work (title, acceptance, proof), work notes, decisions and active memory, here and in the Hub. *
   topic      Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git. *
-  uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro hub forget <path>.
+  uninstall  Remove the Maestro hook wiring from the current repository; the store, the plugin config and the Hub registry line stay (maestro hub forget <path> drops the registry line).
   update     Fast-forward the recorded source checkout and resync the runtime.
   version    Show the installed or source Maestro version. *
   work       Manage tracked work and its proof. *
@@ -129,14 +129,14 @@ verbs:
   help       Show top-level or per-verb help. *
   hook       Record harness events and print the current brief.
   hub        Manage the Hub repository registry.
-  install    Install Maestro runtime and repository hook wiring.
+  install    Install the Maestro runtime and set up the current repository's store; hooks and skill links are opt-in.
   mcp        Deliver the session brief through a foreground stdio MCP transport. *
   memory     Global memory facts in the Hub store; every verb runs from any cwd, writes reach the Hub through its own CLI. *
   plugin     Manage built-in plugins. *
   recipe     Browse and read shipped workflow recipes. *
   search     Search work (title, acceptance, proof), work notes, decisions and active memory, here and in the Hub. *
   topic      Keep what agents produce while discussing a topic (demos, reports, notes, captures) in .maestro/topic, out of git. *
-  uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro hub forget <path>.
+  uninstall  Remove the Maestro hook wiring from the current repository; the store, the plugin config and the Hub registry line stay (maestro hub forget <path> drops the registry line).
   update     Fast-forward the recorded source checkout and resync the runtime.
   version    Show the installed or source Maestro version. *
   work       Manage tracked work and its proof. *
@@ -182,9 +182,11 @@ usage: maestro hub mark
     --json  Emit one compact JSON success envelope.
 
 ### maestro install --help
-install  Install Maestro runtime and repository hook wiring.
+install  Install the Maestro runtime and set up the current repository's store; hooks and skill links are opt-in.
 usage: maestro install
-    --json  Emit one compact JSON success envelope.
+    --hooks   Also wire the SessionStart and UserPromptSubmit hooks into this repository, so every session there starts with the brief.
+    --json    Emit one compact JSON success envelope.
+    --skills  Also link the maestro skills into ~/.claude/skills and ~/.codex/skills.
 
 ### maestro mcp --help
 mcp  Deliver the session brief through a foreground stdio MCP transport.
@@ -388,7 +390,7 @@ usage: maestro topic show <slug>
 * runs under MAESTRO_READ_ONLY=1
 
 ### maestro uninstall --help
-uninstall  Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro hub forget <path>.
+uninstall  Remove the Maestro hook wiring from the current repository; the store, the plugin config and the Hub registry line stay (maestro hub forget <path> drops the registry line).
 usage: maestro uninstall
     --json  Emit one compact JSON success envelope.
 

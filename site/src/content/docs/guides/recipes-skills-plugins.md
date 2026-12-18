@@ -54,8 +54,9 @@ beside it:
 - `maestro-questionnaire` turns a decision someone else owns into a Markdown
   questionnaire for that person.
 
-The installer links these skills for Claude and Codex without overwriting a
-skill Maestro does not manage. Delegation uses the harness's own agent types
+`maestro install --skills` links these skills for Claude and Codex without
+overwriting a skill Maestro does not manage; a plain install writes them to
+the Hub and links none. Delegation uses the harness's own agent types
 with a written brief and the model named in the call; Maestro ships no agent
 definitions of its own.
 

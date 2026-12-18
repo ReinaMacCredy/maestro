@@ -163,7 +163,7 @@ test("install beside an older store installs the runtime and the shim, then refu
     expect(rebuilt.stdout).toContain(`store rebuilt: ${repoStore(fixture)}`);
     expect(rebuilt.stdout).toContain(`store rebuilt: ${hubStore(fixture)}`);
 
-    await expectOk(runInstalledCliAt(fixture, fixture.repo, ["install"], { PATH: path }), "install after the rebuild");
+    await expectOk(runInstalledCliAt(fixture, fixture.repo, ["install", "--hooks"], { PATH: path }), "install after the rebuild");
     expect(existsSync(join(fixture.repo, ".claude", "hooks", "maestro-record.ts"))).toBe(true);
     expect(await readFile(join(hubOf(fixture), "registry"), "utf8")).toContain(realpathSync(fixture.repo));
   });
@@ -228,9 +228,11 @@ test("0.128.0's update fast-forwards to this source, swaps the runtime, and the 
     await expectRebuiltByUpdate(fixture, path, updated, before, commit);
     expect(existsSync(join(skills, "maestro-bundle"))).toBe(false);
     expect(readFileSync(join(skills, "maestro-topic", "SKILL.md"), "utf8")).toMatch(/<!-- maestro-skill-version: [0-9a-f]{40} -->/);
+    // An update retires a link to a removed skill, keeps the links an earlier install made, and links nothing new.
     for (const root of links) {
       expect(readdirSync(root)).not.toContain("maestro-bundle");
-      expect(realpathSync(join(root, "maestro-topic"))).toBe(realpathSync(join(skills, "maestro-topic")));
+      expect(readdirSync(root)).not.toContain("maestro-topic");
+      expect(realpathSync(join(root, "maestro-work"))).toBe(realpathSync(join(skills, "maestro-work")));
     }
   });
 }, 240_000);

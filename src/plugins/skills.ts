@@ -64,7 +64,8 @@ async function linkSkill(
 
 // The shared agents layer is dotfiles-versioned and holds user-owned skills;
 // only dirs whose SKILL.md carries our stamp are ever rewritten.
-export async function materializeSkills(home: string, commit: string): Promise<SkillSync> {
+// Released updates call this with two arguments from their post-swap script, so linking defaults to off.
+export async function materializeSkills(home: string, commit: string, options: { link?: boolean } = {}): Promise<SkillSync> {
   const sourceRoot = join(import.meta.dir, "skills");
   const targetRoot = join(home, "maestro", "skills");
   const sync: SkillSync = {
@@ -103,18 +104,20 @@ export async function materializeSkills(home: string, commit: string): Promise<S
   }
   for (const name of skillNames) {
     const target = join(targetRoot, name);
-    await linkSkill(
-      join(home, ".claude", "skills", name),
-      target,
-      { linked: sync.linked, skipped: sync.linkSkipped },
-      name,
-    );
-    await linkSkill(
-      join(home, ".codex", "skills", name),
-      target,
-      { linked: sync.linkedCodex, skipped: sync.linkSkippedCodex },
-      name,
-    );
+    if (options.link) {
+      await linkSkill(
+        join(home, ".claude", "skills", name),
+        target,
+        { linked: sync.linked, skipped: sync.linkSkipped },
+        name,
+      );
+      await linkSkill(
+        join(home, ".codex", "skills", name),
+        target,
+        { linked: sync.linkedCodex, skipped: sync.linkSkippedCodex },
+        name,
+      );
+    }
     const legacy = join(home, ".agents", "skills", name);
     if (!existsSync(legacy)) continue;
     if (await managedSkill(legacy)) {

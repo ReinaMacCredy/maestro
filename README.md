@@ -36,20 +36,22 @@ maestro version
 
 Install copies the runtime to `~/.maestro/runtime`, writes the shim at
 `~/.local/bin/maestro`, records the source checkout in `~/.maestro/source.json`,
-and wires the current repository. It also creates the Hub at `~/maestro`:
+and sets up the current repository's store. It also creates the Hub at `~/maestro`:
 a folder that holds the shared method `~/maestro/WORKFLOW.md`, the list of
 registered repositories, and seven skills under `~/maestro/skills`
 (`maestro-topic`, `maestro-design`, `maestro-work`, `maestro-verify`,
-`maestro-council`, `maestro-coach`, and `maestro-questionnaire`). The skills
-are linked for Claude and Codex without overwriting skills Maestro does not
+`maestro-council`, `maestro-coach`, and `maestro-questionnaire`). Nothing
+loads into a session by default: `maestro install --hooks` wires the session
+hooks into the current repository, and `maestro install --skills` links the
+skills for Claude and Codex without overwriting skills Maestro does not
 manage.
 
 - `maestro update` fetches the recorded source, accepts only a fast-forward,
   and resyncs the runtime. It refuses a dirty, diverged, missing, or
   unreachable source and changes nothing in that case.
-- `maestro uninstall` removes Maestro's hooks, settings keys, and managed
-  blocks from the current repository. It keeps repository data, the runtime,
-  the shim, and the Hub.
+- `maestro uninstall` removes Maestro's hooks and their settings keys from
+  the current repository. It keeps repository data, `.maestro/config`, the
+  Hub registry line, the runtime, the shim, and the Hub.
 - `maestro doctor` checks the shim, runtime, source, repository wiring,
   permissions, and store access without changing them. When a repair is
   mechanical, it names the command to run.
@@ -150,8 +152,9 @@ this mode with `*`.
 
 ## Harness integration
 
-`maestro install` writes hooks for Claude Code and Codex and merges only
-Maestro's own entries. On `SessionStart` the hook prints a short brief that
+`maestro install --hooks` writes hooks for Claude Code and Codex into the
+current repository and merges only Maestro's own entries; without the flag no
+hook is written. On `SessionStart` the hook prints a short brief that
 names how to add, resume, and close tracked work, the next step of the open
 work items checkpointed most recently, the decisions that wait on the owner,
 and where the rules are. On `UserPromptSubmit` it prints only an `[update]`

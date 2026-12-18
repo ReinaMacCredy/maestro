@@ -10,7 +10,6 @@ import { warnBeforeRuntimeActivation } from "./activation-scan.ts";
 import {
   agentDirectories,
   codexHookTrustRecorded,
-  forgetRepository,
   readGitHeadCommit,
   retireAgentFiles,
   retireSlpFiles,
@@ -424,6 +423,21 @@ async function readJsonObject(path: string): Promise<Record<string, unknown> | n
   }
 }
 
+// A settings file that names the hook script runs it at every session start, so a missing script is the one broken state.
+async function hookWiring(root: string): Promise<{ broken: string[]; wired: string[] }> {
+  const broken: string[] = [];
+  const wired: string[] = [];
+  for (const [harness, settingsName] of [["claude", "settings.json"], ["codex", "hooks.json"]] as const) {
+    const settings = join(root, `.${harness}`, settingsName);
+    const script = join(root, `.${harness}`, "hooks", "maestro-record.ts");
+    const wiring = await readJsonObject(settings);
+    if (!wiring || !JSON.stringify(wiring).includes("maestro-record.ts")) continue;
+    if (existsSync(script)) wired.push(harness);
+    else broken.push(`${settings} runs a hook that is missing: ${script}`);
+  }
+  return { broken, wired };
+}
+
 async function codexTrustCheck(repo: string, home: string): Promise<string> {
   const mainWorktree = await gitMainWorktree(repo);
   const hooks = join(mainWorktree ?? repo, ".codex", "hooks.json");
@@ -441,7 +455,7 @@ async function codexTrustCheck(repo: string, home: string): Promise<string> {
   }
   const missing = requiredHooks.filter(({ event }) => !declared.includes(event));
   if (missing.length > 0) {
-    return `codex hooks: stale (missing ${missing.map(({ event }) => event).join(", ")} in ${hooks}; run maestro install)`;
+    return `codex hooks: stale (missing ${missing.map(({ event }) => event).join(", ")} in ${hooks}; run maestro install --hooks)`;
   }
   return await codexHookTrustRecorded(mainWorktree ?? repo, home)
     ? "codex hooks: recorded by Codex (both events trusted in ~/.codex/config.toml; hash not verifiable)"
@@ -544,6 +558,10 @@ async function doctor(): Promise<CliResult> {
     }
   }
 
+  const hooks = await hookWiring(repo);
+  if (hooks.broken.length === 0) {
+    checks.push(hooks.wired.length > 0 ? `hooks: wired (${hooks.wired.join(", ")})` : "hooks: off");
+  }
   if (inHub) {
     let filesHealthy = true;
     for (const name of ["IDENTITY.md", "AGENTS.md", "CLAUDE.md", "OWNER.md"]) {
@@ -561,46 +579,16 @@ async function doctor(): Promise<CliResult> {
       issues.push({ component: "hub", fix: hubFix, message: `missing Hub registry: ${registry}` });
     }
 
-    let hooksHealthy = true;
-    for (const path of [
-      join(repo, ".claude", "hooks", "maestro-record.ts"),
-      join(repo, ".codex", "hooks", "maestro-record.ts"),
-    ]) {
-      if (!existsSync(path)) {
-        hooksHealthy = false;
-        issues.push({ component: "hub", fix: hubFix, message: `missing Hub hook: ${path}` });
-      }
+    for (const message of hooks.broken) {
+      issues.push({ component: "hub", fix: "remove the maestro-record hook entry from that file", message });
     }
-    for (const path of [
-      join(repo, ".claude", "settings.json"),
-      join(repo, ".codex", "hooks.json"),
-    ]) {
-      const settings = await readJsonObject(path);
-      if (!settings || !JSON.stringify(settings).includes("maestro-record.ts")) {
-        hooksHealthy = false;
-        issues.push({
-          component: "hub",
-          fix: hubFix,
-          message: `missing Hub hook settings: ${path}`,
-        });
-      }
-    }
-    if (hooksHealthy) checks.push("Hub hooks: ok");
   } else {
-    const wiringPaths = [
-      join(repo, ".claude", "hooks", "maestro-record.ts"),
-      join(repo, ".codex", "hooks", "maestro-record.ts"),
-    ];
-    for (const path of wiringPaths) {
-      if (!existsSync(path)) {
-        issues.push({ component: "wiring", fix: "run maestro install", message: `missing hook: ${path}` });
-      }
-    }
-    for (const path of [join(repo, ".claude", "settings.json"), join(repo, ".codex", "hooks.json")]) {
-      const settings = await readJsonObject(path);
-      if (!settings || !JSON.stringify(settings).includes("maestro-record.ts")) {
-        issues.push({ component: "wiring", fix: "run maestro install", message: `missing managed settings in ${path}` });
-      }
+    for (const message of hooks.broken) {
+      issues.push({
+        component: "wiring",
+        fix: "run maestro install --hooks to restore the hook, or maestro uninstall to remove the wiring",
+        message,
+      });
     }
     const policy = await readJsonObject(join(repo, ".maestro", "config"));
     const ignore = join(repo, ".maestro", ".gitignore");
@@ -611,7 +599,7 @@ async function doctor(): Promise<CliResult> {
       issues.push({ component: "wiring", fix: "run maestro install", message: "missing managed .maestro/.gitignore block" });
     }
     if (!issues.some((issue) => issue.component === "wiring")) checks.push("wiring: ok");
-    checks.push(await codexTrustCheck(repo, home));
+    if (hooks.wired.includes("codex")) checks.push(await codexTrustCheck(repo, home));
   }
   const hubRoot = inHub ? repo : join(home, "maestro");
   const hubSettings = await readJsonObject(join(hubRoot, ".claude", "settings.json"));
@@ -717,12 +705,12 @@ async function uninstall(): Promise<CliResult> {
   removed.push(...await retireAgentFiles(agentDirectories(homeDirectory())));
   const leftovers = await retireSlpFiles(homeDirectory(), repo);
   removed.push(...leftovers.retired);
-  if (await forgetRepository(homeDirectory(), repo)) removed.push(`${repo} registry line`);
   return {
     data: { removed },
     text: (removed.length > 0
       ? `maestro uninstall removed ${removed.length} managed item${removed.length === 1 ? "" : "s"}`
       : "maestro uninstall: no changes") +
+      "\nkept: the store, .maestro/config, .maestro/.gitignore and the Hub registry line" +
       leftovers.lines.map((line) => `\n${line}`).join(""),
   };
 }
@@ -738,7 +726,7 @@ export const lifecyclePlugin: BuiltInPlugin = {
     );
     context.effect(() =>
       context.cli.register("uninstall", () => uninstall(), {
-        description: "Remove Maestro-managed wiring from the current repository; to drop a repository from the Hub registry only, run maestro hub forget <path>.",
+        description: "Remove the Maestro hook wiring from the current repository; the store, the plugin config and the Hub registry line stay (maestro hub forget <path> drops the registry line).",
       })
     );
     context.effect(() =>
