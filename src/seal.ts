@@ -238,12 +238,12 @@ const sha256 = (b: Buffer | string) => createHash("sha256").update(b).digest();
 /** What a wrap authenticates besides K: both keys, the whole file but the wraps (core, then body), and the pack id; fixed-size parts first. */
 const wrapAad = (S: Buffer, R: Buffer, core: string, box: Buffer, pack: string) => Buffer.concat([Buffer.from(WRAP_INFO), S, R, sha256(core), sha256(box), Buffer.from(pack)]);
 
-/** The sealed text of data, readable by each key in to (public key lines). */
-export function seal(data: Buffer, preamble: string, pack: string, me: Me, to: string[]): string {
+/** The sealed text of data, readable by each key in to (public key lines); file names an attachment, relative to its pack. */
+export function seal(data: Buffer, preamble: string, pack: string, me: Me, to: string[], file?: string): string {
   const K = randomBytes(32);
   const keys = [...new Set(to)];
   const head = (wraps: string[]) =>
-    `${preamble.replace(/\r\n/g, "\n").trimEnd()}\n\n${[BEGIN, "version: 1", `pack: ${pack}`, `from: ${me.pub}`, ...keys.map((k, i) => `to: ${k}${wraps[i] ?? ""}`)].join("\n")}\n\n`;
+    `${preamble.replace(/\r\n/g, "\n").trimEnd()}\n\n${[BEGIN, "version: 1", `pack: ${pack}`, ...(file === undefined ? [] : [`file: ${file}`]), `from: ${me.pub}`, ...keys.map((k, i) => `to: ${k}${wraps[i] ?? ""}`)].join("\n")}\n\n`;
   const core = head([]);
   const box = gcm(K, data, Buffer.from(core));
   const S = parseKey(me.pub, "public", "", "");
@@ -254,7 +254,7 @@ export function seal(data: Buffer, preamble: string, pack: string, me: Me, to: s
   return head(wraps) + box.toString("base64").match(/.{1,64}/g)!.join("\n") + "\n" + END + "\n";
 }
 
-export type Opened = { pack: string; from: string; to: string[]; data: Buffer };
+export type Opened = { pack: string; file?: string; from: string; to: string[]; data: Buffer };
 
 const canonical = (b64: string): Buffer | null => {
   const b = Buffer.from(b64, "base64");
@@ -277,9 +277,10 @@ export function unseal(raw: string, me: Me, label: string): Opened {
     if (v.length !== 1) throw damaged(`has ${v.length} "${k}" lines in its header`);
     return v[0]!;
   };
-  if (fields.some((f) => !/^(version|pack|from|to): /.test(f))) throw damaged("has a header line maestro does not know");
+  if (fields.some((f) => !/^(version|pack|file|from|to): /.test(f))) throw damaged("has a header line maestro does not know");
   if (one("version") !== "1") throw new Fail(`${label} is sealed in a format this maestro does not read`, "update maestro: run the install line again");
   const pack = one("pack");
+  const file = fields.some((f) => f.startsWith("file: ")) ? one("file") : undefined;
   const from = parsePublic(one("from"), `the sender key of ${label}`, "it was changed after it was sealed, or damaged on the way; nothing was read from it", 1);
   const to = fields.filter((f) => f.startsWith("to: ")).map((f) => f.slice(4).split(" "));
   if (!to.length || to.some((t) => t.length !== 2)) throw damaged("has a broken recipient line");
@@ -301,5 +302,5 @@ export function unseal(raw: string, me: Me, label: string): Opened {
   if (!K) throw damaged("was not sealed by the key it names as its sender, or was changed after it was sealed");
   const data = ungcm(K, box, Buffer.from(core));
   if (!data) throw damaged("fails its integrity check");
-  return { pack, from, to: to.map((t) => t[0]!), data };
+  return { pack, ...(file === undefined ? {} : { file }), from, to: to.map((t) => t[0]!), data };
 }

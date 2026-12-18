@@ -766,3 +766,56 @@ test("the preamble asks for nothing but maestro, and says what to do when it is 
   expect(made).toHaveLength(3);
   expect(made[2]).toContain("setup");
 }, 60000);
+
+
+test("a sealed attachment is bound to its name, and one the Return names must be there (review N2)", () => {
+  const m = owner();
+  const enc = ok(run(["pack", "rb", "--item", "1", "--to", "cloud"], m.repo, m.home));
+  const cloudHome = join(m.root, "cloud-home");
+  mkdirSync(cloudHome);
+  const cloud = (args: string[], cwd: string) => run(args, cwd, cloudHome, { MAESTRO_KEY: m.cloudSecret });
+  const ws = join(m.root, "ws");
+  mkdirSync(ws);
+  const there = join(ws, basename(enc));
+  copyFileSync(enc, there);
+  const open = ok(cloud(["open", there], ws));
+  fillReturn(open, [
+    { op: "artifact.new", kind: "investigation", title: "a-file", for: 1, file: "a.txt" },
+    { op: "artifact.new", kind: "investigation", title: "b-file", for: 1, file: "b.txt" },
+  ]);
+  writeFileSync(join(ws, "a.txt"), "content of A");
+  const missing = cloud(["seal", open], ws);
+  expect(missing.code).toBe(1);
+  expect(missing.err).toContain("b.txt");
+  expect(existsSync(open)).toBe(true);
+  expect(read(there)).toBe(read(enc));
+  writeFileSync(join(ws, "b.txt"), "content of B");
+  ok(cloud(["seal", open], ws));
+
+  const before = read(join(m.dir, "tracker.log"));
+  const back = join(m.root, "back");
+  mkdirSync(back);
+  copyFileSync(there, join(back, basename(there)));
+  copyFileSync(join(ws, "a.txt.enc"), join(back, "b.txt.enc"));
+  copyFileSync(join(ws, "b.txt.enc"), join(back, "a.txt.enc"));
+  const swapped = run(["unpack", join(back, basename(there))], m.repo, m.home);
+  expect(swapped.code).toBe(1);
+  expect(swapped.err).toContain("a.txt.enc");
+  unlinkSync(join(back, "a.txt.enc"));
+  unlinkSync(join(back, "b.txt.enc"));
+  copyFileSync(join(ws, "a.txt.enc"), join(back, "a.txt.enc"));
+  const gone = run(["unpack", join(back, basename(there))], m.repo, m.home);
+  expect(gone.code).toBe(1);
+  expect(gone.err).toContain("b.txt");
+  expect(read(join(m.dir, "tracker.log"))).toBe(before);
+
+  copyFileSync(join(ws, "b.txt.enc"), join(back, "b.txt.enc"));
+  ok(run(["unpack", join(back, basename(there))], m.repo, m.home));
+  const arts = logLines(join(m.dir, "tracker.log")).filter((l) => l.op === "artifact.new" && l.title !== undefined && String(l.title).endsWith("-file"));
+  const content = (title: string) => {
+    const path = ok(run(["show", String(arts.find((a) => a.title === title)!.id)], m.repo, m.home)).match(/^path: (.+)$/m)![1]!;
+    return readdirSync(path).filter((f) => f !== "index.md").map((f) => read(join(path, f)));
+  };
+  expect(content("a-file")).toEqual(["content of A"]);
+  expect(content("b-file")).toEqual(["content of B"]);
+}, 60000);

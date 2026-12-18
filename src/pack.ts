@@ -305,7 +305,7 @@ export function cmdSeal(file: string, cwd: string): string {
     const f = (v as Record<string, unknown> | null)?.file;
     if (typeof f === "string" && f) {
       const rel = f.replace(/\\/g, "/");
-      if (isAbsolute(rel) || /^[a-zA-Z]:/.test(rel) || rel.split("/").some((p) => p === "" || p === ".."))
+      if (isAbsolute(rel) || /^[a-zA-Z]:/.test(rel) || rel.split("/").some((p) => p === "" || p === "..") || /[\x00-\x1f\x7f]/.test(rel))
         throw new Fail(`${path}:${no}: "file" must be a path relative to the pack and inside its folder`, "fix that line and seal again; nothing was sealed");
       files.push(rel);
     }
@@ -319,19 +319,17 @@ export function cmdSeal(file: string, cwd: string): string {
   const present: string[] = [];
   for (const rel of [...new Set(files)]) {
     const src = join(dir, rel);
-    if (!existsSync(src)) {
-      process.stderr.write(`maestro: ${rel} is named in the Return but is not beside ${path}; it stays behind\n`);
-      continue;
-    }
+    if (!existsSync(src)) throw new Fail(`${rel} is named in the Return but is not beside ${path}`, "put it there, or take that line out of the Return, and seal again; nothing was sealed");
     noLink(src, "read a file to seal");
     noLink(src + ".enc", "write a sealed file");
-    present.push(src);
+    present.push(rel);
   }
   const ignore = join(dir, ".gitignore");
   noLink(ignore, "write .gitignore");
   const out: string[] = [];
-  for (const src of present) {
-    writeFileSync(src + ".enc", seal(readFileSync(src), attachmentNote(id), id, me, to));
+  for (const rel of present) {
+    const src = join(dir, rel);
+    writeFileSync(src + ".enc", seal(readFileSync(src), attachmentNote(id), id, me, to, rel));
     out.push(src + ".enc");
   }
   // in a .maestro-pack/ the pack commit made, `git add .` must not pick up the readable originals beside their .enc
@@ -521,7 +519,7 @@ function unsealed(src: Source): Source {
     if (!files.has(rel) && src.has(rel + ".enc")) {
       const label = `${src.label}: ${rel}.enc`;
       const f = unseal(src.read(rel + ".enc").toString("utf8"), me, label);
-      if (f.pack !== o.pack || f.from !== o.from) throw new Fail(`${label} was not sealed with pack ${o.pack} by the same key`, "nothing was applied; ask for the return again");
+      if (f.pack !== o.pack || f.from !== o.from || f.file !== rel) throw new Fail(`${label} was not sealed as ${rel} of pack ${o.pack} by the same key`, "nothing was applied; ask for the return again");
       files.set(rel, f.data);
     }
     return files.get(rel);
@@ -594,7 +592,9 @@ export function cmdUnpack(base: Store, file: string | undefined, ref: string | u
   const carried = new Map<Pack, number[]>();
   for (const p of todo) {
     carried.set(p, checkOrigin(p));
-    for (const step of plan(p.lines, trackerState(p.store, p.topic), p.source.label, p.id, carried.get(p)!)) if (step.want?.file !== undefined) p.source.has(step.want.file);
+    for (const step of plan(p.lines, trackerState(p.store, p.topic), p.source.label, p.id, carried.get(p)!))
+      if (step.want?.file !== undefined && !p.source.has(step.want.file) && p.source.sealed)
+        throw new Fail(`${p.source.label}: ${step.want.file}.enc, which its Return names, is not beside it`, "a sealed return comes back with every file it names; nothing was applied");
   }
   for (const why of skipped) process.stderr.write(`maestro: skipped ${why}\n`);
 
