@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { existsSync, mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fixture, initRepo, run, ok, read, logLines, git, spawnArgs } from "./helpers.ts";
+import { fixture, initRepo, run, ok, read, logLines, git, spawnArgs, PRINT_CWD } from "./helpers.ts";
 
 test("a linked worktree resolves to the main checkout's store, and check runs in the worktree", () => {
   const { home, repo } = fixture();
@@ -17,7 +17,7 @@ test("a linked worktree resolves to the main checkout's store, and check runs in
   expect(read(join(home, "maestro", "stores")).trim()).toBe(repo);
   ok(run(["item", "add", "x", "--topic", "wt"], wt, home));
 
-  const r = run(["check", "1", "pwd", "--topic", "wt"], wt, home);
+  const r = run(["check", "1", PRINT_CWD, "--topic", "wt"], wt, home);
   expect(r.code).toBe(0);
   expect(r.out.trim()).toBe(wt);
   const check = logLines(join(repo, ".maestro", "topic", "wt", "tracker.log")).find((l) => l.op === "check");

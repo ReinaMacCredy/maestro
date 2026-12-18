@@ -19,6 +19,11 @@ function underTmp(path: string): boolean {
 
 export type Run = { code: number; out: string; err: string };
 
+/** Check commands that mean the same under sh and cmd.exe. */
+export const PRINT_CWD = 'bun -e "console.log(process.cwd())"';
+export const FAIL_3 = `bun -e "console.log('failing here'); process.exit(3)"`;
+export const PASS = "bun --version";
+
 export type Fixture = { root: string; home: string; repo: string };
 
 export function git(cwd: string, ...args: string[]): string {

@@ -82,13 +82,13 @@ function repoStore(f: Fixture): string {
   return f.repo;
 }
 
-/** Every file under dir with its size and mtime, to prove nothing changed; Bun's own transpiler cache under HOME/Library is not the script's doing. */
+/** Every file under dir with its size and mtime, to prove nothing changed; Bun's own transpiler cache (HOME/Library on macOS, HOME/.bun on Windows) is not the script's doing. */
 function snapshot(dir: string): string[] {
   const out: string[] = [];
   const walk = (d: string) => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const p = join(d, e.name);
-      if (e.name === "Library") continue;
+      if (e.name === "Library" || e.name === ".bun") continue;
       if (e.isDirectory()) walk(p);
       else {
         const s = statSync(p);
