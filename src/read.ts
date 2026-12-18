@@ -9,8 +9,8 @@ function trackers(store: Store): State[] {
   return topics(store).flatMap((t) => replay(t, readLog(topicDir(store, t))) ?? []);
 }
 
-export function cmdQueue(reader: string): string {
-  const stores = allStores();
+export function cmdQueue(current: Store, reader: string): string {
+  const stores = allStores(current);
   const lines: string[] = [];
   const isReader = (r: string | undefined) => r?.toLowerCase() === reader.toLowerCase();
   for (const store of stores) {
@@ -101,7 +101,7 @@ export function expand(pattern: string): string[] {
   return paths;
 }
 
-export function cmdSearch(query: string, limit: number): string {
+export function cmdSearch(current: Store, query: string, limit: number): string {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hits: Hit[] = [];
   const fileHit = (from: string, path: string, label?: string) => {
@@ -111,11 +111,17 @@ export function cmdSearch(query: string, limit: number): string {
     const parsed = parseHeader(text);
     hits.push({ from, label: label ?? parsed?.fields.id ?? basename(path), text: titleOf(parsed?.body ?? text) || basename(path), path, count: n });
   };
-  for (const store of allStores()) {
+  for (const store of allStores(current)) {
     for (const t of topics(store)) {
       const s = scanTopic(store, t);
       if (s.tracker && existsSync(join(s.dir, "tracker.md"))) fileHit(store.name, join(s.dir, "tracker.md"));
       for (const a of s.artifacts) fileHit(store.name, a.file);
+      // Folders that predate maestro hold documents with no header; they stay findable until the owner sweeps them.
+      for (const name of s.unregistered) {
+        const path = join(s.dir, name);
+        const inside = lstatSync(path).isDirectory() ? readdirSync(path, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(name, e.name)) : [name];
+        for (const rel of inside) if (/\.(md|txt|html)$/i.test(rel)) fileHit(`${store.name}/unregistered`, join(s.dir, rel), `${t}/${rel.split(sep).join("/")}`);
+      }
     }
     const old = join(store.dir, "old");
     const exports = existsSync(old) ? [...mdFiles(old), ...readdirSync(old, { withFileTypes: true }).filter((e) => e.isDirectory()).flatMap((e) => mdFiles(join(old, e.name)))] : [];
@@ -164,7 +170,7 @@ function notWaited(store: Store, list: Artifact[]): number {
 
 export function cmdSweep(current: Store, topic: string | undefined, all: boolean): string {
   const out: string[] = [];
-  for (const store of all ? allStores() : [current]) {
+  for (const store of all ? allStores(current) : [current]) {
     out.push(`${store.name}: ${store.dir}`);
     const names = topic ? [topic] : topics(store);
     if (topic && !existsSync(topicDir(store, topic))) {

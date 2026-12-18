@@ -135,7 +135,7 @@ export async function main(argv: string[]): Promise<number> {
         out(cmdRefresh(store, p[0], p[1], by));
         return 0;
       case "queue":
-        out(cmdQueue(str("reader") ?? "Reina"));
+        out(cmdQueue(store, str("reader") ?? "Reina"));
         return 0;
       case "show":
         out(cmdShow(store, p[0] && !/^a\d{6}-/.test(p[0]) ? topicSlug(p[0]) : p[0]));
@@ -143,7 +143,7 @@ export async function main(argv: string[]): Promise<number> {
       case "search": {
         const limit = Number(str("limit") ?? 20);
         if (!p.length || !Number.isInteger(limit) || limit < 1) throw new Fail("search needs words", 'maestro search "<words>" [--limit <n>]', 2);
-        out(cmdSearch(p.join(" "), limit));
+        out(cmdSearch(store, p.join(" "), limit));
         return 0;
       }
       case "sweep":

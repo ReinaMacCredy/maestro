@@ -72,14 +72,15 @@ export function register(store: Store): void {
   appendFileSync(file, store.owner + "\n");
 }
 
-/** Every listed store that still exists (dropping the others from the file), plus the home store when it has topics. */
-export function allStores(): Store[] {
+/** Every listed store that still exists (dropping the others from the file), plus the home store when it has topics, plus the caller's own store when nothing has registered it yet. */
+export function allStores(current?: Store): Store[] {
   const file = storesFile();
   const listed = existsSync(file) ? [...new Set(readFileSync(file, "utf8").split("\n").filter(Boolean))] : [];
   const alive = listed.filter((p) => existsSync(p));
   if (alive.length !== listed.length) writeAtomic(file, alive.map((p) => p + "\n").join(""));
   const stores: Store[] = alive.map((owner) => ({ dir: join(owner, ".maestro"), owner, name: basename(owner), checkout: null }));
   if (existsSync(join(home(), "maestro", "topic"))) stores.push(homeStore());
+  if (current && existsSync(current.dir) && !stores.some((s) => s.dir === current.dir)) stores.unshift(current);
   return stores;
 }
 

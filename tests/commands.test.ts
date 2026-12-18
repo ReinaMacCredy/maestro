@@ -149,8 +149,18 @@ test("search reads artifacts, trackers, old exports and sources, every word must
   mkdirSync(mem, { recursive: true });
   writeFileSync(join(mem, "note.md"), "# PC notes\nwindows flicker seen\n");
   writeFileSync(join(home, "maestro", "sources"), join(root, "claude", "*", "memory") + "\n");
+  const legacy = join(repo, ".maestro", "topic", "legacy");
+  mkdirSync(join(legacy, "sub", "deep"), { recursive: true });
+  mkdirSync(join(legacy, "scratch"));
+  writeFileSync(join(legacy, "NOTES.md"), "# Old notes\nwindows flicker in a folder with no header\n");
+  writeFileSync(join(legacy, "sub", "REPORT.txt"), "windows flicker one level down\n");
+  writeFileSync(join(legacy, "sub", "deep", "too-deep.md"), "windows flicker too deep\n");
+  writeFileSync(join(legacy, "scratch", "junk.md"), "windows flicker in scratch\n");
 
   const out = ok(run(["search", "FLICKER windows"], repo, home)).split("\n");
+  expect(out.some((l) => l.includes("/unregistered") && l.includes("legacy/NOTES.md") && l.includes("Old notes"))).toBe(true);
+  expect(out.some((l) => l.includes("legacy/sub/REPORT.txt"))).toBe(true);
+  expect(out.some((l) => l.includes("too-deep") || l.includes("junk.md"))).toBe(false);
   expect(out[0]).toContain(idOf(a));
   expect(out.some((l) => l.includes(idOf(b)))).toBe(true);
   expect(out.filter((l) => l.includes("work.md:")).length).toBe(5);
@@ -159,4 +169,15 @@ test("search reads artifacts, trackers, old exports and sources, every word must
   expect(out.some((l) => l.includes("unrelated"))).toBe(false);
   expect(ok(run(["search", "flicker", "--limit", "2"], repo, home)).split("\n").length).toBe(2);
   expect(ok(run(["search", "zzz"], repo, home))).toBe('no match for "zzz"');
+});
+
+test("search and queue read the current store before anything was written there", () => {
+  const { home, repo } = fixture();
+  const legacy = join(repo, ".maestro", "topic", "legacy");
+  mkdirSync(legacy, { recursive: true });
+  writeFileSync(join(legacy, "NOTES.md"), "# Old notes\nkeyboard shortcut research\n");
+  writeFileSync(join(legacy, "a261218-abcd-report.md"), "---\nid: a261218-abcd\nkind: report\nlife: ephemeral\nreader: Reina\nserves: legacy\nstatus: waiting\ncreated: 2026-12-18\n---\n# hand-made report\n");
+  expect(ok(run(["search", "keyboard shortcut"], repo, home))).toContain("legacy/NOTES.md");
+  expect(ok(run(["queue"], repo, home))).toContain("a261218-abcd");
+  expect(existsSync(join(home, "maestro", "stores"))).toBe(false);
 });
