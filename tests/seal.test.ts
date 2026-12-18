@@ -830,3 +830,51 @@ test("maestro check does not hand MAESTRO_KEY to the command it runs (review N3)
   expect(read(join(m.dir, "tracker.log"))).toContain("undefined Reina");
   expectNoLeak(m.root, [m.cloudSecret], [], []);
 }, 60000);
+
+
+test("unpack applies only a return sealed by a machine the pack was sent to, not one the owner opened and sealed again (review 2, A)", () => {
+  const m = owner();
+  const encA = ok(run(["pack", "rb", "--item", "1", "--to", "cloud"], m.repo, m.home));
+  const encB = ok(run(["pack", "rb", "--item", "2", "--to", "pc"], m.repo, m.home));
+  const A = parseSealed(read(encA));
+  const B = parseSealed(read(encB));
+  const cloudHome = join(m.root, "cloud-home");
+  mkdirSync(cloudHome);
+  const cloud = (args: string[], cwd: string) => run(args, cwd, cloudHome, { MAESTRO_KEY: m.cloudSecret });
+  const ws = join(m.root, "cloud-ws");
+  mkdirSync(ws);
+  copyFileSync(encA, join(ws, basename(encA)));
+  const openA = ok(cloud(["open", join(ws, basename(encA))], ws));
+
+  // the cloud, sent pack A only, seals a copy that claims pack B
+  const claimB = join(ws, `${B.pack}.open.md`);
+  writeFileSync(claimB, withReturn(read(openA).split(A.pack).join(B.pack), [{ op: "item.state", n: 2, state: "dropped", statement: "the cloud was never sent B" }]));
+  ok(cloud(["seal", claimB], ws));
+  const forged = join(ws, `${B.pack}.md.enc`);
+  const pre = read(forged).slice(0, read(forged).indexOf("-----BEGIN"));
+  expect(pre).not.toContain("To change the report first");
+  expect(pre).toContain("never opened or sealed there");
+  // the owner opens and seals it on its own machine all the same
+  const macWs = join(m.root, "mac-ws");
+  mkdirSync(macWs);
+  copyFileSync(forged, join(macWs, basename(forged)));
+  const macOpen = run(["open", join(macWs, basename(forged))], macWs, m.home);
+  expect(macOpen.err).toContain("(cloud)");
+  ok(run(["seal", macOpen.out.trim()], macWs, m.home));
+  const log = join(m.dir, "tracker.log");
+  const before = read(log);
+  const r = run(["unpack", join(macWs, basename(forged))], m.repo, m.home);
+  expect(r.code).toBe(1);
+  expect(r.err).toContain(`was sealed on this machine, not by a machine pack ${B.pack} was sent to`);
+  expect(read(log)).toBe(before);
+  expect(read(join(m.dir, "tracker.md"))).toMatch(/#2 open/);
+
+  // the machine that did the work may still open and seal its own return again, and that return applies
+  fillReturn(openA, [{ op: "item.note", n: 1, text: "first draft" }]);
+  ok(cloud(["seal", openA], ws));
+  const again = ok(cloud(["open", join(ws, basename(encA))], ws));
+  writeFileSync(again, read(again).replace("first draft", "second draft"));
+  ok(cloud(["seal", again], ws));
+  ok(run(["unpack", join(ws, basename(encA))], m.repo, m.home));
+  expect(read(join(m.dir, "tracker.md"))).toContain("note: second draft");
+}, 60000);

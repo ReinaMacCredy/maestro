@@ -91,7 +91,7 @@ function preamble(file: string, branch: boolean, returned: boolean): string {
   const open = file.replace(/\.md\.enc$/, ".open.md");
   return [
     returned
-      ? `This is a maestro pack with its report filled in, encrypted again for the machine that sent it. On that machine, \`maestro unpack ${branch ? "--branch" : file}\` applies it. To change the report first, follow steps 1, 3 and 4 below.`
+      ? `This is a maestro pack with its report filled in, encrypted again for the machine that sent it. On that machine, \`maestro unpack ${branch ? "--branch" : file}\` applies it as it is; it is never opened or sealed there. The machine that did the work may change the report first with steps 1, 3 and 4 below.`
       : "This is a maestro pack, encrypted: work items from a tracker on another machine, for an agent to do and report back on. Only this note is readable; the rest needs the key of a machine it was sealed for.",
     "",
     "What to do:",
@@ -202,11 +202,12 @@ export function cmdPack(base: Store, topic: string, a: PackArgs, by: string, cwd
   for (const w of suspicious(s, ns, included)) process.stderr.write(w);
   let out = path;
   let sent = text;
-  const keys = me ? [...targets.map((t) => t.key), me.pub] : [];
+  // the keys a return may be sealed by: the machines it was sent to, not this one, whose seal could launder a file a recipient wrote for another pack
+  const keys = targets.map((t) => t.key);
   // logged before the sealed file exists, so no file leaves without the record unpack checks a return against
   update(store, topic, by, () => [{ op: "pack", id, items: ns, ...(me ? { to: targets.map((t) => t.name), keys } : {}) }]);
   if (me) {
-    sent = seal(Buffer.from(text), preamble(branch ? rel : basename(path) + ".enc", branch, false), id, me, keys);
+    sent = seal(Buffer.from(text), preamble(branch ? rel : basename(path) + ".enc", branch, false), id, me, [...keys, me.pub]);
     out = path + ".enc";
     writeFileSync(out, sent);
   }
@@ -342,7 +343,7 @@ export function cmdSeal(file: string, cwd: string): string {
 }
 
 type Line = { no: number; raw: string };
-type Source = { label: string; text: string; sealed?: { by: string; pack: string }; has(rel: string): boolean; copy(rel: string, dest: string): void; read(rel: string): Buffer };
+type Source = { label: string; text: string; sealed?: { by: string; pack: string; here: boolean }; has(rel: string): boolean; copy(rel: string, dest: string): void; read(rel: string): Buffer };
 type Want = { kind: string; title: string; for?: number; body?: string; file?: string };
 type Step = { body: Body; want?: Want };
 type Pack = { id: string; topic: string; store: Store; source: Source; lines: Line[]; name: string };
@@ -524,7 +525,7 @@ function unsealed(src: Source): Source {
   return {
     label: src.label,
     text: o.data.toString("utf8"),
-    sealed: { by: o.from, pack: o.pack },
+    sealed: { by: o.from, pack: o.pack, here: o.from === me.pub },
     has: (rel) => open(rel) !== undefined,
     copy: (rel, dest) => writeFileSync(dest, open(rel)!),
     read: (rel) => open(rel)!,
@@ -555,6 +556,11 @@ function checkOrigin(p: Pack): number[] {
   const by = p.source.sealed?.by;
   if (sealed && !by) throw new Fail(`pack ${p.id} left sealed, and ${label} is not sealed`, `only a return made with maestro seal on a machine the pack was sealed for is accepted; ${nothing}`);
   if (!sealed && by) throw new Fail(`pack ${p.id} left unsealed, and ${label} is sealed`, `unpack the plain return of that pack; ${nothing}`);
+  if (sealed && by && p.source.sealed!.here && !(sealed.keys as string[]).includes(by))
+    throw new Fail(
+      `${label} was sealed on this machine, not by a machine pack ${p.id} was sent to (${(sealed.to as string[]).join(", ")})`,
+      `a return applies as the machine that did the work sealed it: unpack the file it sent, never one opened and sealed again here, and change the tracker afterwards; ${nothing}`,
+    );
   if (sealed && by && !(sealed.keys as string[]).includes(by))
     throw new Fail(`${label} was sealed by ${by}, which pack ${p.id} was not sealed for`, `it did not come from a machine the pack was sent to; ${nothing}`);
   return record.items as number[];
