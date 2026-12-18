@@ -1,16 +1,17 @@
 # Maestro documentation site
 
-The Starlight site renders `mermaid` fences during `astro build` with
-`rehype-mermaid` and the `inline-svg` strategy. The generated HTML contains the
-SVG, so the deployed site does not load Mermaid or a CDN at runtime. Diagram
-styles use Starlight color variables and follow its light and dark themes.
+The documentation at https://maestro.maccredyreina.me is an
+[Astro Starlight](https://starlight.astro.build) site. The pages are markdown
+under `src/content/docs/`, and the sidebar in `astro.config.mjs` lists each
+of them.
 
-Builds need Playwright's Chromium binary in addition to the package dependency:
+Build it with Bun:
 
 ```sh
 bun install --frozen-lockfile
-bun x playwright install --with-deps chromium
 bun run build
 ```
 
-CI runners must install Chromium before `bun run build`.
+The output is `dist/`; `bun run dev` serves the site while you edit. CI
+builds the site on every push, and the Pages workflow copies
+`scripts/install.sh` into `public/` before it builds and deploys.

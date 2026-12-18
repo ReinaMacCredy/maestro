@@ -1,251 +1,102 @@
 ---
 title: CLI reference
-description: Every Maestro verb, its subverbs and flags.
+description: The maestro help page, the environment variables and the files maestro reads.
 ---
 
-The live binary is the final source of flag details:
+`maestro help` (also `maestro --help`, `maestro -h`, or `maestro` alone) is the
+whole reference, on one page. This is its output for an owner named `Ada`;
+where it says `Ada`, yours says your owner name.
 
-```sh
-maestro help
-maestro help <verb>
-maestro <verb> --help
+```text
+maestro: artifacts of work done with agents, kept as plain files.
+
+An artifact is a markdown file (or a folder with index.md) whose header says
+what it is: id, kind, life, reader, serves, status. Lists are computed by
+scanning; nothing else is a source.
+  kinds: tracker, ref (living); brief, report, decision, prototype,
+         investigation (ephemeral unless --living)
+  ephemeral: waiting until its reader has acted, then ended with done.
+  living: has an owner and a refreshed date; tracker and ref always are.
+A tracker is one initiative: goals, rules, numbered items, a change log.
+An artifact whose reader is Ada is ended only on Ada's word.
+
+Store: .maestro/ of the main checkout (worktrees share it); outside a
+repository, or with --home, ~/maestro. Topics live in <store>/topic/<slug>/;
+scratch/ in a topic is never read. Ended artifacts go to the Trash.
+
+Commands:
+  maestro new <kind> "<title>" --topic <slug> [--for <n>] [--living]
+      [--reader <who>] [--owner <who>] [--dir] [--from <path>]
+                          create an artifact; prints its path
+  maestro new tracker "<title>" --topic <slug> [--goal "<text>"]...
+  maestro item add "<title>" [--owner <who>] --topic <slug>
+  maestro item note <n> "<text>" --topic <slug>
+  maestro item state <n> <open|doing|waiting|done|dropped>
+      [--statement "<text>"] [--ask "<question>"] [--answer "<text>"]
+      --topic <slug>
+                          done needs a passing check at HEAD, or --statement;
+                          --answer notes the reply to a waiting item's ask
+  maestro rule "<text>" --topic <slug>
+  maestro check <n> "<command>" --topic <slug>
+                          run a command at the checkout root and record it
+  maestro done <id> (--keep <file>... | --nothing)
+  maestro done <topic> --close (--keep <file>... | --nothing)
+  maestro promote <id> [--owner <who>]
+  maestro refresh <id> "<what changed>"
+  maestro queue [--reader <who>]      what waits on Ada (or <who>)
+  maestro overview                    one page of every store: the queue,
+                          initiatives, reference pages, storage; written to
+                          ~/maestro/overview.html, opened from a terminal
+  maestro show [<id>|<topic>]
+  maestro search "<words>" [--limit <n>]
+  maestro sweep [<topic>] [--all]     list what could go; moves nothing
+  maestro pack <topic> [--item <n>]... [--artifact <id>]... [--to <name>]...
+      [--branch] [--plain]
+                          items carried to a machine without the store; --to
+                          encrypts them for that machine (.md.enc); --branch
+                          commits them to .maestro-pack/, with --to or --plain
+  maestro unpack <file> | maestro unpack --branch [<ref>]
+                          apply the Return block of a pack that came back
+  maestro key [add <name> <public key> | new <name>]   keys and recipients
+  maestro open <file.md.enc> | maestro seal <file.open.md>
+                          read a sealed pack; encrypt it back for its sender
+  maestro migrate [--apply] [--all] [--since YYYY-MM-DD]
+                          from an old install: its SQLite store into files,
+                          its hooks, skills and runtime to the Trash; prints
+                          what it would do unless --apply
+
+--topic may be left out inside a topic folder. Every command takes --home
+and --by <who> (default $MAESTRO_BY, else user@host).
 ```
 
-`maestro help` lists every verb the running binary registers. A trailing `*`
-marks a verb that runs under `MAESTRO_READ_ONLY=1`; on a root verb it means at
-least one subverb does. Every verb accepts `--json`, which prints one compact
-JSON success envelope; a failure prints the JSON error envelope on stderr.
+## Environment variables
 
-## Work
+| Variable | Read by | What it does |
+|---|---|---|
+| `MAESTRO_OWNER` | maestro | The owner's name. Without it, the first non-blank line of `~/maestro/owner`, else the login name. |
+| `MAESTRO_BY` | maestro | Who is acting, recorded in the tracker's log. `--by <who>` takes precedence; without either, `user@host`. |
+| `MAESTRO_KEY` | maestro | This environment's private key line, made by `maestro key new <name>` on the owner's machine, for an environment that keeps no files. When set, no key file is read or written. |
+| `MAESTRO_TRASH` | maestro | A folder that ended artifacts go to instead of the system's Trash. |
+| `MAESTRO_REF` | `install.sh`, `install.ps1` | A branch or tag to install instead of the newest release. |
+| `MAESTRO_SOURCE_DIR` | `install.sh` | Where the checkout lives. Default `~/.maestro/source`. |
+| `MAESTRO_REPO` | `install.sh`, `install.ps1` | The git URL to install from. Default the GitHub repository. |
 
-### `work`
+## Files
 
-```sh
-maestro work add "<title>" [--parent <id>] [--acceptance "<condition>"] [--authority "<text>"] [--check "<command>"]
-maestro work note <id> "<text>" [--file <path>]
-maestro work note <id> --state "<text>" --next "<text>" [--avoid "<text>"]
-maestro work note <id> --failed "<text>"
-maestro work note <id> --authority "<text>"
-maestro work done <id>
-maestro work done <id> --check "<command>" [--check "<command>"]... [--proof "<text>"]
-maestro work done <id> --proof "<text>"
-maestro work show <id> [--notes <n>|all]
-maestro work list [--all] [--parent <id>]
-maestro work cancel <id> --reason "<why>"
-```
+| Path | What it holds |
+|---|---|
+| `.maestro/topic/<slug>/` | A topic of a repository's store, in its main checkout. |
+| `.maestro/old/` | What `maestro migrate` wrote from an old SQLite store. |
+| `.maestro-pack/` | Packs committed on a branch by `maestro pack --branch`. |
+| `~/maestro/` | The home store, used outside a repository or with `--home`. |
+| `~/maestro/owner` | The owner's name, on its first non-blank line. |
+| `~/maestro/key` | This machine's private key, made on first use. |
+| `~/maestro/recipients` | The machines added with `maestro key add` or `maestro key new`, one `<name> <public key>` a line. |
+| `~/maestro/overview.html` | The page `maestro overview` writes. |
+| `~/.maestro/source` | The checkout `install.sh` keeps. |
 
-- `add` creates an open work item, worked on directly; work has no kind and
-  no start step. `--authority` records what the owner allows on the item and is
-  also written as an authority note. `--check` runs the command once in the
-  repository root and stores it with its exit code as the item's stated check;
-  a command that cannot run (exit 126 or 127) is not stored.
-- `note` appends a note without changing state; `--file` reads the body from a
-  file.
-- `note` takes one form per call. `--state` with `--next`, and `--avoid` when
-  something must not be repeated, records a checkpoint, the resume source
-  `work show` prints; `--failed` records an attempt that did not work and why;
-  `--authority` sets the item's authority.
-- `done` completes an open item. `--check` runs the
-  command in the repository root and records its exit code, duration, commit
-  and whether the tree was clean; a failing check leaves the item open, records
-  a failed note and prints `<id> stays open: check exited N`, and from the
-  third failed note on one item adds `stop and report to the owner before
-  another attempt`. `--check` can be given several times: the checks run in
-  order, the first that fails stops the close and counts as one failed
-  attempt, and when all pass each is recorded. `--proof` records text when
-  no command can show it; after a failed check it is stamped `text after a
-  failed check`. Beside `--check` it is recorded as the closer's statement,
-  apart from the checks, and the label stays the checks' grade.
-  With neither flag, `done` runs the check stated at add. With
-  `policy-proof` on, a check, a text or a stated check is required.
-- `show` prints one item with its acceptance, authority (`none recorded: ask
-  before editing` when none is recorded), proof, checkpoint, children, failed
-  checks, the last five notes, and how to close it. A close with checks prints
-  them under `checks (run by maestro):` and the closer's text under
-  `statement (the closer's own words):`; in JSON they are `checks` and
-  `statement`.
-- `list` prints open items with the gate that holds each parent, then one line
-  counting done and cancelled items. `--all` lists every item;
-  `--parent <id>` lists one item's children in every state. JSON:
-  `{ works: [...], counts: { open, done, cancelled } }`.
-- `cancel` closes open work and its open descendants with
-  a recorded reason.
-- `verdict` and `review` are retired. A verdict an earlier release recorded
-  stays on the item: `show` prints it on a `verdict:` line, the label gains
-  `; reviewed PASS|FAIL|PARTIAL`, and the JSON keeps `verdict`,
-  `verdictText` and `verdictAt`. A closed child that carries FAIL (a fail
-  verdict, or a failed check with no pass verdict) holds its parent open while
-  `policy-breakdown` is on.
-- Blockers are retired; order work with `--parent` or with the next line of a
-  checkpoint. Every open child holds its parent while `policy-breakdown` is on.
+## Releases
 
-### `decision`
-
-```sh
-maestro decision add "<text>" [--rationale "<why>"] [--work <id>] [--supersedes <id>] [--parent <id>] [--dissent "<view>"]
-maestro decision draft "<text>" [--rationale "<why>"] [--work <id>] [--supersedes <id>] [--parent <id>] [--dissent "<view>"]
-maestro decision draft <id> "<replacement text>"
-maestro decision lock <id> [--dissent "<view>"]
-maestro decision withdraw <id> [--reason "<why>"]
-maestro decision show <id> [--wide]
-maestro decision list [--all] [--state <state>] [--work <id>]
-```
-
-- `add` records a decision and locks it in one command.
-- `draft` creates or edits a decision that waits on the owner; the session
-  brief and `maestro brief` list it. `lock` locks it; `withdraw` drops a
-  waiting decision that will not be locked.
-- `--supersedes` replaces a locked decision. Supersession takes effect when the
-  replacement is locked.
-- `list` prints the 20 most recently updated decisions, newest first, with the
-  total. `--all` lists every decision in id order; `--state` lists every
-  decision in one state (`waiting`, `locked`, `superseded` or `withdrawn`);
-  `--work` lists the ones linked to one item.
-
-### `topic`
-
-```sh
-maestro topic path <slug>
-maestro topic open <slug> [--work <work-id>]...
-maestro topic check <slug> [--final]
-maestro topic close <slug>
-maestro topic show <slug>
-maestro topic list [--open]
-```
-
-`path` creates `.maestro/topic/<slug>` and prints its absolute path, the place
-for files an agent makes while discussing or researching a topic (demos,
-reports, notes, captures). The folder is outside Git. `list` prints one line
-per topic with its file count.
-
-- `open` scaffolds `SPEC.md` and `VERIFY.md` under
-  `.maestro/topic/<slug>`, never over a file, records the topic as open and
-  links the named work items. It is for high-risk scope, coordinated writers
-  or the user's ask.
-- `check` fails only when a SPEC unit has no VERIFY row; `--final` also fails
-  when a row has no result.
-- A topic closes itself when `work done` closes the last open item linked
-  to it; VERIFY rows with no result are reported, not blocking. `close`
-  snapshots `SPEC.md`, `VERIFY.md`, `NOTES.md` and `DECISIONS.md` into the
-  store and closes the topic by hand; the folder stays.
-- `show` prints `SPEC.md`, `VERIFY.md` and `DECISIONS.md`, the topic's other
-  files, linked work and decisions.
-- `list` prints every topic in slug order with its file count, and the state
-  and work of each recorded topic; `--open` lists only the open ones.
-- `NOTES.md` in a topic folder is a free file nobody renders. The resume
-  source is the checkpoint on the work item, written with
-  `maestro work note <id> --state "<text>" --next "<text>"` and read with
-  `maestro work show <id>`.
-
-### Corrections to maestro
-
-A correction to maestro itself, to a recipe, rule, template or skill, is a
-finding in the session report; the owner decides whether it becomes work in
-the maestro repository.
-
-### `search`
-
-```sh
-maestro search "<query>" [--limit <n>] [--local]
-```
-
-Searches work (title, acceptance and proof), work notes, decisions and active
-memory facts in the project store, then
-the Hub at `~/maestro`; Hub hits carry `store: hub` (`[hub]` in text).
-`--limit` bounds the combined list, project hits first. A Hub that exists
-but cannot be read fails the search with `HUB_UNAVAILABLE`; `--local` skips
-the Hub and searches this store only.
-
-### Glossary
-
-The glossary is retired; define a word where it is used. `maestro search`
-finds a word in the work, notes and decisions that use it.
-
-### `memory`
-
-Global memory lives in the Hub store at `~/maestro`. Every memory verb works
-from any cwd: `list` and `show` read the Hub store directly, and `ingest`,
-`retract` and `render` run through the Hub's own CLI when the current store is
-not the Hub (`--from` and `--out` paths resolve against your cwd). A missing Hub
-store fails with `HUB_UNAVAILABLE`. `maestro doctor` counts buffer facts the
-next ingest would promote.
-
-- `ingest [--dry-run] [--from <dir>]` promotes buffer facts (Claude
-  auto-memory, Codex memories) through supersession, dedup and evidence gates.
-  A fact whose slug is shaped like a generated fact id (`m1`, `m12`) is refused,
-  so a slug never shadows another fact's id.
-- `list [--all]` and `show <id-or-slug>` read facts; `--all` includes
-  superseded and retracted ones.
-- `retract <id-or-slug> --reason <why>` retires a fact so the buffers can never
-  promote it again.
-- `render [--check] [--force] [--out <path>]` writes `~/maestro/MEMORY.md`
-  from the store and refuses to overwrite a hand edit.
-
-## Observation
-
-### Attention signals
-
-Attention signals are printed where they apply: the session brief prints
-`<id> waits on the owner: <text>` for a waiting decision, and a failing
-`maestro work done <id> --check` prints `<id> stays open: check exited N`,
-adding `stop and report to the owner before another attempt` from the third
-failed note on one item. Nothing runs a watcher.
-
-### `brief`
-
-`maestro brief` lists the decisions that wait on the owner in every
-registered repository without changing their stores.
-`maestro brief --session` prints the SessionStart brief, the
-text the hooks and `maestro mcp serve` deliver.
-
-### Older store file
-
-Imported legacy records stay in the older store file `.maestro/maestro.db`.
-This build keeps its store in `.maestro/store.db` and never writes the older
-file.
-
-## Methods and plugins
-
-### `recipe`
-
-`recipe list` lists shipped recipes; `recipe show <name>` prints one.
-
-### `plugin`
-
-`plugin list` lists the built-in plugins and their state. `plugin enable
-<name>` and `plugin disable <name>` turn one on or off for this repository and
-let it set up or undo its effects.
-
-### `mcp`
-
-`maestro mcp serve` starts a foreground stdio MCP server that delivers the
-session brief as its initialize instructions. It offers no tools.
-
-## Runtime and harness
-
-### `install`, `update`, and `uninstall`
-
-- `maestro install` installs the runtime, sets up the current repository's
-  store, and creates or refreshes the Hub. `--hooks` also wires the
-  `SessionStart` and `UserPromptSubmit` hooks into that repository, and
-  `--skills` also links the skills into `~/.claude/skills` and
-  `~/.codex/skills`. Without a flag nothing loads into a session.
-- `maestro update` fast-forwards the recorded source and resynchronizes the
-  runtime.
-- `maestro uninstall` removes the hook wiring from the current repository.
-  The store, `.maestro/config`, the `.maestro/.gitignore` block, the Hub and
-  the repository's registry line stay.
-
-### `hub`
-
-`maestro hub forget <path>` removes one repository from the Hub registry
-without uninstalling it. `hub mark` is run by the installer only.
-
-### `doctor`, `version`, and `hook`
-
-- `maestro doctor` checks runtime and repository wiring read-only. A
-  repository without hooks is healthy and reads `hooks: off`.
-- `maestro version` prints the package and source identity.
-- `maestro hook record --event <name>` records a harness event and prints the
-  brief. It ignores `--harness` and `--source`, which hook files written by
-  older installs still pass.
+Releases of 1.0 and later are tagged without a `v` (`1.0.0`). The installers
+take the newest such tag. Changes are listed in
+[CHANGELOG.md](https://github.com/ReinaMacCredy/maestro/blob/main/CHANGELOG.md).
