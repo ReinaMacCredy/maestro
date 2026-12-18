@@ -39,13 +39,17 @@ function quote(s: string): string {
   return /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
 }
 
-/** A command that works pasted from any directory: a repository store is found from its checkout, the home store by --home. */
+/**
+ * A command that works pasted from any directory: a repository store is found from its checkout, the home store by --home.
+ * An answer row ends in --answer "" so the reply is typed between the quotes; sent empty, the command is refused.
+ */
 function command(e: QueueEntry): string {
+  const home = e.store.owner ? "" : " --home";
   const args =
-    e.artifact ? `done ${e.artifact.id} --nothing`
-    : e.type === "answer" ? `item state ${e.item} ${e.resume} --topic ${e.topic}`
-    : `show ${e.topic}`;
-  return e.store.owner ? `cd ${quote(e.store.owner)} && maestro ${args}` : `maestro ${args} --home`;
+    e.artifact ? `done ${e.artifact.id} --nothing${home}`
+    : e.type === "answer" ? `item state ${e.item} ${e.resume} --topic ${e.topic}${home} --answer ""`
+    : `show ${e.topic}${home}`;
+  return `${e.store.owner ? `cd ${quote(e.store.owner)} && ` : ""}maestro ${args}`;
 }
 
 function queueRow(e: QueueEntry): Overview["queue"][number] {

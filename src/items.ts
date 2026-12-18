@@ -1,5 +1,5 @@
 import { Fail, git, storeForTopic, type Store } from "./store.ts";
-import { STATES, checkLine, readLog, replay, update, type Check, type State } from "./tracker.ts";
+import { STATES, checkLine, readLog, replay, update, type Body, type Check, type State } from "./tracker.ts";
 import { join } from "node:path";
 
 function needItem(s: State | null, n: number): void {
@@ -16,7 +16,7 @@ export function head(dir: string | null): string | null {
   return dir ? git(dir, "rev-parse", "HEAD") : null;
 }
 
-export type ItemArgs = { owner?: string; statement?: string; ask?: string };
+export type ItemArgs = { owner?: string; statement?: string; ask?: string; answer?: string };
 
 export function cmdItem(base: Store, topic: string, sub: string | undefined, rest: string[], o: ItemArgs, by: string): string {
   const store = storeForTopic(base, topic);
@@ -41,13 +41,21 @@ export function cmdItem(base: Store, topic: string, sub: string | undefined, res
     const state = rest[1] ?? "";
     if (!STATES.includes(state)) throw new Fail(`unknown state "${state}"`, `maestro item state ${n} <${STATES.join("|")}> --topic ${topic}`, 2);
     if (o.ask && state !== "waiting") throw new Fail("--ask goes with the waiting state", `maestro item state ${n} waiting --ask "<question>" --topic ${topic}`, 2);
+    if (o.answer !== undefined && (state === "waiting" || !o.answer.trim()))
+      throw new Fail(state === "waiting" ? "--answer takes the item out of waiting" : "--answer needs a text", `maestro item state ${n} ${state === "waiting" ? "<open|doing>" : state} --topic ${topic} --answer "<your answer>"`, 2);
     const now = head(store.checkout);
     update(store, topic, by, (s) => {
       needItem(s, n);
-      const body: Record<string, unknown> = { op: "item.state", n, state };
+      const it = s!.items.get(n)!;
+      const lines: Body[] = [];
+      if (o.answer !== undefined) {
+        if (it.state !== "waiting") throw new Fail(`item ${n} is ${it.state}, not waiting on an answer`, `maestro show ${topic}`);
+        lines.push({ op: "item.note", n, text: `answer${it.ask ? ` to ${JSON.stringify(it.ask)}` : ""}: ${o.answer}` });
+      }
+      const body: Body = { op: "item.state", n, state };
       if (o.statement) body.statement = o.statement;
       else if (state === "done") {
-        const c = s!.items.get(n)!.check;
+        const c = it.check;
         if (!c || c.exit !== 0 || !now || c.commit !== now)
           throw new Fail(
             `item ${n} has no passing check at HEAD ${now?.slice(0, 9) ?? "(no commit)"}${c ? ` (latest: ${checkLine(c)})` : ""}`,
@@ -56,7 +64,7 @@ export function cmdItem(base: Store, topic: string, sub: string | undefined, res
         body.check = c.commit;
       }
       if (o.ask) body.ask = o.ask;
-      return [body as { op: string }];
+      return [...lines, body];
     });
     return "";
   }

@@ -31,8 +31,10 @@ Commands:
   maestro item add "<title>" [--owner <who>] --topic <slug>
   maestro item note <n> "<text>" --topic <slug>
   maestro item state <n> <open|doing|waiting|done|dropped>
-      [--statement "<text>"] [--ask "<question>"] --topic <slug>
-                          done needs a passing check at HEAD, or --statement
+      [--statement "<text>"] [--ask "<question>"] [--answer "<text>"]
+      --topic <slug>
+                          done needs a passing check at HEAD, or --statement;
+                          --answer notes the reply to a waiting item's ask
   maestro rule "<text>" --topic <slug>
   maestro check <n> "<command>" --topic <slug>
                           run a command at the checkout root and record it
@@ -62,7 +64,7 @@ const B: Opt = { type: "boolean" };
 const COMMON = { home: B, by: S, help: B };
 const OPTIONS: Record<string, Record<string, Opt>> = {
   new: { topic: S, for: S, living: B, reader: S, owner: S, dir: B, from: S, goal: { type: "string", multiple: true } },
-  item: { topic: S, owner: S, statement: S, ask: S },
+  item: { topic: S, owner: S, statement: S, ask: S, answer: S },
   rule: { topic: S },
   check: { topic: S },
   done: { keep: { type: "string", multiple: true }, nothing: B, close: B },
@@ -114,7 +116,7 @@ export async function main(argv: string[]): Promise<number> {
         return 0;
       }
       case "item":
-        out(cmdItem(store, topic(`maestro item ${p.join(" ")}`), p[0], p.slice(1), { owner: str("owner"), statement: str("statement"), ask: str("ask") }, by));
+        out(cmdItem(store, topic(`maestro item ${p.join(" ")}`), p[0], p.slice(1), { owner: str("owner"), statement: str("statement"), ask: str("ask"), answer: str("answer") }, by));
         return 0;
       case "rule":
         out(cmdRule(store, topic(`maestro rule "${p[0] ?? "<text>"}"`), p[0], by));

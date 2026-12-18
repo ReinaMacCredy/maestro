@@ -154,6 +154,17 @@ test("walk 3: a tracker with items, a rule, a failing then passing check and the
   ok(run(["item", "state", "3", "waiting", "--topic", "rebuild", "--ask", "PC or cloud first?"], repo, home));
   expect(ok(run(["queue"], repo, home))).toContain("answer  rebuild#3  PC or cloud first?  repo");
 
+  ok(run(["item", "add", "cloud", "--topic", "rebuild"], repo, home));
+  ok(run(["item", "state", "4", "waiting", "--topic", "rebuild", "--ask", "which region?"], repo, home));
+  const blank = run(["item", "state", "4", "doing", "--topic", "rebuild", "--answer", ""], repo, home);
+  expect(blank.code).toBe(2);
+  expect(blank.err).toContain('--answer "<your answer>"');
+  expect(run(["item", "state", "4", "waiting", "--topic", "rebuild", "--answer", "eu"], repo, home).code).toBe(2);
+  expect(run(["item", "state", "2", "open", "--topic", "rebuild", "--answer", "eu"], repo, home).err).toContain("item 2 is done, not waiting");
+  expect(ok(run(["queue"], repo, home))).toContain("answer  rebuild#4  which region?  repo");
+  ok(run(["item", "state", "4", "doing", "--topic", "rebuild", "--answer", "eu-west, it is closest"], repo, home));
+  expect(ok(run(["queue"], repo, home))).not.toContain("rebuild#4");
+
   const log = logLines(join(dir, "tracker.log"));
   const checks = log.filter((l) => l.op === "check");
   expect(checks[0]).toMatchObject({ n: 1, cmd: FAIL_3, exit: 3, dirty: false });
@@ -174,5 +185,7 @@ test("walk 3: a tracker with items, a rule, a failing then passing check and the
   expect(md).toMatch(/#1 done +core slice/);
   expect(md).toContain("store resolution works");
   expect(md).toMatch(/#3 waiting +pack/);
+  expect(md).toMatch(/#4 doing +cloud \(owner Reina\)\n    note: answer to "which region\?": eu-west, it is closest\n/);
+  expect(md).toMatch(/#2 done +overview page/);
   expect(md.indexOf("item.state 3")).toBeLessThan(md.indexOf("item.add 1"));
 }, 60000);

@@ -70,7 +70,7 @@ test("overview writes ~/maestro/overview.html with every section computed from t
   expect(by("decide")).toEqual({ type: "decide", title: TRICKY, store: "repo", topic: "rebuild", item: 4, id: idOf(decide), since: expect.any(String), path: decide, command: `cd ${repo} && maestro done ${idOf(decide)} --nothing` });
   expect(by("try")).toMatchObject({ title: "faux tabs", store: "repo", topic: "ui", id: idOf(tryIt), path: tryIt, attachments: { files: 1, bytes: 11 } });
   expect(by("read")).toEqual({ type: "read", title: "tab flicker trên Windows", store: "home", topic: "misc", id: idOf(readIt), since: expect.any(String), path: readIt, attachments: { files: 1, bytes: 4 }, command: `maestro done ${idOf(readIt)} --nothing --home` });
-  expect(by("answer")).toEqual({ type: "answer", title: "PC or cloud first?", store: "repo", topic: "rebuild", item: 2, since: expect.any(String), path: tracker, askedBy: "tester", command: `cd ${repo} && maestro item state 2 doing --topic rebuild` });
+  expect(by("answer")).toEqual({ type: "answer", title: "PC or cloud first?", store: "repo", topic: "rebuild", item: 2, since: expect.any(String), path: tracker, askedBy: "tester", command: `cd ${repo} && maestro item state 2 doing --topic rebuild --answer ""` });
   expect(by("red")).toEqual({ type: "red", title: "core slice", store: "repo", topic: "rebuild", item: 1, since: expect.any(String), path: tracker, exit: 3, commit: git(repo, "rev-parse", "HEAD"), dirty: false, tail: ["</script> $& tail"], command: `cd ${repo} && maestro show rebuild` });
   const log = read(join(repo, ".maestro", "topic", "rebuild", "tracker.log")).trim().split("\n").map((l) => JSON.parse(l));
   expect(by("red").since).toBe(log.find((o) => o.op === "check").t);
