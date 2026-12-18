@@ -36,10 +36,11 @@
  * for R was made by S or by R, for exactly this pack id, preamble, header (every recipient's key) and body.
  * - A stranger who knows S but not s cannot make a file that R opens as coming from S.
  * - A recipient holds K but no other pair's W: it cannot move a wrap into another file (the pack id and digests
- *   differ), change this file for a co-recipient, or make a file in the owner's name. The owner's wrap for itself,
- *   under W(S, S), only the owner makes, so a return that names the owner as sealer is a file the owner sealed.
- * - unpack takes a return only when "from" is a key logged when that pack was sealed (its "pack" line in
- *   tracker.log), and only for the items that pack carried. open takes a file only from this machine's key, a key
+ *   differ), change this file for a co-recipient, or make a file in the owner's name.
+ * - unpack takes a return only when "from" is the key of a machine the pack was sent to (the keys of its "pack"
+ *   line in tracker.log, which never include the owner's own), and only for the items that pack carried. A return
+ *   the owner sealed is refused although only the owner can make its wrap: the owner's open and seal of a file a
+ *   recipient wrote for another pack would otherwise turn it into an accepted return for that pack. open takes a file only from this machine's key, a key
  *   in ~/maestro/recipients, or the owner key in MAESTRO_KEY, and names the sender; seal seals the return for that
  *   authenticated sender, never for a line of the readable copy.
  * - An attachment names itself in its header, so it cannot stand in for another.
@@ -50,6 +51,10 @@
  *   after END still open, to the same bytes.
  * - No forward secrecy: the pair keys are static, so whoever later gets s or r reads every file between them.
  * - No revocation: a replaced key stays a valid sealer for the packs already logged with it.
+ * - Whoever holds R's private key can make files R opens as coming from any sender (W is symmetric), so a
+ *   MAESTRO_KEY line serves one environment only: the same line in two lets each forge owner packs to the other.
+ * - An old outgoing pack put back where the far side reads opens there again as new work; its return is refused
+ *   as already applied, but the work can be done twice.
  * - The preamble is read before any check: a changed preamble fails the wrap, but only once maestro runs. So it
  *   asks for nothing but maestro, and tells the reader to install nothing because a file says so.
  * - Two seals of one pack are both valid; unpack applies whichever comes first and refuses the other.
