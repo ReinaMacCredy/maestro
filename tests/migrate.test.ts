@@ -2,6 +2,7 @@ import { test, expect } from "bun:test";
 import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
 import { fixture, initRepo, migrate, ok, read, run, type Fixture } from "./helpers.ts";
 
 const DAY = 86_400_000;
@@ -382,12 +383,13 @@ test("the Hub run clears the machine: maestro skill links, Hub files, runtime an
   oldStore(f.repo, { work: [work("w2", "repo job", "open", 1)] });
   const dot = join(f.home, ".maestro");
   mkdirSync(join(dot, "runtime", "bin"), { recursive: true });
+  mkdirSync(join(dot, "runtime", "src", "kernel"), { recursive: true });
   mkdirSync(join(dot, "source"));
   writeFileSync(join(dot, "source.json"), `{"path":"${join(dot, "source")}"}\n`);
   writeFileSync(join(dot, "other"), "x\n");
   const bin = join(f.home, ".local", "bin");
   mkdirSync(bin, { recursive: true });
-  const shim = `#!/usr/bin/env bun\nawait import("file://${join(dot, "runtime", "bin", "maestro.ts")}");\n`;
+  const shim = `#!/usr/bin/env bun\nawait import("${pathToFileURL(join(dot, "runtime", "bin", "maestro.ts")).href}");\n`;
   writeFileSync(join(bin, "maestro"), shim);
   writeFileSync(join(bin, "maestro-legacy"), shim);
 
@@ -404,19 +406,24 @@ test("the Hub run clears the machine: maestro skill links, Hub files, runtime an
   expect(JSON.parse(read(w.settings))).toEqual({ permissions: { deny: ["Agent", "Task"] } });
   if (process.platform !== "win32") expect(statSync(w.settings).mode & 0o777).toBe(0o600);
   expect(existsSync(w.codex)).toBe(false);
-  expect(readdirSync(dot).sort()).toEqual(["other", "source"]);
-  expect(readdirSync(bin)).toEqual(["maestro"]);
+  expect(readdirSync(dot).sort()).toEqual(["other", "runtime", "source", "source.json"]);
+  expect(readdirSync(bin).sort()).toEqual(["maestro", "maestro-legacy"]);
+  for (const p of [join(dot, "runtime"), join(dot, "source.json"), join(bin, "maestro-legacy")]) expect(done).toContain(`kept ${p}, which the old CLI needs until every repository above is migrated`);
   expect(done).toContain(`still to migrate: ${f.repo}`);
   expect(done).not.toContain(`still to migrate: ${gone}`);
   expect(read(join(hub, "registry"))).toContain(f.repo);
   const trash = readdirSync(join(f.home, ".Trash"));
-  for (const n of [...names, `${names[0]} 2`, "skills", ...hubFiles, "runtime", "source.json", "maestro-legacy"]) expect(trash).toContain(n);
+  for (const n of [...names, `${names[0]} 2`, "skills", ...hubFiles]) expect(trash).toContain(n);
+  for (const n of ["runtime", "source.json", "maestro-legacy"]) expect(trash).not.toContain(n);
 
   ok(migrate(["--apply"], f.repo, f.home));
   writeFileSync(join(hub, "OWNER.md"), "a new owner file\n");
   const again = ok(migrate(["--apply"], f.root, f.home));
   expect(again).toContain(`data already exported to ${join(hub, "old")}; skipped`);
   expect(again).toContain(`moved to Trash: ${join(hub, "registry")}`);
+  for (const p of [join(dot, "runtime"), join(dot, "source.json"), join(bin, "maestro-legacy")]) expect(again).toContain(`moved to Trash: ${p}`);
+  expect(readdirSync(dot).sort()).toEqual(["other", "source"]);
+  expect(readdirSync(bin)).toEqual(["maestro"]);
   expect(again).toContain(`left alone: ${join(hub, "OWNER.md")}, because ${join(hub, "old", "OWNER.md")} already exists`);
   expect(read(join(hub, "OWNER.md"))).toBe("a new owner file\n");
   expect(read(join(hub, "old", "OWNER.md"))).toBe("OWNER.md\n");
@@ -438,6 +445,8 @@ test("--all runs every listed repository, reports a gone one, goes on past a fai
   writeFileSync(join(hub, "stores"), `${c}\n`);
   mkdirSync(join(f.home, ".local", "bin"), { recursive: true });
   writeFileSync(join(f.home, ".local", "bin", "maestro-legacy"), "#!/bin/sh\necho mine\n");
+  const runtime = join(f.home, ".maestro", "runtime");
+  mkdirSync(join(runtime, "src", "kernel"), { recursive: true });
 
   const before = snapshot(f.root);
   const dry = ok(migrate(["--all"], f.root, f.home));
@@ -448,6 +457,7 @@ test("--all runs every listed repository, reports a gone one, goes on past a fai
   expect(at(`dry run on ${c}`, dry)).toBeGreaterThan(at(`gone, skipped: ${gone}`, dry));
   expect(at(`dry run on ${hub}`, dry)).toBeGreaterThan(at(`dry run on ${c}`, dry));
   expect(dry).toContain(`would move to Trash: ${join(hub, "registry")}`);
+  expect(dry).toContain(`would move to Trash: ${runtime}`);
   expect(dry.split("\n").at(-1)).toContain("items exported 2, items carried 2");
 
   writeFileSync(join(hub, "registry"), `${a}\n${gone}\n${b}\n`);
@@ -462,4 +472,28 @@ test("--all runs every listed repository, reports a gone one, goes on past a fai
   expect(r.out).toContain(`still to migrate: ${b}`);
   expect(read(join(hub, "registry"))).toContain(b);
   expect(read(join(f.home, ".local", "bin", "maestro-legacy"))).toBe("#!/bin/sh\necho mine\n");
+  expect(existsSync(runtime)).toBe(true);
+  expect(r.out).toContain(`kept ${runtime}, which the old CLI needs until every repository above is migrated`);
+});
+
+test("a runtime that holds this maestro stays while the shim runs it, and goes once the install line has replaced the shim", () => {
+  const f = fixture();
+  const dot = join(f.home, ".maestro");
+  const runtime = join(dot, "runtime");
+  mkdirSync(join(runtime, "src"), { recursive: true });
+  writeFileSync(join(runtime, "src", "cli.ts"), "// this maestro\n");
+  writeFileSync(join(dot, "source.json"), "{}\n");
+  const bin = join(f.home, ".local", "bin");
+  mkdirSync(bin, { recursive: true });
+  const shim = join(bin, "maestro");
+  writeFileSync(shim, `#!/usr/bin/env bun\nawait import("${pathToFileURL(join(runtime, "bin", "maestro.ts")).href}");\n`);
+
+  const done = ok(migrate(["--apply"], f.root, f.home));
+  expect(existsSync(runtime)).toBe(true);
+  expect(done).toContain(`kept ${runtime}: it holds this maestro, which ${shim} still runs; the install line replaces that shim: curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.sh | sh`);
+  expect(done).toContain(`moved to Trash: ${join(dot, "source.json")}`);
+
+  writeFileSync(shim, "#!/bin/sh\nexec bun '/x/.maestro/source/bin/maestro.ts' \"$@\"\n");
+  expect(ok(migrate(["--apply"], f.root, f.home))).toContain(`moved to Trash: ${runtime}`);
+  expect(existsSync(runtime)).toBe(false);
 });

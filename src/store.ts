@@ -9,6 +9,8 @@ export class Fail extends Error {
   }
 }
 
+export const INSTALL_LINE = "curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.sh | sh";
+
 export const KINDS = ["tracker", "ref", "brief", "report", "decision", "prototype", "investigation"] as const;
 export const RESERVED = ["common", "machine"];
 

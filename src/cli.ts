@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { Fail, ownerName, realCwd, resolveStore, topicAt, topicSlug, who, type Store } from "./store.ts";
+import { Fail, INSTALL_LINE, ownerName, realCwd, resolveStore, topicAt, topicSlug, who, type Store } from "./store.ts";
 import { cmdNew } from "./new.ts";
 import { cmdCheck, cmdItem, cmdRule } from "./items.ts";
 import { cmdClose, cmdDone, cmdPromote, cmdRefresh } from "./end.ts";
@@ -61,8 +61,6 @@ Commands:
 
 --topic may be left out inside a topic folder. Every command takes --home
 and --by <who> (default $MAESTRO_BY, else user@host).`;
-
-const INSTALL_LINE = "curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.sh | sh";
 
 const AFTER_SWAP = `This is a different maestro now: it keeps plain files instead of a database.
 The commands work, decision and topic are gone, and so are hooks, skills and recipes.

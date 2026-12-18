@@ -6,7 +6,7 @@ import { Database, constants } from "bun:sqlite";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { Fail, ensureTopic, formatHeader, home, homeStore, moveToTrash, newId, ownerName, register, resolveStore, stamp, type Store } from "./store.ts";
+import { Fail, INSTALL_LINE, ensureTopic, formatHeader, home, homeStore, moveToTrash, newId, ownerName, register, resolveStore, stamp, type Store } from "./store.ts";
 import { artifactName, inside } from "./new.ts";
 import { expand } from "./read.ts";
 import { update, type Body } from "./tracker.ts";
@@ -339,17 +339,27 @@ function clearMachine(plan: Plan, moved: Set<string>): void {
     });
   unhook(hub, plan);
   const registry = join(hub, "registry");
+  const left = listed(registry).filter((p) => existsSync(p) && !moved.has(ownerOf(p)) && !existsSync(join(ownerOf(p), ".maestro", "old", "work.md")));
   if (existsSync(registry)) {
-    const left = listed(registry).filter((p) => existsSync(p) && !moved.has(ownerOf(p)) && !existsSync(join(ownerOf(p), ".maestro", "old", "work.md")));
     if (!left.length) plan.trash(registry);
     else {
       plan.say(`kept ${registry}, which lists repositories not migrated yet:`);
       for (const p of left) plan.say(`still to migrate: ${p}`);
     }
   }
-  for (const p of [join(h, ".maestro", "runtime"), join(h, ".maestro", "source.json")]) if (existsSync(p)) plan.trash(p);
+  const runsRuntime = (shim: string) => existsSync(shim) && statSync(shim).isFile() && readFileSync(shim, "utf8").includes(".maestro/runtime");
+  const runtime = join(h, ".maestro", "runtime");
+  const shim = join(h, ".local", "bin", "maestro");
   const legacy = join(h, ".local", "bin", "maestro-legacy");
-  if (existsSync(legacy) && statSync(legacy).isFile() && readFileSync(legacy, "utf8").includes(".maestro/runtime")) plan.trash(legacy);
+  const old = [runtime, join(h, ".maestro", "source.json")].filter((p) => existsSync(p));
+  if (runsRuntime(legacy)) old.push(legacy);
+  for (const p of old) {
+    if (left.length) plan.say(`kept ${p}, which the old CLI needs until every repository above is migrated`);
+    // the old updater swaps a branch checkout's code into the runtime, so after the bridge it holds this CLI and the old shim imports it
+    else if (p === runtime && !existsSync(join(runtime, "src", "kernel")) && runsRuntime(shim))
+      plan.say(`kept ${runtime}: it holds this maestro, which ${shim} still runs; the install line replaces that shim: ${INSTALL_LINE}`);
+    else plan.trash(p);
+  }
 }
 
 export type MigrateArgs = { apply: boolean; all: boolean; since?: string };
