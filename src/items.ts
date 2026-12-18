@@ -97,7 +97,7 @@ export async function cmdCheck(base: Store, topic: string, rawN: string | undefi
   await Promise.all([pump(proc.stdout, process.stdout, output), pump(proc.stderr, process.stderr, output)]);
   const exit = await proc.exited;
   const ms = Math.round(performance.now() - t0);
-  const text = output.join("").replace(/\n+$/, "");
+  const text = output.join("").replace(/[\r\n]+$/, "");
   const tail = text ? text.split(/\r?\n/).slice(-20) : [];
   const check = { n, cmd, exit, commit, dirty, ms, tail };
   update(store, topic, by, () => [{ op: "check", ...check }]);
