@@ -448,6 +448,14 @@ async function codexTrustCheck(repo: string, home: string): Promise<string> {
     : "codex hooks: unverified (Codex trust hash contract unavailable; run /hooks in Codex to verify)";
 }
 
+// Printed at the end of every update: this line of maestro gets no more changes.
+const SUCCESSOR_NOTICE = `maestro 1.0 is out: a different tool that keeps work records as plain files, with no database, hooks or skills.
+This install stays on 0.131, which gets no more changes. To move, when you choose to:
+  curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.sh | sh
+  maestro migrate --all            # shows what it would do; add --apply to do it
+The install keeps this version as maestro-legacy and changes none of your stores.
+https://github.com/ReinaMacCredy/maestro#coming-from-maestro-0131-or-earlier`;
+
 async function afterSwap(): Promise<CliResult> {
   const home = homeDirectory();
   const stamp = await readInstallStamp(resolve(import.meta.dir, "..", ".."));
@@ -456,6 +464,7 @@ async function afterSwap(): Promise<CliResult> {
   lines.push(...(await retireSlpFiles(home, resolve(process.cwd()))).lines);
   await scaffoldHub(home);
   await retireAgentFiles(agentDirectories(home));
+  lines.push(SUCCESSOR_NOTICE);
   return { data: { refreshed: true }, text: lines.join("\n") };
 }
 

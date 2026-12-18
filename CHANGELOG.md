@@ -11,6 +11,17 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 ## [Unreleased]
 
+## [0.131.1] - 2026-12-19
+
+The last release of this line. maestro 1.0 is a different tool that keeps
+work records as plain files; this line gets no more changes.
+
+### Changed
+
+- `maestro update` ends with a notice that maestro 1.0 exists and how to
+  move to it. Nothing else changes, and nothing moves unless you run the
+  install line yourself.
+
 ## [0.131.0] - 2026-12-01
 
 A proof-grades release. A closed work item is labelled by what its close
