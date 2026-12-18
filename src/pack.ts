@@ -4,7 +4,7 @@ import { Fail, INSTALL_LINE, KINDS, moveToTrash, findArtifact, formatHeader, isI
 import { artifactName, cmdNew, newFields } from "./new.ts";
 import { cmdDone } from "./end.ts";
 import { STATES, checkLine, hasTracker, readLog, replay, update, type Body, type State } from "./tracker.ts";
-import { isSealed, recipients, seal, thisMachine, unseal, type Me } from "./seal.ts";
+import { isSealed, recipients, seal, senderOf, thisMachine, unseal, type Me } from "./seal.ts";
 
 const PACK_DIR = ".maestro-pack";
 const OPS = ["item.note", "item.state", "check", "item.add", "artifact.new"];
@@ -245,10 +245,13 @@ export function cmdOpen(file: string, cwd: string): string {
   if (!existsSync(path)) throw new Fail(`${path} does not exist`, "maestro open <the .md.enc file>");
   const dest = path.slice(0, -".md.enc".length) + ".open.md";
   if (existsSync(dest)) throw new Fail(`${dest} already exists and may hold your edits`, `maestro seal ${dest} seals it, or move it away and open again`);
-  const o = unseal(readFileSync(path, "utf8"), thisMachine(false), path);
+  const me = thisMachine(false);
+  const o = unseal(readFileSync(path, "utf8"), me, path);
+  const sender = senderOf(me, o.from, path);
   const text = o.data.toString("utf8");
   if (parseHeader(text.replace(/\r\n/g, "\n"))?.fields.id !== o.pack) throw new Fail(`${path} does not hold the pack its header names`, "it was made by hand or damaged; ask for it again");
   writeFileSync(dest, text);
+  process.stderr.write(`maestro: sealed by ${o.from} (${sender})\n`);
   return dest;
 }
 

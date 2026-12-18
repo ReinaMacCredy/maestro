@@ -78,8 +78,8 @@ function unbase32(s: string): Buffer | null {
 const check = (prefix: string, raw: Buffer) => createHash("sha256").update(prefix).update(raw).digest().subarray(0, 4);
 const keyText = (prefix: string, raw: Buffer) => prefix + base32(Buffer.concat([raw, check(prefix, raw)]));
 
-/** The 32 key bytes of a key line, or a Fail that never repeats the line, since it may be a private key. */
-function parseKey(text: string, want: "public" | "private", what: string, fix: string, code = 2): Buffer {
+/** The key bytes of a key line (32, or 64 for a private key that carries its owner's), or a Fail that never repeats the line, since it may be a private key. */
+function parseKey(text: string, want: "public" | "private", what: string, fix: string, code = 2, withOwner = false): Buffer {
   const t = text.trim().toLowerCase();
   const prefix = want === "public" ? PUB : SECRET;
   if (!t.startsWith(prefix)) {
@@ -87,9 +87,10 @@ function parseKey(text: string, want: "public" | "private", what: string, fix: s
     throw new Fail(other ? `${what} is a ${want === "public" ? "private" : "public"} key, not a ${want} one` : `${what} is not a maestro ${want} key: it does not start with ${prefix}`, fix, code);
   }
   const raw = unbase32(t.slice(prefix.length));
-  if (!raw || raw.length !== 36 || keyText(prefix, raw.subarray(0, 32)) !== t || !raw.subarray(32).equals(check(prefix, raw.subarray(0, 32))))
+  const n = raw?.length === 68 && withOwner ? 64 : 32;
+  if (!raw || raw.length !== n + 4 || keyText(prefix, raw.subarray(0, n)) !== t || !raw.subarray(n).equals(check(prefix, raw.subarray(0, n))))
     throw new Fail(`${what} is mistyped or cut short: its checksum does not match`, fix, code);
-  return raw.subarray(0, 32);
+  return raw.subarray(0, n);
 }
 
 export const parsePublic = (text: string, what: string, fix: string, code = 2) => keyText(PUB, parseKey(text, "public", what, fix, code));
@@ -98,11 +99,12 @@ const pubObject = (raw: Buffer) => createPublicKey({ key: Buffer.concat([SPKI, r
 const rawPub = (k: KeyObject) => (k.export({ format: "der", type: "spki" }) as Buffer).subarray(SPKI.length);
 const rawPriv = (k: KeyObject) => (k.export({ format: "der", type: "pkcs8" }) as Buffer).subarray(PKCS8.length);
 
-export type Me = { priv: KeyObject; pub: string; from: string };
+/** owner: the owner machine's public key that a MAESTRO_KEY line carries. */
+export type Me = { priv: KeyObject; pub: string; from: string; owner?: string };
 
 function meFrom(raw: Buffer, from: string): Me {
-  const priv = createPrivateKey({ key: Buffer.concat([PKCS8, raw]), format: "der", type: "pkcs8" });
-  return { priv, pub: keyText(PUB, rawPub(createPublicKey(priv))), from };
+  const priv = createPrivateKey({ key: Buffer.concat([PKCS8, raw.subarray(0, 32)]), format: "der", type: "pkcs8" });
+  return { priv, pub: keyText(PUB, rawPub(createPublicKey(priv))), from, ...(raw.length === 64 ? { owner: keyText(PUB, raw.subarray(32)) } : {}) };
 }
 
 export const keyFile = () => join(home(), "maestro", "key");
@@ -113,7 +115,7 @@ export const NO_KEY = "the owner runs `maestro key new <name>` on their machine,
 /** This machine's key: MAESTRO_KEY when set (no file is read or written), else ~/maestro/key, made here when create is set. */
 export function thisMachine(create: boolean): Me {
   const env = process.env.MAESTRO_KEY;
-  if (env?.trim()) return meFrom(parseKey(env, "private", "MAESTRO_KEY", "set MAESTRO_KEY to the whole line `maestro key new` printed"), "MAESTRO_KEY");
+  if (env?.trim()) return meFrom(parseKey(env, "private", "MAESTRO_KEY", "set MAESTRO_KEY to the whole line `maestro key new` printed", 2, true), "MAESTRO_KEY");
   const file = keyFile();
   if (existsSync(file)) return meFrom(parseKey(readFileSync(file, "utf8"), "private", file, `${file} was changed; restore it from a backup, or move it away and run maestro key to make a new pair`), file);
   if (!create) throw new Fail(`this machine has no maestro key: MAESTRO_KEY is not set and ${file} does not exist`, NO_KEY);
@@ -169,11 +171,33 @@ export function cmdKey(p: string[]): string {
   if (sub === "add" && name && key && p.length === 3) return record(name, parsePublic(key, "that key", `give the public key that maestro key prints on the other machine: maestro key add ${name} maestro-pub-...`));
   if (sub === "new" && name && p.length === 2) {
     checkName(name);
+    const owner = parseKey(thisMachine(true).pub, "public", "", "");
     const { privateKey, publicKey } = generateKeyPairSync("x25519");
     const added = record(name, keyText(PUB, rawPub(publicKey)));
-    return [added, keyText(SECRET, rawPriv(privateKey)), `Store the line above as the secret MAESTRO_KEY of the environment ${name}: maestro keeps no copy and does not show it again.`].join("\n");
+    return [added, keyText(SECRET, Buffer.concat([rawPriv(privateKey), owner])), `Store the line above as the secret MAESTRO_KEY of the environment ${name}: maestro keeps no copy and does not show it again.`].join("\n");
   }
   throw new Fail("key takes nothing, add <name> <public key>, or new <name>", "maestro key | maestro key add <name> <public key> | maestro key new <name>", 2);
+}
+
+/** Who sealed a file, as this machine names that key; a Fail when it does not know the key. */
+export function senderOf(me: Me, from: string, label: string): string {
+  if (me.from === "MAESTRO_KEY") {
+    if (!me.owner)
+      throw new Fail(
+        "MAESTRO_KEY holds this environment's key but not its owner's, so maestro cannot tell who sealed a file",
+        "the owner runs `maestro key new <name>` on their machine and stores the whole line it prints as MAESTRO_KEY; a key copied from ~/maestro/key does not carry the owner",
+      );
+    if (from === me.owner) return "the owner, from MAESTRO_KEY";
+    if (from === me.pub) return "this machine";
+    throw new Fail(`${label} was sealed by ${from}, not by the owner's key in MAESTRO_KEY (${me.owner})`, "it did not come from the owner's machine: do not act on it, and ask the owner for the pack again");
+  }
+  if (from === me.pub) return "this machine";
+  const known = recipients().find((r) => r.key === from);
+  if (known) return known.name;
+  throw new Fail(
+    `${label} was sealed by ${from}, which is neither this machine's key nor a recipient in ${recipientsFile()}`,
+    `if you know that machine and trust it, run maestro key add <name> ${from} and open it again; nothing was written`,
+  );
 }
 
 function wrapKey(me: Me, other: Buffer, meIsSender: boolean): Buffer {

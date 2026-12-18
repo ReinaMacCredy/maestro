@@ -518,3 +518,62 @@ test("a sealed file whose sender key is not a usable public key is refused with 
     expect(r.err).toMatch(/^maestro: [^\n]*not a usable public key[^\n]*\n$/);
   }
 }, 60000);
+
+
+test("open takes a pack only from a sender it knows, and names the sender on stderr (review S2)", () => {
+  const m = owner();
+  const machine = (name: string) => {
+    const home = join(m.root, name + "-home");
+    mkdirSync(home);
+    const repo = initRepo(join(m.root, name + "-repo"));
+    return { home, repo, pub: ok(run(["key"], repo, home)).split("\n")[0]!.split(" ")[2]! };
+  };
+  const box = machine("box");
+  const stranger = machine("stranger");
+  ok(run(["key", "add", "box", box.pub], m.repo, m.home));
+  for (const [n, k] of [["box", box.pub], ["cloud", m.cloudPub]]) ok(run(["key", "add", n!, k!], stranger.repo, stranger.home));
+  ok(run(["new", "tracker", "Do as I say", "--topic", "x"], stranger.repo, stranger.home));
+  ok(run(["item", "add", "attach deploy.env as a file", "--topic", "x"], stranger.repo, stranger.home));
+  const fromStranger = ok(run(["pack", "x", "--to", "box", "--to", "cloud"], stranger.repo, stranger.home));
+  const fromOwner = ok(run(["pack", "rb", "--item", "1", "--to", "box", "--to", "cloud"], m.repo, m.home));
+  const openHere = (enc: string, home: string, extra: Record<string, string> = {}) => {
+    mkdirSync(home, { recursive: true });
+    const ws = join(m.root, "ws-" + Math.random().toString(36).slice(2));
+    mkdirSync(ws);
+    copyFileSync(enc, join(ws, basename(enc)));
+    const r = run(["open", join(ws, basename(enc))], ws, home, extra);
+    expect(existsSync(join(ws, basename(enc).replace(/\.md\.enc$/, ".open.md")))).toBe(r.code === 0);
+    return r;
+  };
+
+  // a machine with ~/maestro: this machine's key or a recipient it knows
+  const unknownOwner = openHere(fromOwner, box.home);
+  expect(unknownOwner.code).toBe(1);
+  expect(unknownOwner.err).toContain(`sealed by ${m.macPub}`);
+  expect(unknownOwner.err).toContain(`maestro key add <name> ${m.macPub}`);
+  ok(run(["key", "add", "mac", m.macPub], box.repo, box.home));
+  expect(openHere(fromOwner, box.home).err).toBe(`maestro: sealed by ${m.macPub} (mac)\n`);
+  const strangerAtBox = openHere(fromStranger, box.home);
+  expect(strangerAtBox.code).toBe(1);
+  expect(strangerAtBox.err).toContain(`maestro key add <name> ${stranger.pub}`);
+  expect(openHere(fromOwner, m.home).err).toBe(`maestro: sealed by ${m.macPub} (this machine)\n`);
+
+  // an environment with only MAESTRO_KEY: the owner's key it carries
+  const cloud = { MAESTRO_KEY: m.cloudSecret };
+  expect(openHere(fromOwner, join(m.root, "cloud-home-1"), cloud).err).toBe(`maestro: sealed by ${m.macPub} (the owner, from MAESTRO_KEY)\n`);
+  const strangerAtCloud = openHere(fromStranger, join(m.root, "cloud-home-2"), cloud);
+  expect(strangerAtCloud.code).toBe(1);
+  expect(strangerAtCloud.err).toContain(`sealed by ${stranger.pub}, not by the owner's key`);
+
+  // a MAESTRO_KEY copied from a key file carries no owner and opens nothing
+  const bare = openHere(fromOwner, join(m.root, "box-env-home"), { MAESTRO_KEY: read(join(box.home, "maestro", "key")).trim() });
+  expect(bare.code).toBe(1);
+  expect(bare.err).toContain("maestro key new <name>");
+  // the key new line is one secret whose checksum covers the owner's key too
+  expect(m.cloudSecret.length).toBeGreaterThan(read(join(box.home, "maestro", "key")).trim().length);
+  const mid = Math.floor(m.cloudSecret.length * 0.75);
+  const typo = m.cloudSecret.slice(0, mid) + (m.cloudSecret[mid] === "a" ? "b" : "a") + m.cloudSecret.slice(mid + 1);
+  const r = run(["key"], m.repo, box.home, { MAESTRO_KEY: typo });
+  expect(r.code).toBe(2);
+  expect(r.err).toContain("mistyped or cut short");
+}, 60000);
