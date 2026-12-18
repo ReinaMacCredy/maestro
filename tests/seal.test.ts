@@ -567,6 +567,7 @@ test("open takes a pack only from a sender it knows, and names the sender on std
   // a MAESTRO_KEY copied from a key file carries no owner and opens nothing
   const bare = openHere(fromOwner, join(m.root, "box-env-home"), { MAESTRO_KEY: read(join(box.home, "maestro", "key")).trim() });
   expect(bare.code).toBe(1);
+  expect(bare.err).toContain(`sealed by ${m.macPub}`);
   expect(bare.err).toContain("maestro key new <name>");
   // the key new line is one secret whose checksum covers the owner's key too
   expect(m.cloudSecret.length).toBeGreaterThan(read(join(box.home, "maestro", "key")).trim().length);

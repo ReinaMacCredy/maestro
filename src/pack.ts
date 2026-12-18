@@ -4,7 +4,7 @@ import { Fail, KINDS, moveToTrash, findArtifact, formatHeader, isId, newId, owne
 import { artifactName, cmdNew, newFields } from "./new.ts";
 import { cmdDone } from "./end.ts";
 import { STATES, checkLine, hasTracker, readLog, replay, update, type Body, type State } from "./tracker.ts";
-import { isSealed, recipients, seal, senderOf, thisMachine, unseal, type Me } from "./seal.ts";
+import { isSealed, ownerKey, recipients, seal, senderOf, thisMachine, unseal, type Me } from "./seal.ts";
 
 const PACK_DIR = ".maestro-pack";
 const OPS = ["item.note", "item.state", "check", "item.add", "artifact.new"];
@@ -274,10 +274,7 @@ export function cmdOpen(file: string, cwd: string): string {
  * of the sealed file beside the opened copy (the recipients it named, when this machine sealed it, as on a second seal).
  */
 function returnTo(me: Me, enc: string, id: string): string[] {
-  if (me.from === "MAESTRO_KEY") {
-    senderOf(me, me.pub, enc);
-    return [me.owner!, me.pub];
-  }
+  if (me.from === "MAESTRO_KEY") return [ownerKey(me), me.pub];
   if (!existsSync(enc)) throw new Fail(`${enc} is not there, and seal reads whom to seal for from it`, "put the .md.enc that maestro open read back beside the opened copy; nothing was sealed");
   const o = unseal(readFileSync(enc, "utf8"), me, enc);
   senderOf(me, o.from, enc);

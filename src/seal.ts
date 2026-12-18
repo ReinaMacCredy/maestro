@@ -199,14 +199,22 @@ export function cmdKey(p: string[]): string {
   throw new Fail("key takes nothing, add <name> <public key>, or new <name>", "maestro key | maestro key add <name> <public key> | maestro key new <name>", 2);
 }
 
+const noOwner = (what: string) =>
+  new Fail(
+    `${what}: MAESTRO_KEY holds this environment's key but not its owner's`,
+    "the owner runs `maestro key new <name>` on their machine and stores the whole line it prints as MAESTRO_KEY; a key copied from ~/maestro/key does not carry the owner",
+  );
+
+/** The owner key a MAESTRO_KEY line carries, or a Fail saying how to make a line that carries it. */
+export function ownerKey(me: Me): string {
+  if (!me.owner) throw noOwner("seal cannot tell whom to seal the return for");
+  return me.owner;
+}
+
 /** Who sealed a file, as this machine names that key; a Fail when it does not know the key. */
 export function senderOf(me: Me, from: string, label: string): string {
   if (me.from === "MAESTRO_KEY") {
-    if (!me.owner)
-      throw new Fail(
-        "MAESTRO_KEY holds this environment's key but not its owner's, so maestro cannot tell who sealed a file",
-        "the owner runs `maestro key new <name>` on their machine and stores the whole line it prints as MAESTRO_KEY; a key copied from ~/maestro/key does not carry the owner",
-      );
+    if (!me.owner) throw noOwner(`${label} was sealed by ${from}, and maestro cannot tell whether that is the owner`);
     if (from === me.owner) return "the owner, from MAESTRO_KEY";
     if (from === me.pub) return "this machine";
     throw new Fail(`${label} was sealed by ${from}, not by the owner's key in MAESTRO_KEY (${me.owner})`, "it did not come from the owner's machine: do not act on it, and ask the owner for the pack again");
