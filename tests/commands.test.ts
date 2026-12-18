@@ -140,7 +140,7 @@ test("done --close refuses while artifacts wait, then archives the tracker to ol
   expect(ok(run(["search", "short initiative"], repo, home))).toContain(join(old, "tracker.md"));
 });
 
-test("search reads artifacts, trackers, old exports and sources, every word must occur, most occurrences first", () => {
+test("search reads artifacts, trackers, old exports and sources, every word must occur, documents rank above exports and loose files", () => {
   const { root, home, repo } = fixture();
   const a = ok(run(["new", "report", "flicker on Windows", "--topic", "win"], repo, home));
   writeFileSync(a, read(a) + "Windows tab flicker, flicker again, flicker.\n");
@@ -158,6 +158,7 @@ test("search reads artifacts, trackers, old exports and sources, every word must
   mkdirSync(join(legacy, "scratch"));
   writeFileSync(join(legacy, "NOTES.md"), "# Old notes\nwindows flicker in a folder with no header\n");
   writeFileSync(join(legacy, "sub", "REPORT.txt"), "windows flicker one level down\n");
+  writeFileSync(join(legacy, "profile.txt"), "windows flicker sample\n".repeat(50));
   writeFileSync(join(legacy, "sub", "deep", "too-deep.md"), "windows flicker too deep\n");
   writeFileSync(join(legacy, "scratch", "junk.md"), "windows flicker in scratch\n");
 
@@ -166,7 +167,12 @@ test("search reads artifacts, trackers, old exports and sources, every word must
   expect(out.some((l) => l.includes("legacy/sub/REPORT.txt"))).toBe(true);
   expect(out.some((l) => l.includes("too-deep") || l.includes("junk.md"))).toBe(false);
   expect(out[0]).toContain(idOf(a));
-  expect(out.some((l) => l.includes(idOf(b)))).toBe(true);
+  expect(out[1]).toContain(idOf(b));
+  const at = (part: string) => out.findIndex((l) => l.includes(part));
+  expect(at("note.md")).toBe(2);
+  expect(at("work.md:")).toBe(3);
+  expect(at("legacy/profile.txt")).toBe(8);
+  expect(at("legacy/profile.txt")).toBeLessThan(at("legacy/NOTES.md"));
   expect(out.filter((l) => l.includes("work.md:")).length).toBe(5);
   expect(out.some((l) => l.includes("work.md:3") && l.includes("w2 windows flicker"))).toBe(true);
   expect(out.some((l) => l.includes("note.md") && l.includes("PC notes") && l.includes(join(mem, "note.md")))).toBe(true);
