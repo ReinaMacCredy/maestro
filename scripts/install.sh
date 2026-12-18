@@ -77,8 +77,15 @@ if [ -n "$FRESH" ]; then
   git -C "$SOURCE" checkout --quiet -B "$BRANCH" "$TARGET"
 else
   OLD="$(git -C "$SOURCE" rev-parse --short=8 HEAD)"
-  git -C "$SOURCE" merge --ff-only --quiet "$TARGET" ||
-    fail "the checkout at $SOURCE cannot fast-forward to $REF; resolve it or set MAESTRO_SOURCE_DIR."
+  if ! git -C "$SOURCE" merge --ff-only --quiet "$TARGET" 2>/dev/null; then
+    # A checkout the old updater left on a v0.x release is not an ancestor of
+    # this line. Moving the branch loses nothing when the tree is clean and its
+    # commit is one the remote publishes under a tag or a branch.
+    [ -z "$(git -C "$SOURCE" status --porcelain)" ] &&
+      [ -n "$(git -C "$SOURCE" tag --contains HEAD; git -C "$SOURCE" branch -r --contains HEAD)" ] ||
+      fail "the checkout at $SOURCE has changes of its own and cannot move to $REF; resolve it or set MAESTRO_SOURCE_DIR."
+    git -C "$SOURCE" checkout --quiet -B "$BRANCH" "$TARGET" || fail "cannot check out $REF in $SOURCE."
+  fi
 fi
 NEW="$(git -C "$SOURCE" rev-parse --short=8 HEAD)"
 [ "$NEW" = "$(git -C "$SOURCE" rev-parse --short=8 "$TARGET^{commit}")" ] || REF="$REF, with the checkout ahead of it"
