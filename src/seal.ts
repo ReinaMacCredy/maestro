@@ -177,8 +177,14 @@ export function cmdKey(p: string[]): string {
 }
 
 function wrapKey(me: Me, other: Buffer, meIsSender: boolean): Buffer {
-  const secret = diffieHellman({ privateKey: me.priv, publicKey: pubObject(other) });
-  if (secret.every((b) => b === 0)) throw new Fail("a key in the sealed file is not a usable public key", "the file was made by hand or damaged; ask for it again");
+  const unusable = new Fail("a key in the sealed file is not a usable public key", "the file was made by hand or damaged; ask for it again");
+  let secret: Buffer;
+  try {
+    secret = diffieHellman({ privateKey: me.priv, publicKey: pubObject(other) });
+  } catch {
+    throw unusable;
+  }
+  if (secret.every((b) => b === 0)) throw unusable;
   const mine = parseKey(me.pub, "public", "", "");
   const salt = meIsSender ? Buffer.concat([mine, other]) : Buffer.concat([other, mine]);
   return Buffer.from(hkdfSync("sha256", secret, salt, WRAP_INFO, 32));
@@ -203,14 +209,25 @@ function ungcm(key: Buffer, box: Buffer, aad: Buffer): Buffer | null {
   }
 }
 
+const sha256 = (b: Buffer | string) => createHash("sha256").update(b).digest();
+
+/** What a wrap authenticates besides K: both keys, the whole file but the wraps (core, then body), and the pack id; fixed-size parts first. */
+const wrapAad = (S: Buffer, R: Buffer, core: string, box: Buffer, pack: string) => Buffer.concat([Buffer.from(WRAP_INFO), S, R, sha256(core), sha256(box), Buffer.from(pack)]);
+
 /** The sealed text of data, readable by each key in to (public key lines). */
 export function seal(data: Buffer, preamble: string, pack: string, me: Me, to: string[]): string {
   const K = randomBytes(32);
-  const lines = [BEGIN, "version: 1", `pack: ${pack}`, `from: ${me.pub}`];
-  for (const key of [...new Set(to)]) lines.push(`to: ${key} ${gcm(wrapKey(me, parseKey(key, "public", "", ""), true), K, Buffer.from(WRAP_INFO)).toString("base64")}`);
-  const head = `${preamble.replace(/\r\n/g, "\n").trimEnd()}\n\n${lines.join("\n")}\n\n`;
-  const body = gcm(K, data, Buffer.from(head)).toString("base64").match(/.{1,64}/g)!;
-  return head + body.join("\n") + "\n" + END + "\n";
+  const keys = [...new Set(to)];
+  const head = (wraps: string[]) =>
+    `${preamble.replace(/\r\n/g, "\n").trimEnd()}\n\n${[BEGIN, "version: 1", `pack: ${pack}`, `from: ${me.pub}`, ...keys.map((k, i) => `to: ${k}${wraps[i] ?? ""}`)].join("\n")}\n\n`;
+  const core = head([]);
+  const box = gcm(K, data, Buffer.from(core));
+  const S = parseKey(me.pub, "public", "", "");
+  const wraps = keys.map((k) => {
+    const R = parseKey(k, "public", "", "");
+    return " " + gcm(wrapKey(me, R, true), K, wrapAad(S, R, core, box, pack)).toString("base64");
+  });
+  return head(wraps) + box.toString("base64").match(/.{1,64}/g)!.join("\n") + "\n" + END + "\n";
 }
 
 export type Opened = { pack: string; from: string; to: string[]; data: Buffer };
@@ -230,7 +247,6 @@ export function unseal(raw: string, me: Me, label: string): Opened {
   if (at < 0) throw new Fail(`${label} is not a sealed maestro file`, "maestro open takes the .md.enc that maestro pack --to wrote");
   const blank = text.indexOf("\n\n", at + 1);
   if (blank < 0) throw damaged("has no end to its header");
-  const head = text.slice(0, blank + 2);
   const fields = text.slice(at + 1 + BEGIN.length + 1, blank).split("\n");
   const one = (k: string) => {
     const v = fields.filter((f) => f.startsWith(`${k}: `)).map((f) => f.slice(k.length + 2));
@@ -249,14 +265,17 @@ export function unseal(raw: string, me: Me, label: string): Opened {
       `${label} is not sealed for this machine: its key ${me.pub} (${me.from}) is not among ${to.map((t) => t[0]).join(", ")}`,
       `the owner runs maestro key add <name> ${me.pub} on their machine and packs again with --to <name>`,
     );
-  const wrap = canonical(mine[1]!);
-  const K = wrap && ungcm(wrapKey(me, parseKey(from, "public", "", ""), false), wrap, Buffer.from(WRAP_INFO));
-  if (!K) throw damaged(`was not sealed by the key it names as its sender, or its key line for this machine was changed`);
   const lines = text.slice(blank + 2).split("\n");
   const end = lines.indexOf(END);
   if (end < 0 || lines.slice(end + 1).some((l) => l.trim())) throw damaged("has no END line, or text after it");
   const box = canonical(lines.slice(0, end).join(""));
-  const data = box && ungcm(K, box, Buffer.from(head));
+  if (!box) throw damaged("fails its integrity check");
+  const core = text.slice(0, at + 1) + [BEGIN, ...fields.map((f) => (f.startsWith("to: ") ? f.slice(0, f.lastIndexOf(" ")) : f))].join("\n") + "\n\n";
+  const S = parseKey(from, "public", "", "");
+  const wrap = canonical(mine[1]!);
+  const K = wrap && ungcm(wrapKey(me, S, false), wrap, wrapAad(S, parseKey(me.pub, "public", "", ""), core, box, pack));
+  if (!K) throw damaged("was not sealed by the key it names as its sender, or was changed after it was sealed");
+  const data = ungcm(K, box, Buffer.from(core));
   if (!data) throw damaged("fails its integrity check");
   return { pack, from, to: to.map((t) => t[0]!), data };
 }
