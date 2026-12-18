@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, diffieHellman, hkdfSync, randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fixture, git, idOf, initRepo, logLines, ok, read, run, type Run, trashOf } from "./helpers.ts";
 
@@ -641,4 +641,67 @@ test("seal takes the return's recipient from what open authenticated, never from
   expect(noOwner.err).toContain("maestro key new <name>");
   expect(noOwner.err).not.toContain(bareKey);
   expect(read(there)).toBe(read(enc));
+}, 60000);
+
+
+test("open writes the readable copy as a new 0600 file and never through a link, says when git would pick it up; seal writes through no link (review S4, N4)", () => {
+  const m = owner();
+  const enc = ok(run(["pack", "rb", "--item", "1", "--to", "cloud"], m.repo, m.home));
+  const cloudHome = join(m.root, "cloud-home");
+  mkdirSync(cloudHome);
+  const cloud = (args: string[], cwd: string) => run(args, cwd, cloudHome, { MAESTRO_KEY: m.cloudSecret });
+  const ws = initRepo(join(m.root, "ws"));
+  const there = join(ws, basename(enc));
+  copyFileSync(enc, there);
+  const dest = there.replace(/\.md\.enc$/, ".open.md");
+  const outside = join(m.root, "public", "leak.md");
+  mkdirSync(dirname(outside));
+  const links = process.platform !== "win32";
+  if (links) {
+    symlinkSync(outside, dest);
+    const r = cloud(["open", there], ws);
+    expect(r.code).toBe(1);
+    expect(existsSync(outside)).toBe(false);
+    unlinkSync(dest);
+  }
+  const opened = cloud(["open", there], ws);
+  expect(ok(opened)).toBe(dest);
+  if (links) expect(statSync(dest).mode & 0o777).toBe(0o600);
+  expect(opened.err).toContain(`maestro: warning: ${dest} is in a git checkout and not ignored; do not commit it\n`);
+  writeFileSync(join(ws, ".gitignore"), ".maestro/\n*.open.md\n");
+  unlinkSync(dest);
+  expect(cloud(["open", there], ws).err).not.toContain("warning");
+  const elsewhere = join(m.root, "not-a-checkout");
+  mkdirSync(elsewhere);
+  copyFileSync(enc, join(elsewhere, basename(enc)));
+  expect(cloud(["open", join(elsewhere, basename(enc))], elsewhere).err).not.toContain("warning");
+
+  if (links) {
+    fillReturn(dest, [{ op: "artifact.new", kind: "investigation", title: "trace", for: 1, file: "trace.txt" }]);
+    writeFileSync(join(ws, "trace.txt"), "frame 3");
+    const sealedBefore = read(there);
+    const tries: [string, string][] = [
+      [there, join(m.root, "public", "pack.md.enc")],
+      [join(ws, "trace.txt.enc"), join(m.root, "public", "trace.enc")],
+    ];
+    for (const [at, to] of tries) {
+      const had = existsSync(at) ? read(at) : null;
+      if (had !== null) unlinkSync(at);
+      symlinkSync(to, at);
+      const r = cloud(["seal", dest], ws);
+      expect(r.code).toBe(1);
+      expect(r.err).toContain("symbolic link");
+      expect(existsSync(to)).toBe(false);
+      expect(existsSync(dest)).toBe(true);
+      unlinkSync(at);
+      if (had !== null) writeFileSync(at, had);
+    }
+    renameSync(join(ws, "trace.txt"), join(m.root, "secret.txt"));
+    symlinkSync(join(m.root, "secret.txt"), join(ws, "trace.txt"));
+    const r = cloud(["seal", dest], ws);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("symbolic link");
+    expect(read(there)).toBe(sealedBefore);
+    expect(existsSync(join(ws, "trace.txt.enc"))).toBe(false);
+  }
 }, 60000);

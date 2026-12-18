@@ -1,4 +1,4 @@
-import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { Fail, INSTALL_LINE, KINDS, moveToTrash, findArtifact, formatHeader, isId, newId, ownerName, parseHeader, scanStore, scanTopic, stamp, storeForTopic, titleOf, topicDir, type Artifact, type Store } from "./store.ts";
 import { artifactName, cmdNew, newFields } from "./new.ts";
@@ -237,20 +237,38 @@ export function cmdPack(base: Store, topic: string, a: PackArgs, by: string, cwd
   return out;
 }
 
+/** Refuses a path that is a symbolic link, so nothing is read or written through one. */
+function noLink(path: string, what: string): void {
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Fail(`${path} is a symbolic link`, `maestro does not ${what} through one: move it away and run the command again; nothing was written`);
+}
+
 /** The pack text inside a sealed .md.enc, written beside it as .open.md. */
 export function cmdOpen(file: string, cwd: string): string {
   const path = resolve(cwd, file);
   if (!path.endsWith(".md.enc")) throw new Fail(`${file} is not a sealed pack`, "maestro open takes the .md.enc file that maestro pack --to wrote", 2);
   if (!existsSync(path)) throw new Fail(`${path} does not exist`, "maestro open <the .md.enc file>");
   const dest = path.slice(0, -".md.enc".length) + ".open.md";
-  if (existsSync(dest)) throw new Fail(`${dest} already exists and may hold your edits`, `maestro seal ${dest} seals it, or move it away and open again`);
+  noLink(dest, "write the readable pack");
+  const exists = () => new Fail(`${dest} already exists and may hold your edits`, `maestro seal ${dest} seals it, or move it away and open again`);
+  if (existsSync(dest)) throw exists();
   const me = thisMachine(false);
   const o = unseal(readFileSync(path, "utf8"), me, path);
   const sender = senderOf(me, o.from, path);
   const text = o.data.toString("utf8");
   if (parseHeader(text.replace(/\r\n/g, "\n"))?.fields.id !== o.pack) throw new Fail(`${path} does not hold the pack its header names`, "it was made by hand or damaged; ask for it again");
-  writeFileSync(dest, text);
+  try {
+    writeFileSync(dest, text, { flag: "wx", mode: 0o600 });
+  } catch (e) {
+    throw (e as NodeJS.ErrnoException).code === "EEXIST" ? exists() : e;
+  }
   process.stderr.write(`maestro: sealed by ${o.from} (${sender})\n`);
+  let ignored: number | null = null;
+  try {
+    ignored = Bun.spawnSync(["git", "check-ignore", "-q", "--", dest], { cwd: dirname(dest), stdout: "ignore", stderr: "ignore" }).exitCode;
+  } catch {
+    // no git here, so nothing would commit it
+  }
+  if (ignored === 1) process.stderr.write(`maestro: warning: ${dest} is in a git checkout and not ignored; do not commit it\n`);
   return dest;
 }
 
@@ -300,18 +318,26 @@ export function cmdSeal(file: string, cwd: string): string {
   const enc = path.slice(0, -".open.md".length) + ".md.enc";
   const to = returnTo(me, enc, id);
   const branch = text.match(/sealed form is committed at (\S+?\.md\.enc)/)?.[1];
-  const out: string[] = [];
+  noLink(enc, "write the sealed pack");
+  const present: string[] = [];
   for (const rel of [...new Set(files)]) {
     const src = join(dir, rel);
     if (!existsSync(src)) {
       process.stderr.write(`maestro: ${rel} is named in the Return but is not beside ${path}; it stays behind\n`);
       continue;
     }
+    noLink(src, "read a file to seal");
+    noLink(src + ".enc", "write a sealed file");
+    present.push(src);
+  }
+  const ignore = join(dir, ".gitignore");
+  noLink(ignore, "write .gitignore");
+  const out: string[] = [];
+  for (const src of present) {
     writeFileSync(src + ".enc", seal(readFileSync(src), attachmentNote(id), id, me, to));
     out.push(src + ".enc");
   }
   // in a .maestro-pack/ the pack commit made, `git add .` must not pick up the readable originals beside their .enc
-  const ignore = join(dir, ".gitignore");
   const had = existsSync(ignore) ? readFileSync(ignore, "utf8") : "";
   if (had.split(/\r?\n/).includes("*.open.md")) {
     const add = out.map((p) => "/" + p.slice(dir.length + 1, -".enc".length).replace(/\\/g, "/")).filter((l) => !had.split(/\r?\n/).includes(l));
