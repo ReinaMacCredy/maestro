@@ -4,12 +4,16 @@
  *
  * Keys. Each machine has one X25519 pair. Written as one line of lowercase base32:
  *   maestro-pub-<32-byte public key + 4-byte check>     maestro-secret-<32-byte private key + 4-byte check>
- * where check = SHA-256(prefix + key bytes)[0..4], so a mistyped or truncated key is refused.
+ * where check = SHA-256(prefix + key bytes)[0..4], so a mistyped or truncated key is refused. ~/maestro/key holds
+ * that private line. The line `key new` prints for an environment that keeps no file (its MAESTRO_KEY) is
+ *   maestro-secret-<32-byte private key + the owner machine's 32-byte public key + 4-byte check over all 64>
+ * which is how that environment knows its owner.
  *
  * A sealed file is text: a plain preamble for whoever finds it, then
  *   -----BEGIN MAESTRO SEALED FILE-----
  *   version: 1
  *   pack: <pack id>
+ *   file: <its name, relative to the pack>                (attachments only)
  *   from: <sealer's public key S>
  *   to: <recipient public key R> <base64 wrap>          (one line per recipient)
  *   <blank line>
@@ -17,23 +21,39 @@
  *   -----END MAESTRO SEALED FILE-----
  *
  * Derived, per file:
+ *   core  = every byte before the body with the wraps left out: the preamble, the BEGIN line, the header with each
+ *           recipient line cut to "to: R", and the blank line; CRLF read as LF
  *   K     = 32 random bytes, the file key
- *   body  = nonce(12, random) || AES-256-GCM(K, nonce, plaintext, aad = H) || tag(16)
- *   H     = every byte of the file before the body: the preamble, the BEGIN line and the header
- *           lines through the blank line, with CRLF read as LF. A changed byte there, or in the
- *           body, fails the tag.
+ *   box   = nonce(12, random) || AES-256-GCM(K, nonce, plaintext, aad = core) || tag(16); the body is its base64
  * Per recipient R:
  *   W_R   = HKDF-SHA256(ikm = X25519(s, R), salt = S || R, info = "maestro seal v1 wrap", 32 bytes)
- *   wrap  = nonce(12, random) || AES-256-GCM(W_R, nonce, K, aad = "maestro seal v1 wrap") || tag(16)
- * R opens with X25519(r, S), the same secret. That is static-static Diffie-Hellman, and it is what
- * authenticates the sealer: a wrap that opens for R was made by the holder of s or of r. So a stranger
- * who knows S but not s cannot make a file that R opens as coming from S; with their own key they can
- * only make one that names their own key in "from". unpack accepts a returned pack only when "from"
- * is one of the keys the store recorded when that pack was sealed (its pack.sealed log line), so such
- * a file is refused. What this does not stop: any recipient can make a file that another recipient
- * opens as coming from itself (both hold K and their own key), and the preamble is only as safe as
- * the place the file came from (a changed preamble fails the tag, but it is read before maestro runs).
+ *   wrap  = nonce(12, random) || AES-256-GCM(W_R, nonce, K, aad = A_R) || tag(16)
+ *   A_R   = "maestro seal v1 wrap" || S || R || SHA-256(core) || SHA-256(box) || pack id   (fixed sizes first)
+ * R opens with X25519(r, S), the same secret, rebuilds core from the file, and opens its wrap, which holds only when
+ * every byte of core and box is what the sealer wrote; then the body.
+ *
+ * Why that holds. W_R is known to the holders of s and of r only (static-static Diffie-Hellman), so a wrap that opens
+ * for R was made by S or by R, for exactly this pack id, preamble, header (every recipient's key) and body.
+ * - A stranger who knows S but not s cannot make a file that R opens as coming from S.
+ * - A recipient holds K but no other pair's W: it cannot move a wrap into another file (the pack id and digests
+ *   differ), change this file for a co-recipient, or make a file in the owner's name. The owner's wrap for itself,
+ *   under W(S, S), only the owner makes, so a return that names the owner as sealer is a file the owner sealed.
+ * - unpack takes a return only when "from" is a key logged when that pack was sealed (its "pack" line in
+ *   tracker.log), and only for the items that pack carried. open takes a file only from this machine's key, a key
+ *   in ~/maestro/recipients, or the owner key in MAESTRO_KEY, and names the sender; seal seals the return for that
+ *   authenticated sender, never for a line of the readable copy.
+ * - An attachment names itself in its header, so it cannot stand in for another.
  * Base64 is checked to be canonical, so no two spellings decode to the same bytes.
+ *
+ * Limits:
+ * - Content is authenticated, layout is not: blank lines in the body, other line widths, CRLF, and whitespace
+ *   after END still open, to the same bytes.
+ * - No forward secrecy: the pair keys are static, so whoever later gets s or r reads every file between them.
+ * - No revocation: a replaced key stays a valid sealer for the packs already logged with it.
+ * - The preamble is read before any check: a changed preamble fails the wrap, but only once maestro runs. So it
+ *   asks for nothing but maestro, and tells the reader to install nothing because a file says so.
+ * - Two seals of one pack are both valid; unpack applies whichever comes first and refuses the other.
+ * - The allow-list is the repository's tracker.log; whoever can write it can change the tracker directly anyway.
  */
 import { createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, randomBytes, type KeyObject } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
