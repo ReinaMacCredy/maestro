@@ -227,7 +227,7 @@ test("a pack sealed --to cloud goes there and back by file: the cloud opens and 
   const sealed = read(enc);
   for (const s of ["tokenizer", "hunter2", "Port the parser"]) expect(sealed).not.toContain(s);
   for (const s of [INSTALL, "bun", "MAESTRO_KEY", "~/maestro/key", "maestro key new <name>", `maestro open ${basename(enc)}`, "maestro seal", "Send"]) expect(sealed).toContain(s);
-  expect(logLines(join(dir, "tracker.log")).at(-1)).toMatchObject({ op: "pack.sealed", id, to: ["cloud"] });
+  expect(logLines(join(dir, "tracker.log")).at(-1)).toMatchObject({ op: "pack", id, items: [1, 2], to: ["cloud"] });
 
   const away = initRepo(join(m.root, "cloud"));
   const there = join(away, basename(enc));
@@ -704,4 +704,47 @@ test("open writes the readable copy as a new 0600 file and never through a link,
     expect(read(there)).toBe(sealedBefore);
     expect(existsSync(join(ws, "trace.txt.enc"))).toBe(false);
   }
+}, 60000);
+
+
+test("a return changes only the items its pack carried, plain or sealed, and may still add new ones (review S5)", () => {
+  const m = owner();
+  const before = () => read(join(m.dir, "tracker.log"));
+  const outside: unknown[] = [
+    { op: "item.note", n: 2, text: "not carried" },
+    { op: "item.state", n: 3, state: "dropped", statement: "not carried" },
+    { op: "check", n: 2, cmd: "make", exit: 0 },
+    { op: "artifact.new", kind: "report", title: "not carried", for: 3, body: "x" },
+  ];
+  const plain = ok(run(["pack", "rb", "--item", "1"], m.repo, m.home));
+  const original = read(plain);
+  const log = before();
+  for (const line of outside) {
+    writeFileSync(plain, original);
+    fillReturn(plain, [{ op: "item.note", n: 1, text: "carried" }, line]);
+    const r = run(["unpack", plain], m.repo, m.home);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("was not in pack");
+    expect(before()).toBe(log);
+  }
+
+  const enc = ok(run(["pack", "rb", "--item", "1", "--to", "cloud"], m.repo, m.home));
+  const ws = initRepo(join(m.root, "cloud-ws"));
+  const cloudHome = join(m.root, "cloud-home");
+  mkdirSync(cloudHome);
+  const there = join(ws, basename(enc));
+  copyFileSync(enc, there);
+  const open = ok(run(["open", there], ws, cloudHome, { MAESTRO_KEY: m.cloudSecret }));
+  fillReturn(open, [{ op: "item.note", n: 1, text: "carried" }, { op: "item.state", n: 2, state: "dropped", statement: "not carried" }]);
+  ok(run(["seal", open], ws, cloudHome, { MAESTRO_KEY: m.cloudSecret }));
+  const sealedLog = before();
+  const sealed = run(["unpack", there], m.repo, m.home);
+  expect(sealed.code).toBe(1);
+  expect(sealed.err).toContain("was not in pack");
+  expect(before()).toBe(sealedLog);
+
+  writeFileSync(plain, original);
+  fillReturn(plain, [{ op: "item.note", n: 1, text: "carried" }, { op: "item.add", title: "found on the way", ref: "p1" }, { op: "item.note", n: "p1", text: "new is fine" }]);
+  expect(ok(run(["unpack", plain], m.repo, m.home))).toContain('item #4 "found on the way"');
+  expect(read(join(m.dir, "tracker.md"))).toMatch(/#2 open/);
 }, 60000);

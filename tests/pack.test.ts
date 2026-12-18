@@ -46,7 +46,7 @@ test("pack and unpack round trip: every op comes back, new items get numbers, th
   const order = ["Tracker: Rebuild maestro", "maestro is independent of the editor", "core slice", "The tab bar redraws twice.", "## How to report back", "## Return"].map((s) => text.indexOf(s));
   expect([...order].sort((a, b) => a - b)).toEqual(order);
   expect(text.endsWith(RETURN_FENCE)).toBe(true);
-  expect(logLines(join(dir, "tracker.log")).at(-1)).toMatchObject({ op: "artifact.new", id: packId, kind: "brief" });
+  expect(logLines(join(dir, "tracker.log")).slice(-2)).toMatchObject([{ op: "artifact.new", id: packId, kind: "brief" }, { op: "pack", id: packId, items: [1, 2] }]);
   expect(ok(run(["sweep", "rb"], repo, home))).toMatch(/^rb +tracker +4 live/m);
 
   const other = join(root, "other-machine");
@@ -177,12 +177,13 @@ test("unpack --branch validates every pack at the ref before applying any", () =
   git(repo, "config", "user.name", "t");
   git(repo, "config", "user.email", "t@t");
   const dir = tracker(repo, home);
-  const ids = [ok(run(["pack", "rb", "--item", "1", "--branch", "--plain"], repo, home)), ok(run(["pack", "rb", "--item", "2", "--branch", "--plain"], repo, home))].map(idOf);
-  const [a, b] = ids.sort() as [string, string]; // b is read last, so a would already be applied without the first pass
+  const made = [ok(run(["pack", "rb", "--item", "1", "--branch", "--plain"], repo, home)), ok(run(["pack", "rb", "--item", "2", "--branch", "--plain"], repo, home))].map(idOf);
+  const [a, b] = [...made].sort() as [string, string]; // b is read last, so a would already be applied without the first pass
+  const carried = (id: string) => made.indexOf(id) + 1;
   const relA = join(repo, ".maestro-pack", `${a}.md`);
   const relB = join(repo, ".maestro-pack", `${b}.md`);
   const originalB = read(relB);
-  fillReturn(relA, [{ op: "item.note", n: 1, text: "from A" }]);
+  fillReturn(relA, [{ op: "item.note", n: carried(a), text: "from A" }]);
   fillReturn(relB, [{ op: "item.note", n: 7, text: "from B" }]);
   git(repo, "commit", "-q", "-am", "returns");
   const refused = run(["unpack", "--branch"], repo, home);
@@ -191,7 +192,7 @@ test("unpack --branch validates every pack at the ref before applying any", () =
   expect(logLines(join(dir, "tracker.log")).some((l) => l.via === a)).toBe(false);
 
   writeFileSync(relB, originalB);
-  fillReturn(relB, [{ op: "item.note", n: 2, text: "from B" }]);
+  fillReturn(relB, [{ op: "item.note", n: carried(b), text: "from B" }]);
   git(repo, "commit", "-q", "-am", "fixed return");
   const head = git(repo, "rev-parse", "HEAD");
   ok(run(["unpack", "--branch"], repo, home));

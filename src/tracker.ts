@@ -154,8 +154,8 @@ function summary(o: Op): string {
       return `close${o.topic ? ` ${o.topic}` : ""}`;
     case "note":
       return `note: ${o.text}`;
-    case "pack.sealed":
-      return `pack.sealed ${o.id} for ${(o.to as string[]).join(", ")}`;
+    case "pack":
+      return `pack ${o.id} of ${(o.items as number[]).map((n) => "#" + n).join(", ")}${o.to ? `, sealed for ${(o.to as string[]).join(", ")}` : ""}`;
     default:
       return o.op;
   }

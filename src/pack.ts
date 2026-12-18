@@ -206,12 +206,13 @@ export function cmdPack(base: Store, topic: string, a: PackArgs, by: string, cwd
   for (const w of suspicious(s, ns, included)) process.stderr.write(w);
   let out = path;
   let sent = text;
+  const keys = me ? [...targets.map((t) => t.key), me.pub] : [];
+  // logged before the sealed file exists, so no file leaves without the record unpack checks a return against
+  update(store, topic, by, () => [{ op: "pack", id, items: ns, ...(me ? { to: targets.map((t) => t.name), keys } : {}) }]);
   if (me) {
-    const keys = [...targets.map((t) => t.key), me.pub];
     sent = seal(Buffer.from(text), preamble(branch ? rel : basename(path) + ".enc", branch, false), id, me, keys);
     out = path + ".enc";
     writeFileSync(out, sent);
-    update(store, topic, by, () => [{ op: "pack.sealed", id, to: targets.map((t) => t.name), keys }]);
   }
   if (branch) {
     const root = store.checkout!;
@@ -373,12 +374,12 @@ function returnLines(src: Source): Line[] {
   }
 }
 
-/** Checks every line against the tracker and turns it into a log body; throws on the first bad line, before anything is written. */
-function plan(lines: Line[], s: State, label: string): Step[] {
+/** Checks every line against the tracker and the items the pack carried, and turns it into a log body; throws on the first bad line, before anything is written. */
+function plan(lines: Line[], s: State, label: string, id: string, carried: number[]): Step[] {
   const fail = (no: number, why: string) => new Fail(`${label}:${no}: ${why}`, "fix that line of the Return block and unpack again; nothing was applied");
-  const known = new Set(s.items.keys());
+  const known = new Set(carried.filter((n) => s.items.has(n)));
   const refs = new Map<string, number>();
-  let next = Math.max(0, ...known) + 1;
+  let next = Math.max(0, ...s.items.keys()) + 1;
   const steps: Step[] = [];
   const dones: { no: number; step: Step }[] = [];
   for (const { no, raw } of lines) {
@@ -397,6 +398,7 @@ function plan(lines: Line[], s: State, label: string): Step[] {
     const item = (k: string): number => {
       const x = v[k];
       const n = typeof x === "string" && refs.has(x) ? refs.get(x)! : typeof x === "number" || (typeof x === "string" && /^\d+$/.test(x)) ? Number(x) : NaN;
+      if (s.items.has(n) && !known.has(n)) throw fail(no, `"${k}": item ${n} was not in pack ${id}, which carried ${carried.map((c) => "#" + c).join(", ")}; a return changes only those, and items it adds`);
       if (!known.has(n)) throw fail(no, `"${k}": no item ${JSON.stringify(x)} in topic ${s.topic}, and no item.add above with that ref`);
       return n;
     };
@@ -547,18 +549,24 @@ function readPack(base: Store, raw: Source, name: string): Pack {
   return { id: h.fields.id!, topic, store: storeForTopic(base, topic), source, lines: returnLines(source), name };
 }
 
-/** A return is applied only to the topic that logged the pack, and a pack that left sealed only takes a return sealed by a key it was sealed for. */
-function checkOrigin(p: Pack): void {
+/**
+ * A return is applied only to the topic that logged the pack, and a pack that left sealed only takes a return sealed by a key it was sealed for.
+ * Gives the item numbers the pack carried, as this store logged them.
+ */
+function checkOrigin(p: Pack): number[] {
   const log = readLog(topicDir(p.store, p.topic));
   const label = p.source.label;
   const nothing = "nothing was applied";
   if (!log.some((o) => o.op === "artifact.new" && o.id === p.id)) throw new Fail(`${label}: pack ${p.id} was not made from topic ${p.topic} in ${p.store.dir}`, `unpack it in the repository that packed it; ${nothing}`);
-  const sealed = log.find((o) => o.op === "pack.sealed" && o.id === p.id);
+  const record = log.find((o) => o.op === "pack" && o.id === p.id);
+  if (!record) throw new Fail(`${label}: topic ${p.topic} has no record of what pack ${p.id} carried`, `only a pack that maestro pack logged can be unpacked; ${nothing}`);
+  const sealed = record.keys ? record : undefined;
   const by = p.source.sealed?.by;
   if (sealed && !by) throw new Fail(`pack ${p.id} left sealed, and ${label} is not sealed`, `only a return made with maestro seal on a machine the pack was sealed for is accepted; ${nothing}`);
   if (!sealed && by) throw new Fail(`pack ${p.id} left unsealed, and ${label} is sealed`, `unpack the plain return of that pack; ${nothing}`);
   if (sealed && by && !(sealed.keys as string[]).includes(by))
     throw new Fail(`${label} was sealed by ${by}, which pack ${p.id} was not sealed for`, `it did not come from a machine the pack was sent to; ${nothing}`);
+  return record.items as number[];
 }
 
 const applied = (p: Pack) => readLog(topicDir(p.store, p.topic)).some((o) => o.via === p.id);
@@ -587,9 +595,10 @@ export function cmdUnpack(base: Store, file: string | undefined, ref: string | u
     return false;
   });
   if (!todo.length) throw new Fail(skipped.join("; "), "write return lines into the Return block of a pack that was not unpacked yet");
+  const carried = new Map<Pack, number[]>();
   for (const p of todo) {
-    checkOrigin(p);
-    for (const step of plan(p.lines, trackerState(p.store, p.topic), p.source.label)) if (step.want?.file !== undefined) p.source.has(step.want.file);
+    carried.set(p, checkOrigin(p));
+    for (const step of plan(p.lines, trackerState(p.store, p.topic), p.source.label, p.id, carried.get(p)!)) if (step.want?.file !== undefined) p.source.has(step.want.file);
   }
   for (const why of skipped) process.stderr.write(`maestro: skipped ${why}\n`);
 
@@ -598,7 +607,7 @@ export function cmdUnpack(base: Store, file: string | undefined, ref: string | u
     let made: Body[] = [];
     update(p.store, p.topic, "pack", (s) => {
       if (applied(p)) throw new Fail(`pack ${p.id} was already unpacked into ${p.topic}`, `maestro show ${p.topic}`);
-      return (made = apply(p, plan(p.lines, s!, p.source.label)));
+      return (made = apply(p, plan(p.lines, s!, p.source.label, p.id, carried.get(p)!)));
     });
     out.push(`unpacked ${p.id} into ${p.topic}: ${made.length} line${made.length === 1 ? "" : "s"}`);
     for (const b of made)
