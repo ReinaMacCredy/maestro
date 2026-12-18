@@ -38,7 +38,7 @@
 import { createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, randomBytes, type KeyObject } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Fail, home } from "./store.ts";
+import { Fail, INSTALL_LINE, home } from "./store.ts";
 
 const PUB = "maestro-pub-";
 const SECRET = "maestro-secret-";
@@ -174,7 +174,7 @@ export function cmdKey(p: string[]): string {
     const owner = parseKey(thisMachine(true).pub, "public", "", "");
     const { privateKey, publicKey } = generateKeyPairSync("x25519");
     const added = record(name, keyText(PUB, rawPub(publicKey)));
-    return [added, keyText(SECRET, Buffer.concat([rawPriv(privateKey), owner])), `Store the line above as the secret MAESTRO_KEY of the environment ${name}: maestro keeps no copy and does not show it again.`].join("\n");
+    return [added, keyText(SECRET, Buffer.concat([rawPriv(privateKey), owner])), `Store the line above as the secret MAESTRO_KEY of the environment ${name}, and install maestro in its setup (${INSTALL_LINE}): maestro keeps no copy of the line and does not show it again.`].join("\n");
   }
   throw new Fail("key takes nothing, add <name> <public key>, or new <name>", "maestro key | maestro key add <name> <public key> | maestro key new <name>", 2);
 }

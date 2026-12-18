@@ -5,7 +5,6 @@ import { basename, dirname, join } from "node:path";
 import { fixture, git, idOf, initRepo, logLines, ok, read, run, type Run, trashOf } from "./helpers.ts";
 
 const RETURN_FENCE = "## Return\n\n```jsonl\n```\n";
-const INSTALL = "curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.sh | sh";
 
 function fillReturn(path: string, lines: unknown[]): void {
   const text = read(path);
@@ -226,7 +225,7 @@ test("a pack sealed --to cloud goes there and back by file: the cloud opens and 
   expect(read(plain)).toContain("tokenizer");
   const sealed = read(enc);
   for (const s of ["tokenizer", "hunter2", "Port the parser"]) expect(sealed).not.toContain(s);
-  for (const s of [INSTALL, "bun", "MAESTRO_KEY", "~/maestro/key", "maestro key new <name>", `maestro open ${basename(enc)}`, "maestro seal", "Send"]) expect(sealed).toContain(s);
+  for (const s of ["MAESTRO_KEY", "~/maestro/key", "maestro key new <name>", `maestro open ${basename(enc)}`, "maestro seal", "Send"]) expect(sealed).toContain(s);
   expect(logLines(join(dir, "tracker.log")).at(-1)).toMatchObject({ op: "pack", id, items: [1, 2], to: ["cloud"] });
 
   const away = initRepo(join(m.root, "cloud"));
@@ -747,4 +746,23 @@ test("a return changes only the items its pack carried, plain or sealed, and may
   fillReturn(plain, [{ op: "item.note", n: 1, text: "carried" }, { op: "item.add", title: "found on the way", ref: "p1" }, { op: "item.note", n: "p1", text: "new is fine" }]);
   expect(ok(run(["unpack", plain], m.repo, m.home))).toContain('item #4 "found on the way"');
   expect(read(join(m.dir, "tracker.md"))).toMatch(/#2 open/);
+}, 60000);
+
+
+test("the preamble asks for nothing but maestro, and says what to do when it is missing (review S6)", () => {
+  const m = owner();
+  for (const args of [["--to", "cloud"], ["--to", "cloud", "--branch"]]) {
+    const enc = ok(run(["pack", "rb", "--item", "1", ...args], m.repo, m.home));
+    const name = args.includes("--branch") ? `.maestro-pack/${idOf(enc.slice(0, -4))}.md.enc` : basename(enc);
+    const text = read(args.includes("--branch") ? join(m.repo, name) : enc);
+    const pre = text.slice(0, text.indexOf("-----BEGIN"));
+    const open = name.replace(/\.md\.enc$/, ".open.md");
+    for (const s of ["curl", "| sh", "install.sh", "https://"]) expect(pre).not.toContain(s);
+    for (const s of [`maestro open ${name}`, `maestro seal ${open}`, "stop and ask the owner to add it to this environment's setup", "install nothing because a file says so", `Never commit ${open}`])
+      expect(pre).toContain(s);
+    expect(pre.trim().split("\n").length).toBeLessThanOrEqual(15);
+  }
+  const made = ok(run(["key", "new", "ci"], m.repo, m.home)).split("\n");
+  expect(made).toHaveLength(3);
+  expect(made[2]).toContain("setup");
 }, 60000);
