@@ -204,7 +204,7 @@ export async function main(argv: string[]): Promise<number> {
         out(cmd === "open" ? cmdOpen(p[0]!, cwd) : cmdSeal(p[0]!, cwd));
         return 0;
       case "migrate": {
-        if (p.length) throw new Fail("migrate takes no directory", "run maestro migrate inside the repository, with --home for the Hub, or with --all", 2);
+        if (p.length) throw new Fail("migrate takes no directory", "run maestro migrate inside the repository, with --home for ~/maestro, or with --all", 2);
         // loaded here so that no other command loads bun:sqlite
         const { cmdMigrate } = await import("./migrate.ts");
         return cmdMigrate(store, { apply: !!v.apply, all: !!v.all, since: str("since") }, by, out);

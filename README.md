@@ -235,7 +235,7 @@ maestro migrate --all --apply
 
 For each store it writes the old work items and decisions to read-only
 markdown under `.maestro/old/`, carries the open items of the last 30 days
-into a tracker named `common`, and removes what the old install wired in:
+(`--since YYYY-MM-DD` moves the date) into a tracker named `common`, and removes what the old install wired in:
 its hook files and hook entries in `.claude/settings.json` and
 `.codex/hooks.json`, and its block in `AGENTS.md` and `CLAUDE.md`. The run for
 `~/maestro` also moves the old skills and their links, the old method files,
