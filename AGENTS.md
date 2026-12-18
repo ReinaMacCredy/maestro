@@ -37,3 +37,4 @@ Rules:
 - Never hand-edit the `.claude/` and `.codex/` wiring; the installer owns those
   files.
 - Commit per verified step; never push, tag, or release unasked.
+- A maestro command that trips an agent is a bug in maestro: fix the seam (accept the reasonable invocation, or refuse it naming the right command), add the test, and note it under CHANGELOG Unreleased. Do not record it as a memory note.
