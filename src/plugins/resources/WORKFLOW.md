@@ -449,10 +449,7 @@ Code comments keep only the kinds `maestro recipe show no-comments` keeps.
 
 Review is the same procedure in every tool: `maestro recipe show review`,
 one fresh reviewer that edits no file, on a frozen diff, against the repository's
-`REVIEW.md`, in rounds until no `important` finding remains. The reviewer
-takes its list from `maestro work review <base>..<head>` and records each
-result with `maestro work verdict <id> pass|fail|partial "<evidence>"`; a
-closed child that carries FAIL holds its parent. Work without a
+`REVIEW.md`, in rounds until no `important` finding remains. Work without a
 topic's VERIFY.md runs a simplification pass after green, before reporting
 completion. Work with a topic's VERIFY.md runs the review after maestro-verify
 passes; any simplification pass on it runs after green and before verify, so

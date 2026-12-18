@@ -72,13 +72,11 @@ closed:
 | `done, text after a failed check` | closed with `--proof` after a failed check |
 | `done, no proof` | closed with neither a check nor a text |
 
-`work verdict <id> pass|fail|partial "<evidence>"` records a reviewer's verdict
-on a closed item; the newest replaces the last, the item stays done, and the
-label gains `; reviewed PASS`, `; reviewed FAIL` or `; reviewed PARTIAL`. A
-closed child carries FAIL when its verdict is fail, or when its recorded check
-failed and it has no pass verdict. `work review <base>..<head>` lists the closed
-items of a range that need a verdict, without the closer's proof, for a
-reviewer that did not do the work.
+`work verdict` and `work review` are retired. A verdict an earlier release
+recorded stays on the item: its label gains `; reviewed PASS`, `; reviewed
+FAIL` or `; reviewed PARTIAL`, and `work show` prints it. A closed child
+carries FAIL when its verdict is fail, or when its recorded check failed and
+it has no pass verdict.
 
 ## Evidence layers
 

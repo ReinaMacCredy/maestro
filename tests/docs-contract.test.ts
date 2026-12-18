@@ -45,14 +45,15 @@ test("309 [lint] every README verb-tour command resolves through CLI help", asyn
   // actually works under.
 }, 30_000);
 
-test("d931 [lint] every maestro work subverb the review recipe and WORKFLOW.md name resolves through CLI help", async () => {
+test("d931 [lint] every maestro work subverb the review recipe and WORKFLOW.md name resolves through CLI help, and neither names a retired one (d937)", async () => {
   const plugins = join(import.meta.dir, "..", "src", "plugins");
   const named = new Set<string>();
   for (const path of ["recipes/review.md", "resources/WORKFLOW.md"]) {
     const text = await Bun.file(join(plugins, path)).text();
     for (const match of text.matchAll(/`maestro work ([a-z]+)/g)) named.add(match[1] ?? "");
   }
-  expect([...named]).toEqual(expect.arrayContaining(["review", "verdict"]));
+  expect([...named]).toEqual(expect.arrayContaining(["note", "show"]));
+  for (const retired of ["review", "verdict"]) expect({ retired, named: named.has(retired) }).toEqual({ retired, named: false });
 
   await withFixture(async (fixture) => {
     for (const subverb of named) {

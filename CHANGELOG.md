@@ -13,6 +13,12 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 ### Changed
 
+- `maestro work verdict` and `maestro work review` are retired (owner ruling
+  d937) and answer `RETIRED`. A verdict already recorded stays readable: the
+  `; reviewed PASS|FAIL|PARTIAL` label, the `verdict:` line of `maestro work
+  show` and the JSON fields are unchanged, and the store keeps its columns. A
+  parent held by a closed child that carries FAIL names `maestro work show`
+  instead of the retired verb.
 - `maestro install` wires no hooks and links no skills unless asked (owner
   ruling d936: nothing of maestro loads into a session by default).
   `maestro install --hooks` writes the `SessionStart` and `UserPromptSubmit`

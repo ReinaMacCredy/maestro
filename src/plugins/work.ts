@@ -4,10 +4,8 @@ import { registerWorkCancel } from "./work/cancel.ts";
 import { registerWorkDone } from "./work/done.ts";
 import { registerWorkList } from "./work/list.ts";
 import { registerWorkNote } from "./work/note.ts";
-import { registerWorkReview } from "./work/review.ts";
 import { createWorkService } from "./work/service.ts";
 import { registerWorkShow } from "./work/show.ts";
-import { registerWorkVerdict } from "./work/verdict.ts";
 
 export { latestCheckpoints } from "./work/records.ts";
 export type { Checkpoint, WorkAddGateInput, WorkGateInput, WorkRecord, WorkService } from "./work/records.ts";
@@ -88,7 +86,5 @@ export const workPlugin: BuiltInPlugin = {
     registerWorkCancel(context, service);
     registerWorkShow(context, service);
     registerWorkList(context);
-    registerWorkVerdict(context, service);
-    registerWorkReview(context);
   },
 };

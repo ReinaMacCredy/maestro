@@ -29,7 +29,7 @@ function failHold(input: WorkGateInput) {
     origin: "policy-breakdown",
     reason:
       `${input.work.id} has a closed child that carries FAIL: ${failing.map((child) => child.id).join(", ")}; ` +
-      `it closes once that child has a pass verdict: maestro work verdict ${first.id} pass "<evidence>"`,
+      `it stays open while one does: maestro work show ${first.id}`,
   };
 }
 

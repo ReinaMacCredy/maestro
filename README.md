@@ -108,7 +108,7 @@ Empty required arguments are refused.
 
 ## Verb tour
 
-- `maestro work add|note|done|show|list|cancel|verdict|review` runs the work lifecycle;
+- `maestro work add|note|done|show|list|cancel` runs the work lifecycle;
   blockers are retired, so order work with `--parent` or with the next line of
   a checkpoint.
 - `maestro decision add|draft|lock|withdraw|show|list` records choices.

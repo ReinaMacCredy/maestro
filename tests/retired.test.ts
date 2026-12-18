@@ -13,6 +13,7 @@ const candidate = "name the commit in the --proof text";
 const needsOwner = "a drafted decision always waits on the owner; drop --needs-owner";
 const hubForget = "use maestro hub forget <path>";
 const hubMark = "reserved for the Hub scaffolding code path; nothing to run";
+const verdicts = "verdicts are retired; a verdict already recorded stays visible in maestro work show <id>";
 const handoff = 'the resume source is the checkpoint on work: maestro work note <id> --state "<text>" --next "<text>"; NOTES.md in a topic folder is a free file';
 
 const cases: Array<[string, string[], string]> = [
@@ -30,6 +31,10 @@ const cases: Array<[string, string[], string]> = [
   ["work unblock", ["work", "unblock", "w1", "--by", "w2"], blockers],
   ["work add --blocked-by", ["work", "add", "waits", "--blocked-by", "w1"], blockers],
   ["work start", ["work", "start", "w1"], start],
+  ["work verdict", ["work", "verdict", "w1", "pass", "README.md:5 says []"], verdicts],
+  ["work verdict", ["work", "verdict", "w1", "--json"], verdicts],
+  ["work review", ["work", "review"], verdicts],
+  ["work review", ["work", "review", "main..HEAD", "--json"], verdicts],
   ["work add --start", ["work", "add", "started", "--start"], start],
   ["work add --kind", ["work", "add", "kinded", "--kind", "feature"], kind],
   ["work done --evidence", ["work", "done", "w1", "--evidence", "bun test: 3 pass"], closeForms],
@@ -81,13 +86,13 @@ test("d925 retired verbs and the retired flag are absent from help", async () =>
       expect(help.exitCode).toBe(2);
       expect(JSON.parse(help.stderr).error.code).toBe("UNKNOWN_VERB");
     }
-    for (const argv of [["lesson"], ["attention"], ["bundle"], ["handoff"], ["room"], ["room", "forget"], ["term", "list"], ["work", "start"], ["work", "start", "w1"]]) {
+    for (const argv of [["lesson"], ["attention"], ["bundle"], ["handoff"], ["room"], ["room", "forget"], ["term", "list"], ["work", "start"], ["work", "start", "w1"], ["work", "verdict"], ["work", "review"]]) {
       const help = await runCli(fixture, [...argv, "--help"]);
       expect(help.exitCode).toBe(1);
       expect(JSON.parse(help.stderr).error.code).toBe("RETIRED");
     }
     const work = (await runCli(fixture, ["work", "--help"])).stdout;
-    expect(work).not.toMatch(/^  (block|unblock|start) /m);
+    expect(work).not.toMatch(/^  (block|unblock|start|verdict|review) /m);
     expect(work).not.toContain("--blocked-by");
     const add = (await runCli(fixture, ["work", "add", "--help"])).stdout;
     for (const flag of ["--blocked-by", "--start", "--kind", "--mode"]) expect(add).not.toContain(flag);

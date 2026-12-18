@@ -404,23 +404,28 @@ test("work done --check outside a git repository records no commit and no tree s
   });
 });
 
-test("d931 a closed child that carries FAIL holds its parent until a pass verdict replaces it", async () => {
+test("d931 a closed child that carries FAIL, recorded before verdicts were retired (d937), holds its parent until a pass verdict replaces it", async () => {
   await withFixture(async (fixture) => {
     const parent = idFrom(await runCli(fixture, ["work", "add", "Parse empty input"]));
     const reviewed = idFrom(await runCli(fixture, ["work", "add", "README names the result", "--parent", parent]));
     const checked = idFrom(await runCli(fixture, ["work", "add", "parse('') returns []", "--parent", parent]));
     expect((await runCli(fixture, ["work", "done", reviewed, "--proof", "README updated"])).exitCode).toBe(0);
     expect((await runCli(fixture, ["work", "done", checked, "--check", "true"])).exitCode).toBe(0);
-    const store = new Database(join(fixture.repo, ".maestro", "store.db"));
-    try {
-      store.query("UPDATE work SET check_exit = 2 WHERE id = ?").run(checked);
-    } finally {
-      store.close();
-    }
-    expect((await runCli(fixture, ["work", "verdict", reviewed, "fail", "README.md:5 says null"])).stdout).toBe(`${reviewed} reviewed FAIL\n`);
+    const write = (sql: string, ...values: Array<string | number>) => {
+      const store = new Database(join(fixture.repo, ".maestro", "store.db"));
+      try {
+        store.query(sql).run(...values);
+      } finally {
+        store.close();
+      }
+    };
+    const verdict = (id: string, word: string, text: string) =>
+      write("UPDATE work SET verdict = ?, verdict_text = ?, verdict_at = ? WHERE id = ?", word, text, new Date().toISOString(), id);
+    write("UPDATE work SET check_exit = 2 WHERE id = ?", checked);
+    verdict(reviewed, "fail", "README.md:5 says null");
 
     const held = async (ids: string[]) => {
-      const reason = `${parent} has a closed child that carries FAIL: ${ids.join(", ")}; it closes once that child has a pass verdict: maestro work verdict ${ids[0]} pass "<evidence>"`;
+      const reason = `${parent} has a closed child that carries FAIL: ${ids.join(", ")}; it stays open while one does: maestro work show ${ids[0]}`;
       const refused = await runCli(fixture, ["work", "done", parent, "--proof", "x"]);
       expect({ code: refused.exitCode, error: JSON.parse(refused.stderr).error }).toEqual({
         code: 1,
@@ -450,11 +455,11 @@ test("d931 a closed child that carries FAIL holds its parent until a pass verdic
     expect(JSON.parse(open.stderr).error.message).toStartWith(`${parent} has open children: ${late}; `);
     expect((await runCli(fixture, ["work", "cancel", late, "--reason", "dropped"])).exitCode).toBe(0);
 
-    expect((await runCli(fixture, ["work", "verdict", reviewed, "pass", "README.md:5 says []"])).exitCode).toBe(0);
+    verdict(reviewed, "pass", "README.md:5 says []");
     await held([checked]);
-    expect((await runCli(fixture, ["work", "verdict", checked, "partial", "parse.ts:2 read; the suite did not run"])).exitCode).toBe(0);
+    verdict(checked, "partial", "parse.ts:2 read; the suite did not run");
     await held([checked]);
-    expect((await runCli(fixture, ["work", "verdict", checked, "pass", "parse.test.ts:9 passes"])).exitCode).toBe(0);
+    verdict(checked, "pass", "parse.test.ts:9 passes");
     expect((await runCli(fixture, ["work", "done", parent, "--proof", "children reviewed"])).stdout).toBe(`${parent} done\n`);
   });
 }, 60_000);

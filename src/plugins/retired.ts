@@ -10,6 +10,7 @@ const startReply = "an open item is worked on directly; read it with maestro wor
 const closeFormsReply = 'close with --check "<command>" or --proof "<text>"';
 const needsOwnerReply = "a drafted decision always waits on the owner; drop --needs-owner";
 const hubForgetReply = "use maestro hub forget <path>";
+const verdictReply = "verdicts are retired; a verdict already recorded stays visible in maestro work show <id>";
 const handoffReply =
   'the resume source is the checkpoint on work: maestro work note <id> --state "<text>" --next "<text>"; NOTES.md in a topic folder is a free file';
 
@@ -29,6 +30,8 @@ export const retiredForms: ReadonlyArray<{ form: string; reply: string }> = [
   { form: "work block", reply: blockerReply },
   { form: "work unblock", reply: blockerReply },
   { form: "work start", reply: startReply },
+  { form: "work verdict", reply: verdictReply },
+  { form: "work review", reply: verdictReply },
   { form: "bundle", reply: "use maestro topic <open|close|show|check|list> <slug>" },
   { form: "bundle open", reply: "use maestro topic open <slug>" },
   { form: "bundle close", reply: "use maestro topic close <slug>" },

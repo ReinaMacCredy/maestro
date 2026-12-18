@@ -32,8 +32,6 @@ maestro work done <id> --proof "<text>"
 maestro work show <id> [--notes <n>|all]
 maestro work list [--all] [--parent <id>]
 maestro work cancel <id> --reason "<why>"
-maestro work verdict <id> pass|fail|partial "<evidence>"
-maestro work review [<base>..<head>]
 ```
 
 - `add` creates an open work item, worked on directly; work has no kind and
@@ -72,21 +70,12 @@ maestro work review [<base>..<head>]
   `{ works: [...], counts: { open, done, cancelled } }`.
 - `cancel` closes open work and its open descendants with
   a recorded reason.
-- `verdict` records a reviewer's verdict on a closed item, with its evidence;
-  the newest replaces the last and the item stays done. A closed child that
-  carries FAIL (a fail verdict, or a failed check with no pass verdict) holds
-  its parent open while `policy-breakdown` is on.
-- `review` lists the closed items of a range that need a verdict, with their
-  grade and acceptance and never the closer's proof; items closed by a passing
-  check, unless it is not the stated one, are counted, and with a range the
-  ones that already carry a verdict are named. With a range, items closed at
-  the merge-base go on a base-commit line, and items closed since the earlier
-  of the base commit and the range's first commit, at a commit no branch holds
-  now, go on a cannot-place line; an item closed before the range's first
-  commit on a branch rebased since is not listed, and neither is an item of a
-  branch squashed, reset and recommitted, or rebased with reset author dates
-  onto a base that moved after the close. With no range it lists what
-  HEAD reaches that has no verdict. It writes nothing.
+- `verdict` and `review` are retired. A verdict an earlier release recorded
+  stays on the item: `show` prints it on a `verdict:` line, the label gains
+  `; reviewed PASS|FAIL|PARTIAL`, and the JSON keeps `verdict`,
+  `verdictText` and `verdictAt`. A closed child that carries FAIL (a fail
+  verdict, or a failed check with no pass verdict) holds its parent open while
+  `policy-breakdown` is on.
 - Blockers are retired; order work with `--parent` or with the next line of a
   checkpoint. Every open child holds its parent while `policy-breakdown` is on.
 
