@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync, readdirSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { fixture, run, ok, read, logLines, idOf, git, FAIL_3, PASS, PRINT_CWD } from "./helpers.ts";
+import { fixture, run, ok, read, logLines, idOf, git, FAIL_3, PASS, PRINT_CWD, trashOf } from "./helpers.ts";
 
 const ID = /^a\d{6}-[abcdefghjkmnpqrstvwxyz23456789]{4}$/;
 
@@ -46,9 +46,14 @@ test("walk 1: loose work, a report with captures and a sub-agent report end in c
   expect(run(["done", subId, "--nothing"], repo, home).code).toBe(0);
   expect(existsSync(dirname(report))).toBe(false);
   expect(existsSync(sub)).toBe(false);
-  const trash = join(home, ".Trash");
+  const trash = trashOf(home);
   expect(read(join(trash, basename(dirname(report)), "captures", "shot.png"))).toBe("png");
   expect(existsSync(join(trash, basename(sub)))).toBe(true);
+  if (process.platform === "linux") {
+    const info = read(join(dirname(trash), "info", basename(sub) + ".trashinfo"));
+    expect(info).toMatch(/^\[Trash Info\]\nPath=\/.*\nDeletionDate=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\n$/);
+    expect(decodeURIComponent(info.split("\n")[1]!.slice(5))).toBe(sub);
+  }
 
   const log = logLines(join(store, "topic", "common", "tracker.log"));
   expect(log[0]).toMatchObject({ op: "open", title: "common", by: "tester" });

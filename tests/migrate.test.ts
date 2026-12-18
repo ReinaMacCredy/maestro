@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
-import { fixture, initRepo, migrate, ok, read, run, type Fixture } from "./helpers.ts";
+import { fixture, initRepo, migrate, ok, read, run, type Fixture, trashOf } from "./helpers.ts";
 
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
@@ -346,8 +346,8 @@ test("in a repository it moves the hook scripts to the Trash and takes the old h
     model: "opus",
   });
   for (const p of [...w.scripts, w.codex, claudeMd]) expect(existsSync(p)).toBe(false);
-  expect(readdirSync(join(f.home, ".Trash")).sort()).toEqual(["CLAUDE.md", "hooks.json", "maestro-record.ts", "maestro-record.ts 2"]);
-  expect(read(join(f.home, ".Trash", "maestro-record.ts"))).toBe(HOOK_SCRIPT);
+  expect(readdirSync(trashOf(f.home)).sort()).toEqual(["CLAUDE.md", "hooks.json", "maestro-record.ts", "maestro-record.ts 2"]);
+  expect(read(join(trashOf(f.home), "maestro-record.ts"))).toBe(HOOK_SCRIPT);
   expect(read(agents)).toBe("# Rules\n\nbe brief\n");
   expect(existsSync(join(f.repo, ".maestro", "old", "work.md"))).toBe(true);
 
@@ -412,7 +412,7 @@ test("the Hub run clears the machine: maestro skill links, Hub files, runtime an
   expect(done).toContain(`still to migrate: ${f.repo}`);
   expect(done).not.toContain(`still to migrate: ${gone}`);
   expect(read(join(hub, "registry"))).toContain(f.repo);
-  const trash = readdirSync(join(f.home, ".Trash"));
+  const trash = readdirSync(trashOf(f.home));
   for (const n of [...names, `${names[0]} 2`, "skills", ...hubFiles]) expect(trash).toContain(n);
   for (const n of ["runtime", "source.json", "maestro-legacy"]) expect(trash).not.toContain(n);
 

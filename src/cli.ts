@@ -22,7 +22,7 @@ An artifact whose reader is ${owner} is ended only on ${owner}'s word.
 
 Store: .maestro/ of the main checkout (worktrees share it); outside a
 repository, or with --home, ~/maestro. Topics live in <store>/topic/<slug>/;
-scratch/ in a topic is never read. Ended artifacts go to ~/.Trash.
+scratch/ in a topic is never read. Ended artifacts go to the Trash.
 
 Commands:
   maestro new <kind> "<title>" --topic <slug> [--for <n>] [--living]
@@ -62,7 +62,7 @@ Commands:
                           read a sealed pack; encrypt it back for its sender
   maestro migrate [--apply] [--all] [--since YYYY-MM-DD]
                           from an old install: its SQLite store into files,
-                          its hooks, skills and runtime to ~/.Trash; prints
+                          its hooks, skills and runtime to the Trash; prints
                           what it would do unless --apply
 
 --topic may be left out inside a topic folder. Every command takes --home

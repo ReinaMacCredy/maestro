@@ -18,6 +18,11 @@ function underTmp(path: string): boolean {
 
 export type Run = { code: number; out: string; err: string };
 
+/** Where the CLI's Trash is for a test HOME: the system's own place on macOS and Linux, a folder through MAESTRO_TRASH on Windows. */
+export function trashOf(home: string): string {
+  return process.platform === "linux" ? join(home, ".local", "share", "Trash", "files") : join(home, ".Trash");
+}
+
 /** Check commands that mean the same under sh and cmd.exe. */
 export const PRINT_CWD = 'bun -e "console.log(process.cwd())"';
 export const FAIL_3 = `bun -e "process.stdout.write('failing here\\r\\n'); process.exit(3)"`;
@@ -34,6 +39,8 @@ export function git(cwd: string, ...args: string[]): string {
 export function initRepo(dir: string): string {
   mkdirSync(dir, { recursive: true });
   git(dir, "init", "-q", "-b", "main");
+  git(dir, "config", "user.name", "t");
+  git(dir, "config", "user.email", "t@t");
   writeFileSync(join(dir, ".gitignore"), ".maestro/\n");
   git(dir, "add", ".gitignore");
   git(dir, "commit", "-q", "-m", "init");
@@ -55,7 +62,7 @@ export function spawnArgs(args: string[], cwd: string, home: string, by = "teste
   return {
     cmd: ["bun", BIN, ...args],
     cwd,
-    env: { PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, TMPDIR: process.env.TMPDIR ?? TMP, MAESTRO_BY: by, MAESTRO_OWNER: "Reina" } as Record<string, string>,
+    env: { PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, TMPDIR: process.env.TMPDIR ?? TMP, MAESTRO_BY: by, MAESTRO_OWNER: "Reina", ...(process.platform === "win32" ? { MAESTRO_TRASH: trashOf(home) } : {}) } as Record<string, string>,
   };
 }
 

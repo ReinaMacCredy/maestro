@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync, appendFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { fixture, run, ok, read, logLines, idOf, git } from "./helpers.ts";
+import { fixture, run, ok, read, logLines, idOf, git, trashOf } from "./helpers.ts";
 
 const RETURN_FENCE = "## Return\n\n```jsonl\n```\n";
 
@@ -99,7 +99,7 @@ test("pack and unpack round trip: every op comes back, new items get numbers, th
 
   expect(fresh.at(-1)).toMatchObject({ op: "artifact.done", id: packId, kind: "brief" });
   expect(existsSync(pack)).toBe(false);
-  expect(read(join(home, ".Trash", basename(pack)))).toBe(text);
+  expect(read(join(trashOf(home), basename(pack)))).toBe(text);
   const md = read(join(dir, "tracker.md"));
   expect(md).toMatch(/#1 done +core slice/);
   expect(md).toMatch(/#4 waiting +linux port \(owner agent\)/);
@@ -259,7 +259,7 @@ test("pack --branch commits only the pack; unpack --branch reads it from a ref a
   expect(git(repo, "diff", "--cached", "--name-only")).toBe("staged.txt");
   git(repo, "merge-base", "--is-ancestor", start, "HEAD");
   expect(git(bare, "rev-parse", "main")).toBe(returned);
-  expect(readdirSync(join(home, ".Trash"))).toContain(basename(pack));
+  expect(readdirSync(trashOf(home))).toContain(basename(pack));
 
   const again = run(["unpack", "--branch", "origin/main"], repo, home);
   expect(again.code).toBe(1);

@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { fixture, run, ok, read, logLines, idOf, spawnArgs } from "./helpers.ts";
+import { fixture, run, ok, read, logLines, idOf, spawnArgs, trashOf } from "./helpers.ts";
 
 test("help is one page that states the model, the Reina rule and the commands of this slice", () => {
   const { home, repo } = fixture();
@@ -161,8 +161,8 @@ test("done --keep turns a file of a folder artifact into a living ref; keeping a
   expect(keptMd).toContain("kind: ref");
   expect(keptMd).toContain("life: living");
   expect(keptMd).toContain("serves: tabs");
-  expect(existsSync(join(home, ".Trash", basename(dirname(p)), "index.md"))).toBe(true);
-  expect(existsSync(join(home, ".Trash", basename(dirname(p)), "demo.html"))).toBe(false);
+  expect(existsSync(join(trashOf(home), basename(dirname(p)), "index.md"))).toBe(true);
+  expect(existsSync(join(trashOf(home), basename(dirname(p)), "demo.html"))).toBe(false);
   expect(read(join(topic, `${kept[0]}-demo-html`, "demo.html"))).toBe("<html>");
 
   const single = ok(run(["new", "report", "one file", "--topic", "tabs"], repo, home));
@@ -186,7 +186,7 @@ test("done --close refuses while artifacts wait, then archives the tracker to ol
   expect(logLines(join(old, "tracker.log")).at(-1)).toMatchObject({ op: "close" });
   expect(read(join(old, "tracker.md"))).toContain("status: closed");
   expect(existsSync(join(repo, ".maestro", "topic", "short"))).toBe(false);
-  expect(existsSync(join(home, ".Trash", "short", "scratch", "big.bin"))).toBe(true);
+  expect(existsSync(join(trashOf(home), "short", "scratch", "big.bin"))).toBe(true);
   expect(ok(run(["search", "short initiative"], repo, home))).toContain(join(old, "tracker.md"));
 });
 
@@ -241,3 +241,13 @@ test("search and queue read the current store before anything was written there"
   expect(ok(run(["queue"], repo, home))).toContain("a261218-abcd");
   expect(existsSync(join(home, "maestro", "stores"))).toBe(false);
 });
+
+test.skipIf(process.platform !== "win32" || !process.env.CI)("on Windows without MAESTRO_TRASH an ended artifact goes to the Recycle Bin", () => {
+  const { home, repo } = fixture();
+  const p = ok(run(["new", "report", "recycle me", "--topic", "bin"], repo, home));
+  const system = Object.fromEntries(["SystemRoot", "windir", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "PSModulePath"].map((k) => [k, process.env[k]]));
+  const r = run(["done", idOf(p), "--nothing"], repo, home, { ...system, MAESTRO_TRASH: undefined });
+  expect(r.err).toBe("");
+  expect(r.out).toContain("Recycle Bin: ");
+  expect(existsSync(p)).toBe(false);
+}, 60000);

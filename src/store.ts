@@ -289,10 +289,7 @@ export function freeName(dir: string, base: string): string {
   return join(dir, name);
 }
 
-export function moveToTrash(path: string): string {
-  const trash = join(home(), ".Trash");
-  mkdirSync(trash, { recursive: true });
-  const dest = freeName(trash, basename(path));
+function move(path: string, dest: string): string {
   try {
     renameSync(path, dest);
   } catch (e) {
@@ -301,6 +298,53 @@ export function moveToTrash(path: string): string {
     rmSync(path, { recursive: true, force: true });
   }
   return dest;
+}
+
+function moveInto(trash: string, path: string): string {
+  mkdirSync(trash, { recursive: true });
+  return move(path, freeName(trash, basename(path)));
+}
+
+/** The home trash of the FreeDesktop.org Trash specification 1.0: the info file is created first and exclusively, then the move. */
+function xdgTrash(path: string): string {
+  const data = process.env.XDG_DATA_HOME;
+  const trash = join(data && isAbsolute(data) ? data : join(home(), ".local", "share"), "Trash");
+  const files = join(trash, "files");
+  const info = join(trash, "info");
+  mkdirSync(files, { recursive: true });
+  mkdirSync(info, { recursive: true });
+  const abs = resolve(path);
+  const text = `[Trash Info]\nPath=${abs.split("/").map(encodeURIComponent).join("/")}\nDeletionDate=${stamp().slice(0, 19)}\n`;
+  for (let i = 1; ; i++) {
+    const dest = i === 1 ? join(files, basename(abs)) : join(files, `${basename(abs)} ${i}`);
+    if (freeName(files, basename(dest)) !== dest) continue;
+    try {
+      writeFileSync(join(info, basename(dest) + ".trashinfo"), text, { flag: "wx" });
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "EEXIST") continue;
+      throw e;
+    }
+    return move(abs, dest);
+  }
+}
+
+function recycleBin(path: string): string {
+  const abs = resolve(path);
+  const fs = "[Microsoft.VisualBasic.FileIO.FileSystem]";
+  const script = `Add-Type -AssemblyName Microsoft.VisualBasic; $p = $env:MAESTRO_TRASH_ITEM; if (Test-Path -LiteralPath $p -PathType Container) { ${fs}::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin') } else { ${fs}::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin') }`;
+  const r = Bun.spawnSync(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], { env: { ...process.env, MAESTRO_TRASH_ITEM: abs }, stdout: "pipe", stderr: "pipe", timeout: 60_000 });
+  if (r.exitCode !== 0 || existsSync(abs))
+    throw new Fail(`could not move ${abs} to the Recycle Bin${r.stderr.toString().trim() ? `: ${r.stderr.toString().trim().split(/\r?\n/)[0]}` : ""}`, "set MAESTRO_TRASH to a folder that takes it instead, or move it by hand");
+  return `Recycle Bin: ${abs}`;
+}
+
+/** Moves path to the system's Trash and returns where it went; MAESTRO_TRASH names a folder to use instead. */
+export function moveToTrash(path: string): string {
+  const own = process.env.MAESTRO_TRASH;
+  if (own) return moveInto(own, path);
+  if (process.platform === "win32") return recycleBin(path);
+  if (process.platform === "darwin") return moveInto(join(home(), ".Trash"), path);
+  return xdgTrash(path);
 }
 
 export function realCwd(): string {

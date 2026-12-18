@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { fixture, git, idOf, initRepo, logLines, ok, read, run, type Run } from "./helpers.ts";
+import { fixture, git, idOf, initRepo, logLines, ok, read, run, type Run, trashOf } from "./helpers.ts";
 
 const RETURN_FENCE = "## Return\n\n```jsonl\n```\n";
 const INSTALL = "curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.sh | sh";
@@ -174,7 +174,7 @@ test("a pack sealed --to cloud goes there and back by file: the cloud opens and 
   expect(read(join(artPath, "trace.txt"))).toBe("frame 3");
   expect(existsSync(plain)).toBe(false);
   expect(existsSync(enc)).toBe(false);
-  expect(readdirSync(join(m.home, ".Trash"))).toContain(basename(enc));
+  expect(readdirSync(trashOf(m.home))).toContain(basename(enc));
 
   expectNoLeak(m.root, [m.secret, read(join(m.home, "maestro", "key")).trim()], m.outputs, [join(m.home, "maestro", "key")]);
 }, 60000);
