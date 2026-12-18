@@ -292,6 +292,13 @@ export function cmdSeal(file: string, cwd: string): string {
     writeFileSync(src + ".enc", seal(readFileSync(src), attachmentNote(id), id, me, [sender, me.pub]));
     out.push(src + ".enc");
   }
+  // in a .maestro-pack/ the pack commit made, `git add .` must not pick up the readable originals beside their .enc
+  const ignore = join(dir, ".gitignore");
+  const had = existsSync(ignore) ? readFileSync(ignore, "utf8") : "";
+  if (had.split(/\r?\n/).includes("*.open.md")) {
+    const add = out.map((p) => "/" + p.slice(dir.length + 1, -".enc".length).replace(/\\/g, "/")).filter((l) => !had.split(/\r?\n/).includes(l));
+    if (add.length) appendFileSync(ignore, (had.endsWith("\n") ? "" : "\n") + add.map((l) => l + "\n").join(""));
+  }
   writeFileSync(enc, seal(Buffer.from(text), preamble(branch ?? basename(enc), !!branch, true), id, me, [sender, me.pub]));
   // a derived copy this command's open wrote; moving readable text to the Trash would keep it around
   unlinkSync(path);

@@ -487,12 +487,19 @@ test("a runtime that holds this maestro stays while the shim runs it, and goes o
   mkdirSync(bin, { recursive: true });
   const shim = join(bin, "maestro");
   writeFileSync(shim, `#!/usr/bin/env bun\nawait import("${pathToFileURL(join(runtime, "bin", "maestro.ts")).href}");\n`);
+  mkdirSync(join(f.home, "maestro"));
+  writeFileSync(join(f.home, "maestro", "registry"), `${f.repo}\n`);
 
   const done = ok(migrate(["--apply"], f.root, f.home));
   expect(existsSync(runtime)).toBe(true);
   expect(done).toContain(`kept ${runtime}: it holds this maestro, which ${shim} still runs; the install line replaces that shim: curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.sh | sh`);
-  expect(done).toContain(`moved to Trash: ${join(dot, "source.json")}`);
+  expect(done).not.toContain(`kept ${runtime}, which the old CLI needs`);
+  expect(done).toContain(`kept ${join(dot, "source.json")}, which the old CLI needs until every repository above is migrated`);
 
+  mkdirSync(join(f.repo, ".maestro", "old"), { recursive: true });
+  writeFileSync(join(f.repo, ".maestro", "old", "work.md"), "# exported\n");
+  expect(ok(migrate(["--apply"], f.root, f.home))).toContain(`moved to Trash: ${join(dot, "source.json")}`);
+  expect(existsSync(runtime)).toBe(true);
   writeFileSync(shim, "#!/bin/sh\nexec bun '/x/.maestro/source/bin/maestro.ts' \"$@\"\n");
   expect(ok(migrate(["--apply"], f.root, f.home))).toContain(`moved to Trash: ${runtime}`);
   expect(existsSync(runtime)).toBe(false);

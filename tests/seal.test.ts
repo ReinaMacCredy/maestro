@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fixture, git, idOf, initRepo, logLines, ok, read, run, type Run } from "./helpers.ts";
 
 const RETURN_FENCE = "## Return\n\n```jsonl\n```\n";
@@ -95,6 +95,29 @@ test("key: one pair per machine in ~/maestro/key, recipients by name, and keys t
   expect(read(join(home, "maestro", "recipients"))).toBe(`cloud ${cloudPub}\n`);
   ok(run(["key", "add", "pc", cloudPub], repo, home));
   expect(read(join(home, "maestro", "recipients"))).toBe(`cloud ${cloudPub}\npc ${cloudPub}\n`);
+  const shown = [first, "", ...[typo, cut].map((k) => run(["key", "add", "x", k], repo, home)).map((r) => r.out + r.err), priv.out + priv.err, env.out + env.err, ok(run(["key"], repo, home))];
+  for (const s of [secret, read(keyFile).trim()]) for (const o of shown) expect(o).not.toContain(s);
+  expectNoLeak(dirname(home), [secret, read(keyFile).trim()], [], [keyFile]);
+});
+
+test("every pack warns on stderr where its text looks like a secret or personal data, by kind and place, never the value, and still packs", () => {
+  const { home, repo } = fixture();
+  ok(run(["new", "tracker", "Ship it", "--topic", "s", "--goal", "mail ops@example.com when done"], repo, home));
+  ok(run(["rule", "db_password = swordfish", "--topic", "s"], repo, home));
+  ok(run(["item", "add", "rotate ghp_abcdefghijklmnopqrstuvwxyz0123", "--topic", "s"], repo, home));
+  ok(run(["item", "add", "clean item", "--topic", "s"], repo, home));
+  const note = ok(run(["new", "report", "deploy notes", "--topic", "s", "--for", "2"], repo, home));
+  writeFileSync(note, read(note) + "\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaA\n");
+  const r = run(["pack", "s"], repo, home);
+  expect(r.code).toBe(0);
+  const lines = r.err.trim().split("\n");
+  expect(lines).toEqual([
+    "maestro: warning: goal 1 looks like it holds an email address; the pack carries it as written",
+    "maestro: warning: rule R1 looks like it holds a password or token assignment; the pack carries it as written",
+    "maestro: warning: item 1, its title looks like it holds a token; the pack carries it as written",
+    `maestro: warning: artifact ${idOf(note)} looks like it holds a private key; the pack carries it as written`,
+  ]);
+  for (const v of ["ops@example.com", "swordfish", "ghp_abc", "b3BlbnNzaA"]) expect(r.err).not.toContain(v);
 });
 
 test("a pack sealed --to cloud goes there and back by file: the cloud opens and seals with only MAESTRO_KEY, home unpacks", () => {
@@ -187,19 +210,28 @@ test("pack --branch needs --to or --plain; sealed, it commits only the .md.enc, 
   const open = ok(m.cloud(["open", rel], clone));
   expect(open).toBe(join(clone, ".maestro-pack", `${id}.open.md`));
   expect(git(clone, "status", "--porcelain")).toBe("");
-  fillReturn(open, [{ op: "item.note", n: 1, text: "tokenizer done on the cloud" }]);
+  fillReturn(open, [
+    { op: "item.note", n: 1, text: "tokenizer done on the cloud" },
+    { op: "artifact.new", kind: "investigation", title: "cloud log", for: 1, file: "cloud.log" },
+  ]);
+  writeFileSync(join(clone, ".maestro-pack", "cloud.log"), "parsed 12 files");
   ok(m.cloud(["seal", open], clone));
   git(clone, "add", ".");
-  expect(git(clone, "diff", "--cached", "--name-only")).toBe(rel);
+  expect(git(clone, "diff", "--cached", "--name-only").split("\n").sort()).toEqual([".maestro-pack/.gitignore", rel, ".maestro-pack/cloud.log.enc"].sort());
+  expect(read(join(clone, ".maestro-pack", ".gitignore"))).toBe("*.open.md\n/cloud.log\n");
   git(clone, "commit", "-q", "-m", "return");
   git(clone, "push", "-q", "origin", "main");
   expect(git(clone, "show", "HEAD")).not.toContain("tokenizer done");
+  expect(git(clone, "show", "HEAD")).not.toContain("parsed 12 files");
 
   git(m.repo, "fetch", "-q", "origin");
   const u = run(["unpack", "--branch", "origin/main"], m.repo, m.home);
   m.outputs.push(u);
   expect(ok(u)).toContain(`removed ${rel}`);
   expect(read(join(dir, "tracker.md"))).toContain("note: tokenizer done on the cloud");
+  const art = logLines(join(dir, "tracker.log")).find((l) => l.op === "artifact.new" && l.via === id)!;
+  const artPath = ok(run(["show", String(art.id)], m.repo, m.home)).match(/^path: (.+)$/m)![1]!;
+  expect(read(join(artPath, "cloud.log"))).toBe("parsed 12 files");
   expect(git(m.repo, "show", "--name-status", "--format=", "HEAD")).toBe(`D\t${rel}`);
   expectNoLeak(m.root, [m.secret], m.outputs, [join(m.home, "maestro", "key")]);
 }, 60000);
@@ -258,6 +290,13 @@ test("refused: a changed byte, a machine the pack was not sealed for, a return s
   const refused = run(["unpack", forgedOpen.replace(/\.open\.md$/, ".md.enc")], m.repo, m.home);
   expect(refused.code).toBe(1);
   expect(refused.err).toContain(`sealed by ${strangerKey}, which pack ${id} was not sealed for`);
+  // naming a key the pack was sealed for does not help: the wrap for home was made with the stranger's private key
+  const cloudKey = known.match(/^Sealed by \S+ for cloud (\S+)\.$/m)![1]!;
+  const forgedEnc = forgedOpen.replace(/\.open\.md$/, ".md.enc");
+  writeFileSync(forgedEnc, read(forgedEnc).replace(`from: ${strangerKey}`, `from: ${cloudKey}`));
+  const claimed = run(["unpack", forgedEnc], m.repo, m.home);
+  expect(claimed.code).toBe(1);
+  expect(claimed.err).toContain("was not sealed by the key it names as its sender");
 
   const plainReturn = join(forged, "plain.md");
   writeFileSync(plainReturn, known);
@@ -271,6 +310,7 @@ test("refused: a changed byte, a machine the pack was not sealed for, a return s
   expect(run(["unpack", there], m.repo, m.home).code).toBe(1);
   expect(read(join(dir, "tracker.log"))).toBe(before);
   expect(read(join(dir, "tracker.md"))).toMatch(/#1 open/);
-  expectNoLeak(m.root, [m.secret], [], [join(m.home, "maestro", "key")]);
   expect(strangerSecret).toMatch(/^maestro-secret-/);
+  const keyFiles = [join(m.home, "maestro", "key"), join(strangerHome, "maestro", "key")];
+  expectNoLeak(m.root, [m.secret, strangerSecret, read(keyFiles[0]!).trim()], [m.outputs[0]!, notMine, noKey, refused, plainRefused, claimed], keyFiles);
 }, 60000);

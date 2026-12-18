@@ -354,10 +354,10 @@ function clearMachine(plan: Plan, moved: Set<string>): void {
   const old = [runtime, join(h, ".maestro", "source.json")].filter((p) => existsSync(p));
   if (runsRuntime(legacy)) old.push(legacy);
   for (const p of old) {
-    if (left.length) plan.say(`kept ${p}, which the old CLI needs until every repository above is migrated`);
     // the old updater swaps a branch checkout's code into the runtime, so after the bridge it holds this CLI and the old shim imports it
-    else if (p === runtime && !existsSync(join(runtime, "src", "kernel")) && runsRuntime(shim))
+    if (p === runtime && !existsSync(join(runtime, "src", "kernel")) && runsRuntime(shim))
       plan.say(`kept ${runtime}: it holds this maestro, which ${shim} still runs; the install line replaces that shim: ${INSTALL_LINE}`);
+    else if (left.length) plan.say(`kept ${p}, which the old CLI needs until every repository above is migrated`);
     else plan.trash(p);
   }
 }
