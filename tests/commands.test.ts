@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fixture, run, ok, read, logLines, idOf, spawnArgs } from "./helpers.ts";
 
@@ -12,6 +12,25 @@ test("help is one page that states the model, the Reina rule and the commands of
   expect(page).toContain("An artifact whose reader is Reina is ended only on Reina's word.");
   for (const c of ["new", "item", "rule", "check", "done", "promote", "refresh", "queue", "show", "search", "sweep", "pack", "unpack", "overview", "migrate"]) expect(page).toContain(`maestro ${c}`);
   expect(existsSync(join(home, "maestro"))).toBe(false);
+});
+
+test("an old install's update lands on a notice: --after-swap exits 0 and changes nothing, a plain update names the install line", () => {
+  const { root, home, repo } = fixture();
+  const line = "curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.sh | sh";
+  const page = ok(run(["help"], repo, home));
+  const homeBefore = readdirSync(home);
+  const swap = run(["update", "--after-swap"], repo, home);
+  expect(swap.code).toBe(0);
+  for (const s of ["plain files", "work, decision and topic", "hooks, skills and recipes", "untouched", "maestro migrate --all", "--apply", line]) expect(swap.out).toContain(s);
+  expect(swap.err).toBe("");
+  const plain = run(["update"], repo, home);
+  expect(plain.code).toBe(2);
+  expect(plain.err).toContain(line);
+  expect(readdirSync(home)).toEqual(homeBefore);
+  expect(readdirSync(repo).sort()).toEqual([".git", ".gitignore"]);
+  expect(readdirSync(root).sort()).toEqual(["home", "repo"]);
+  expect(page).not.toContain("update");
+  expect(page).not.toContain("after-swap");
 });
 
 test("the owner's name comes from MAESTRO_OWNER, else the first line of ~/maestro/owner, else the login name", () => {

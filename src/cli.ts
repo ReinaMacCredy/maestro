@@ -62,6 +62,16 @@ Commands:
 --topic may be left out inside a topic folder. Every command takes --home
 and --by <who> (default $MAESTRO_BY, else user@host).`;
 
+const INSTALL_LINE = "curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.sh | sh";
+
+const AFTER_SWAP = `This is a different maestro now: it keeps plain files instead of a database.
+The commands work, decision and topic are gone, and so are hooks, skills and recipes.
+Your old stores are untouched.
+See what moving them would do:  maestro migrate --all
+Move them:                      maestro migrate --all --apply
+Later updates come from running the install line again:
+  ${INSTALL_LINE}`;
+
 type Opt = { type: "string" | "boolean"; multiple?: boolean };
 const S: Opt = { type: "string" };
 const B: Opt = { type: "boolean" };
@@ -95,6 +105,11 @@ export async function main(argv: string[]): Promise<number> {
     if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") return out(help()), 0;
     // hooks an old install left call `maestro hook record` on every prompt until migrate removes them, and a hook exit 2 blocks the prompt
     if (cmd === "hook") return 0;
+    // an old install's `maestro update` swaps this code into its runtime, runs `update --after-swap` and shows its stdout only on exit 0
+    if (cmd === "update") {
+      if (rest0.length === 1 && rest0[0] === "--after-swap") return out(AFTER_SWAP), 0;
+      throw new Fail("maestro does not update itself", `run the install line again: ${INSTALL_LINE}`, 2);
+    }
     const spec = OPTIONS[cmd];
     if (!spec) throw new Fail(`unknown command "${cmd}"`, "maestro help", 2);
     let parsed;
