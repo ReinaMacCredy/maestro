@@ -145,7 +145,7 @@ function exportData(store: Store, hub: boolean, since: string, by: string, plan:
   const db = join(ownerDir, ".maestro", "store.db");
   if (!existsSync(db)) {
     if (existsSync(join(ownerDir, ".maestro", "maestro.db")))
-      throw new Fail(`${ownerDir} has only maestro.db, so its store predates store.db`, "run the old CLI's own `maestro migrate` there first (maestro-legacy migrate), then this again");
+      throw new Fail(`${ownerDir} has only maestro.db, so its store predates store.db`, "run the old CLI's own `maestro migrate` there first, then this again");
     plan.say(`no old store at ${db}; nothing to export`);
     return false;
   }
