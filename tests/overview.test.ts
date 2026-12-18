@@ -19,7 +19,7 @@ function fiveTypes() {
   writeFileSync(join(dirname(readIt), "captures", "shot.png"), "png!");
   ok(run(["new", "tracker", "Rebuild", "--topic", "rebuild"], repo, home));
   for (const t of ["core slice", "pack", "docs", "ui", "old idea"]) ok(run(["item", "add", t, "--topic", "rebuild"], repo, home));
-  expect(run(["check", "1", "echo '</script> $& tail'; exit 3", "--topic", "rebuild"], repo, home).code).toBe(1);
+  expect(run(["check", "1", `bun -e "console.log('</script> $& tail'); process.exit(3)"`, "--topic", "rebuild"], repo, home).code).toBe(1);
   ok(run(["item", "state", "2", "doing", "--topic", "rebuild"], repo, home));
   ok(run(["item", "state", "2", "waiting", "--ask", "PC or cloud first?", "--topic", "rebuild"], repo, home));
   ok(run(["item", "state", "3", "done", "--statement", "seen", "--topic", "rebuild"], repo, home));

@@ -33,7 +33,9 @@ export type Overview = {
 
 const SLOT = '<script id="overview-data" type="application/json">null</script>';
 
+/** Quoted for the shells of the machine the page is made on: sh, or cmd.exe and PowerShell, which share only double quotes. */
 function quote(s: string): string {
+  if (process.platform === "win32") return /^[\w@+=:,.\\/-]+$/.test(s) ? s : `"${s}"`;
   return /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
 }
 

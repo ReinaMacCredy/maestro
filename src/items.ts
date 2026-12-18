@@ -98,7 +98,7 @@ export async function cmdCheck(base: Store, topic: string, rawN: string | undefi
   const exit = await proc.exited;
   const ms = Math.round(performance.now() - t0);
   const text = output.join("").replace(/\n+$/, "");
-  const tail = text ? text.split("\n").slice(-20) : [];
+  const tail = text ? text.split(/\r?\n/).slice(-20) : [];
   const check = { n, cmd, exit, commit, dirty, ms, tail };
   update(store, topic, by, () => [{ op: "check", ...check }]);
   process.stderr.write(`maestro: check ${n} ${exit === 0 ? "passed" : "failed"}, ${checkLine(check as Check)}\n`);
