@@ -23,7 +23,7 @@ export function inside(path: string, dir: string): boolean {
   return !!rel && !rel.startsWith("..") && !isAbsolute(rel);
 }
 
-function artifactName(id: string, title: string, kind: string): string {
+export function artifactName(id: string, title: string, kind: string): string {
   return `${id}-${slug(title, 40) || kind}`;
 }
 
@@ -47,6 +47,19 @@ export function adopt(src: string, topicDir: string, fields: Fields, title: stri
   renameSync(src, join(folder, basename(src)));
   writeFileSync(join(folder, "index.md"), header + `# ${title}\n`);
   return join(folder, "index.md");
+}
+
+export function newFields(id: string, kind: string, topic: string, n: number | undefined, living: boolean, reader?: string, owner?: string): Fields {
+  return {
+    id,
+    kind,
+    life: living ? "living" : "ephemeral",
+    reader: reader ?? DEFAULT_READER[kind]!,
+    serves: n === undefined ? topic : `${topic}#${n}`,
+    status: living ? "open" : "waiting",
+    created: today(),
+    ...(living ? { owner: owner ?? "Reina", refreshed: today() } : {}),
+  };
 }
 
 export function cmdNew(base: Store, a: NewArgs, by: string, cwd: string): string {
@@ -84,16 +97,7 @@ export function cmdNew(base: Store, a: NewArgs, by: string, cwd: string): string
   }
 
   const id = newId(store);
-  const fields: Fields = {
-    id,
-    kind: a.kind,
-    life: living ? "living" : "ephemeral",
-    reader: a.reader ?? DEFAULT_READER[a.kind]!,
-    serves: n === undefined ? a.topic : `${a.topic}#${n}`,
-    status: living ? "open" : "waiting",
-    created: today(),
-    ...(living ? { owner: a.owner ?? "Reina", refreshed: today() } : {}),
-  };
+  const fields = newFields(id, a.kind, a.topic, n, living, a.reader, a.owner);
   const dir = ensureTopic(store, a.topic);
   let path: string;
   if (src) path = adopt(src, dir, fields, a.title);

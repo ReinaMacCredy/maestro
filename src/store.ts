@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync, appendFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync, appendFileSync } from "node:fs";
 import { homedir, hostname, userInfo } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -49,9 +49,11 @@ export function resolveStore(cwd: string, useHome: boolean): Store {
   const out = git(cwd, "rev-parse", "--show-toplevel", "--git-common-dir");
   const [top, common] = out?.split("\n") ?? [];
   if (!top || !common) return homeStore();
-  if (useHome) return homeStore(top);
+  // git prints C:/x on Windows; resolve gives the native form every other path here has
+  const checkout = resolve(top);
+  if (useHome) return homeStore(checkout);
   const owner = dirname(resolve(cwd, common));
-  return { dir: join(owner, ".maestro"), owner, name: basename(owner), checkout: top };
+  return { dir: join(owner, ".maestro"), owner, name: basename(owner), checkout };
 }
 
 /** The machine topic always lives in the home store. */
@@ -100,7 +102,7 @@ export function slug(text: string, max = Infinity): string {
 
 export function topicSlug(raw: string): string {
   const s = slug(raw);
-  if (!s) throw new Fail(`"${raw}" is not a topic name`, "use lowercase letters, digits and -, as in --topic win-tab-flicker", 2);
+  if (!s || /^(con|prn|aux|nul|com\d|lpt\d)$/.test(s)) throw new Fail(`"${raw}" is not a topic name`, "use lowercase letters, digits and -, as in --topic win-tab-flicker", 2);
   return s;
 }
 
@@ -279,7 +281,13 @@ export function moveToTrash(path: string): string {
   const trash = join(home(), ".Trash");
   mkdirSync(trash, { recursive: true });
   const dest = freeName(trash, basename(path));
-  renameSync(path, dest);
+  try {
+    renameSync(path, dest);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
+    cpSync(path, dest, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
+    rmSync(path, { recursive: true, force: true });
+  }
   return dest;
 }
 

@@ -10,8 +10,8 @@ test("help is one page that states the model, the Reina rule and the commands of
   expect(ok(run(["--help"], repo, home))).toBe(page);
   expect(page.split("\n").length).toBeLessThan(60);
   expect(page).toContain("reader is Reina is ended only on her word");
-  for (const c of ["new", "item", "rule", "check", "done", "promote", "refresh", "queue", "show", "search", "sweep"]) expect(page).toContain(`maestro ${c}`);
-  for (const c of ["pack", "unpack", "overview"]) expect(page).not.toContain(c);
+  for (const c of ["new", "item", "rule", "check", "done", "promote", "refresh", "queue", "show", "search", "sweep", "pack", "unpack"]) expect(page).toContain(`maestro ${c}`);
+  expect(page).not.toContain("overview");
   expect(existsSync(join(home, "maestro"))).toBe(false);
 });
 
@@ -21,8 +21,10 @@ test("usage errors exit 2 and name a command that works", () => {
   expect(noTopic.code).toBe(2);
   expect(noTopic.err).toBe('maestro: new needs --topic; maestro new report "x" --topic <slug>\n');
   expect(run(["new", "memo", "x", "--topic", "t"], repo, home).code).toBe(2);
-  expect(run(["pack", "t"], repo, home).code).toBe(2);
+  expect(run(["overview", "t"], repo, home).code).toBe(2);
+  expect(run(["pack", "t"], repo, home).code).toBe(1);
   expect(run(["new", "report", "x", "--topic", "t", "--bogus"], repo, home).code).toBe(2);
+  expect(run(["new", "report", "x", "--topic", "NUL"], repo, home).code).toBe(2);
   const owner = run(["new", "report", "x", "--topic", "t", "--owner", "me"], repo, home);
   expect(owner.code).toBe(2);
   expect(owner.err).toContain("--living");

@@ -4,6 +4,7 @@ import { cmdNew } from "./new.ts";
 import { cmdCheck, cmdItem, cmdRule } from "./items.ts";
 import { cmdClose, cmdDone, cmdPromote, cmdRefresh } from "./end.ts";
 import { cmdQueue, cmdSearch, cmdShow, cmdSweep } from "./read.ts";
+import { cmdPack, cmdUnpack } from "./pack.ts";
 
 export const HELP = `maestro: artifacts of work done with agents, kept as plain files.
 
@@ -42,6 +43,11 @@ Commands:
   maestro show [<id>|<topic>]
   maestro search "<words>" [--limit <n>]
   maestro sweep [<topic>] [--all]     list what could go; moves nothing
+  maestro pack <topic> [--item <n>]... [--artifact <id>]... [--branch]
+                          one file carrying items to a machine without the
+                          store; --branch also commits it to .maestro-pack/
+  maestro unpack <file> | maestro unpack --branch [<ref>]
+                          apply the Return block of a pack that came back
 
 --topic may be left out inside a topic folder. Every command takes --home
 and --by <who> (default $MAESTRO_BY, else user@host).`;
@@ -62,6 +68,8 @@ const OPTIONS: Record<string, Record<string, Opt>> = {
   show: {},
   search: { limit: S },
   sweep: { all: B },
+  pack: { item: { type: "string", multiple: true }, artifact: { type: "string", multiple: true }, branch: B },
+  unpack: { branch: B },
 };
 
 export async function main(argv: string[]): Promise<number> {
@@ -140,6 +148,16 @@ export async function main(argv: string[]): Promise<number> {
       }
       case "sweep":
         out(cmdSweep(store, p[0] ? topicSlug(p[0]) : undefined, !!v.all));
+        return 0;
+      case "pack": {
+        const raw = p[0] ?? topicAt(store, cwd);
+        if (!raw || p.length > 1) throw new Fail("pack takes one topic", "maestro pack <topic> [--item <n>]... [--artifact <id>]... [--branch]", 2);
+        out(cmdPack(store, topicSlug(raw), (v.item as string[] | undefined) ?? [], (v.artifact as string[] | undefined) ?? [], !!v.branch, by, cwd));
+        return 0;
+      }
+      case "unpack":
+        if (p.length > 1) throw new Fail("unpack takes one pack file, or one ref with --branch", "maestro unpack <file> or maestro unpack --branch [<ref>]", 2);
+        out(cmdUnpack(store, v.branch ? undefined : p[0], v.branch ? (p[0] ?? "HEAD") : undefined, by, cwd));
         return 0;
     }
     return 0;
