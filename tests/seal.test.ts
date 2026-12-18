@@ -926,3 +926,31 @@ test("open and seal write through no linked directory inside a checkout, and ope
   expect(ignoredThere.code).toBe(0);
   expect(ignoredThere.err).not.toContain("warning");
 }, 60000);
+
+
+test("key new refuses under MAESTRO_KEY and says its line is for one environment; a MAESTRO_KEY line in a key file is named as such; key shows the owner it trusts (review 2, C and D)", () => {
+  const m = owner();
+  const recipients = read(join(m.home, "maestro", "recipients"));
+  const under = run(["key", "new", "other"], m.repo, m.home, { MAESTRO_KEY: m.cloudSecret });
+  expect(under.code).toBe(2);
+  expect(under.err).toContain("MAESTRO_KEY is set");
+  expect(under.err).not.toContain(m.cloudSecret);
+  expect(read(join(m.home, "maestro", "recipients"))).toBe(recipients);
+  const made = ok(run(["key", "new", "ci"], m.repo, m.home)).split("\n");
+  expect(made).toHaveLength(3);
+  expect(made[2]).toContain("MAESTRO_KEY of the environment ci and of no other");
+  expect(made[2]!.split(". ").length).toBe(1);
+
+  mkdirSync(join(m.root, "cloud-key-home"));
+  const shown = ok(run(["key"], m.repo, join(m.root, "cloud-key-home"), { MAESTRO_KEY: m.cloudSecret })).split("\n");
+  expect(shown.slice(0, 2)).toEqual([`this machine: ${m.cloudPub} (from MAESTRO_KEY)`, `owner: ${m.macPub}, the only sender open trusts here`]);
+
+  const misplaced = join(m.root, "misplaced-home");
+  mkdirSync(join(misplaced, "maestro"), { recursive: true });
+  writeFileSync(join(misplaced, "maestro", "key"), m.cloudSecret + "\n");
+  const r = run(["key"], m.repo, misplaced);
+  expect(r.code).toBe(2);
+  expect(r.err).toContain("the MAESTRO_KEY line of an environment, made by maestro key new");
+  expect(r.err).not.toContain("mistyped");
+  expect(r.err).not.toContain(m.cloudSecret);
+}, 60000);

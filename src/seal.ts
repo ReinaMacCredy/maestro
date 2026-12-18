@@ -107,6 +107,8 @@ function parseKey(text: string, want: "public" | "private", what: string, fix: s
     throw new Fail(other ? `${what} is a ${want === "public" ? "private" : "public"} key, not a ${want} one` : `${what} is not a maestro ${want} key: it does not start with ${prefix}`, fix, code);
   }
   const raw = unbase32(t.slice(prefix.length));
+  if (want === "private" && !withOwner && raw?.length === 68 && keyText(prefix, raw.subarray(0, 64)) === t && raw.subarray(64).equals(check(prefix, raw.subarray(0, 64))))
+    throw new Fail(`${what} holds the MAESTRO_KEY line of an environment, made by maestro key new`, `that line belongs in that environment's MAESTRO_KEY, not in ${what}; move it away and run maestro key to make this machine's own pair`, code);
   const n = raw?.length === 68 && withOwner ? 64 : 32;
   if (!raw || raw.length !== n + 4 || keyText(prefix, raw.subarray(0, n)) !== t || !raw.subarray(n).equals(check(prefix, raw.subarray(0, n))))
     throw new Fail(`${what} is mistyped or cut short: its checksum does not match`, fix, code);
@@ -184,17 +186,20 @@ export function cmdKey(p: string[]): string {
     const list = recipients();
     return [
       `this machine: ${me.pub}${me.from === "MAESTRO_KEY" ? " (from MAESTRO_KEY)" : ""}`,
+      ...(me.from !== "MAESTRO_KEY" ? [] : [me.owner ? `owner: ${me.owner}, the only sender open trusts here` : "owner: none, so open refuses every file; MAESTRO_KEY must be the whole line maestro key new prints"]),
       list.length ? "recipients:" : "recipients: none; maestro key add <name> <public key> adds one",
       ...list.map((r) => `  ${r.name} ${r.key}`),
     ].join("\n");
   }
   if (sub === "add" && name && key && p.length === 3) return record(name, parsePublic(key, "that key", `give the public key that maestro key prints on the other machine: maestro key add ${name} maestro-pub-...`));
   if (sub === "new" && name && p.length === 2) {
+    if (process.env.MAESTRO_KEY?.trim())
+      throw new Fail("maestro key new runs on the owner's machine, and MAESTRO_KEY is set here: the new line would name that key as its owner", "unset MAESTRO_KEY in this shell and run maestro key new again", 2);
     checkName(name);
     const owner = parseKey(thisMachine(true).pub, "public", "", "");
     const { privateKey, publicKey } = generateKeyPairSync("x25519");
     const added = record(name, keyText(PUB, rawPub(publicKey)));
-    return [added, keyText(SECRET, Buffer.concat([rawPriv(privateKey), owner])), `Store the line above as the secret MAESTRO_KEY of the environment ${name}, and install maestro in its setup (${INSTALL_LINE}): maestro keeps no copy of the line and does not show it again.`].join("\n");
+    return [added, keyText(SECRET, Buffer.concat([rawPriv(privateKey), owner])), `Store the line above as the secret MAESTRO_KEY of the environment ${name} and of no other, and install maestro in its setup (${INSTALL_LINE}): maestro keeps no copy of the line and does not show it again.`].join("\n");
   }
   throw new Fail("key takes nothing, add <name> <public key>, or new <name>", "maestro key | maestro key add <name> <public key> | maestro key new <name>", 2);
 }
