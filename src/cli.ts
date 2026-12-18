@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { Fail, realCwd, resolveStore, topicAt, topicSlug, who, type Store } from "./store.ts";
+import { Fail, ownerName, realCwd, resolveStore, topicAt, topicSlug, who, type Store } from "./store.ts";
 import { cmdNew } from "./new.ts";
 import { cmdCheck, cmdItem, cmdRule } from "./items.ts";
 import { cmdClose, cmdDone, cmdPromote, cmdRefresh } from "./end.ts";
@@ -7,7 +7,7 @@ import { cmdQueue, cmdSearch, cmdShow, cmdSweep } from "./read.ts";
 import { cmdPack, cmdUnpack } from "./pack.ts";
 import { cmdOverview } from "./overview.ts";
 
-export const HELP = `maestro: artifacts of work done with agents, kept as plain files.
+export const help = (owner = ownerName()) => `maestro: artifacts of work done with agents, kept as plain files.
 
 An artifact is a markdown file (or a folder with index.md) whose header says
 what it is: id, kind, life, reader, serves, status. Lists are computed by
@@ -17,7 +17,7 @@ scanning; nothing else is a source.
   ephemeral: waiting until its reader has acted, then ended with done.
   living: has an owner and a refreshed date; tracker and ref always are.
 A tracker is one initiative: goals, rules, numbered items, a change log.
-An artifact whose reader is Reina is ended only on her word.
+An artifact whose reader is ${owner} is ended only on ${owner}'s word.
 
 Store: .maestro/ of the main checkout (worktrees share it); outside a
 repository, or with --home, ~/maestro. Topics live in <store>/topic/<slug>/;
@@ -42,7 +42,7 @@ Commands:
   maestro done <topic> --close (--keep <file>... | --nothing)
   maestro promote <id> [--owner <who>]
   maestro refresh <id> "<what changed>"
-  maestro queue [--reader <who>]      what waits on Reina (or <who>)
+  maestro queue [--reader <who>]      what waits on ${owner} (or <who>)
   maestro overview                    one page of every store: the queue,
                           initiatives, reference pages, storage; written to
                           ~/maestro/overview.html, opened from a terminal
@@ -87,7 +87,7 @@ export async function main(argv: string[]): Promise<number> {
     while (args[0] === "--home" || args[0] === "--by") lead.push(...args.splice(0, args[0] === "--by" ? 2 : 1));
     const [cmd, ...rest0] = args;
     const rest = [...rest0, ...lead];
-    if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") return out(HELP), 0;
+    if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") return out(help()), 0;
     const spec = OPTIONS[cmd];
     if (!spec) throw new Fail(`unknown command "${cmd}"`, "maestro help", 2);
     let parsed;
@@ -98,7 +98,7 @@ export async function main(argv: string[]): Promise<number> {
     }
     const v = parsed.values as Record<string, string | boolean | string[] | undefined>;
     const p = parsed.positionals;
-    if (v.help) return out(HELP), 0;
+    if (v.help) return out(help()), 0;
     const cwd = realCwd();
     const store: Store = resolveStore(cwd, !!v.home);
     const by = who(v.by as string | undefined);
@@ -142,7 +142,7 @@ export async function main(argv: string[]): Promise<number> {
         out(cmdRefresh(store, p[0], p[1], by));
         return 0;
       case "queue":
-        out(cmdQueue(store, str("reader") ?? "Reina"));
+        out(cmdQueue(store, str("reader") ?? ownerName()));
         return 0;
       case "overview":
         out(cmdOverview(store));

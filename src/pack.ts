@@ -1,6 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { Fail, KINDS, findArtifact, formatHeader, isId, newId, parseHeader, scanStore, scanTopic, stamp, storeForTopic, titleOf, topicDir, type Artifact, type Store } from "./store.ts";
+import { Fail, KINDS, findArtifact, formatHeader, isId, newId, ownerName, parseHeader, scanStore, scanTopic, stamp, storeForTopic, titleOf, topicDir, type Artifact, type Store } from "./store.ts";
 import { artifactName, cmdNew, newFields } from "./new.ts";
 import { cmdDone } from "./end.ts";
 import { STATES, checkLine, hasTracker, readLog, replay, update, type Body, type State } from "./tracker.ts";
@@ -54,7 +54,7 @@ function instructions(ex: number, branch: string | null): string {
     '- item.note: "n" (the item number), "text". A finding or a progress note.',
     `- item.state: "n", "state" (one of ${STATES.join(", ")}), optional "statement" (what shows the work is done), optional "ask" (with waiting only: the question you need answered). done is accepted only with a statement, or when the same return holds a check of that item with exit 0.`,
     '- check: "n", "cmd" (the command you ran), "exit" (its exit code, a number), "commit" (the output of git rev-parse HEAD where it ran, or null), "tail" (the last lines of its output, a list of strings, at most 20).',
-    '- item.add: "title", optional "owner" (default Reina), optional "ref" (a temporary name such as "p1" that later lines may use as "n" or "for").',
+    `- item.add: "title", optional "owner" (default ${ownerName()}), optional "ref" (a temporary name such as "p1" that later lines may use as "n" or "for").`,
     `- artifact.new: "kind" (one of ${KINDS.filter((k) => k !== "tracker").join(", ")}), "title", optional "for" (the item number or ref it serves), and either "body" (the markdown text) or "file" (a path relative to this file, for something that cannot be inlined).`,
     "",
     `Any line may also carry "t", when it happened (such as ${stamp()}), and "by", who did it. "n" is the number of an item listed above, or the ref of an item.add earlier in the same return.`,
@@ -225,7 +225,7 @@ function plan(lines: Line[], s: State, label: string): Step[] {
       }
       case "item.add": {
         const title = str("title")!;
-        const owner = str("owner", true) ?? "Reina";
+        const owner = str("owner", true) ?? ownerName();
         const ref = str("ref", true);
         if (ref && refs.has(ref)) throw fail(no, `ref ${JSON.stringify(ref)} is used by an earlier item.add`);
         const n = next++;

@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { Fail, RESERVED, ensureTopic, formatHeader, newId, stamp, topicDir, writeAtomic, type Store } from "./store.ts";
+import { Fail, RESERVED, ensureTopic, formatHeader, newId, ownerName, stamp, topicDir, writeAtomic, type Store } from "./store.ts";
 
 export type Op = { t: string; by: string; op: string; [k: string]: unknown };
 export type Body = { op: string; [k: string]: unknown };
@@ -50,7 +50,7 @@ export function replay(topic: string, ops: Op[]): State | null {
     id: String(open.id),
     title: String(open.title),
     goals: (open.goals as string[]) ?? [],
-    owner: String(open.owner ?? "Reina"),
+    owner: String(open.owner ?? ownerName()),
     created: open.t.slice(0, 10),
     updated: ops.at(-1)!.t,
     rules: [],
@@ -108,7 +108,7 @@ export function update(store: Store, topic: string, by: string, build: (s: State
       appendFileSync(join(dir, "tracker.log"), JSON.stringify(op) + "\n");
       fresh.push(op);
     };
-    if (!ops.length && !opening) add({ op: "open", id: newId(store), title: topic, goals: [], owner: "Reina" });
+    if (!ops.length && !opening) add({ op: "open", id: newId(store), title: topic, goals: [], owner: ownerName() });
     for (const b of build(replay(topic, [...ops, ...fresh]))) add(b);
     const all = [...ops, ...fresh];
     const state = replay(topic, all)!;

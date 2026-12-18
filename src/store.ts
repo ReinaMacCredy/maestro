@@ -135,6 +135,15 @@ export function stamp(d = new Date()): string {
 
 export const today = () => stamp().slice(0, 10);
 
+/** The person the stores are kept for: $MAESTRO_OWNER, else the first non-blank line of ~/maestro/owner, else the login name. */
+export function ownerName(): string {
+  const set = process.env.MAESTRO_OWNER?.trim();
+  if (set) return set;
+  const file = join(home(), "maestro", "owner");
+  const first = existsSync(file) ? readFileSync(file, "utf8").split("\n").map((l) => l.trim()).find(Boolean) : undefined;
+  return first ?? userInfo().username;
+}
+
 export function who(flag: string | undefined): string {
   return flag || process.env.MAESTRO_BY || `${userInfo().username}@${hostname()}`;
 }

@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, sep } from "node:path";
-import { Fail, allStores, findArtifact, fmtSize, home, isId, parseHeader, scanStore, scanTopic, sizeOf, stamp, titleOf, topicDir, topics, type Artifact, type Store } from "./store.ts";
+import { Fail, allStores, findArtifact, fmtSize, home, isId, ownerName, parseHeader, scanStore, scanTopic, sizeOf, stamp, titleOf, topicDir, topics, type Artifact, type Store } from "./store.ts";
 import { readLog, replay, type Check, type State } from "./tracker.ts";
 
 const VERB: Record<string, string> = { decision: "decide", prototype: "try" };
@@ -28,7 +28,7 @@ export type QueueEntry = {
   check?: Check;
 };
 
-/** What waits on reader across the stores: waiting artifacts they read, then for Reina items waiting on her and items with a red check. */
+/** What waits on reader across the stores: waiting artifacts they read, then for the owner items waiting on them and items with a red check. */
 export function queueEntries(stores: Store[], reader: string): QueueEntry[] {
   const entries: QueueEntry[] = [];
   const isReader = (r: string | undefined) => r?.toLowerCase() === reader.toLowerCase();
@@ -36,7 +36,7 @@ export function queueEntries(stores: Store[], reader: string): QueueEntry[] {
     for (const a of scanStore(store))
       if (a.fields.life === "ephemeral" && a.fields.status === "waiting" && isReader(a.fields.reader))
         entries.push({ type: VERB[a.fields.kind!] ?? "read", title: a.title, store, topic: a.topic, item: servedItem(a), since: stamp(new Date(lstatSync(a.file).mtimeMs)), path: a.file, artifact: a });
-    if (!isReader("Reina")) continue;
+    if (!isReader(ownerName())) continue;
     for (const topic of topics(store)) {
       const dir = topicDir(store, topic);
       const ops = readLog(dir);

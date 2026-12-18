@@ -1,4 +1,4 @@
-import { Fail, git, storeForTopic, type Store } from "./store.ts";
+import { Fail, git, ownerName, storeForTopic, type Store } from "./store.ts";
 import { STATES, checkLine, readLog, replay, update, type Body, type Check, type State } from "./tracker.ts";
 import { join } from "node:path";
 
@@ -26,7 +26,7 @@ export function cmdItem(base: Store, topic: string, sub: string | undefined, res
     let n = 0;
     update(store, topic, by, (s) => {
       n = Math.max(0, ...s!.items.keys()) + 1;
-      return [{ op: "item.add", n, title, owner: o.owner ?? "Reina" }];
+      return [{ op: "item.add", n, title, owner: o.owner ?? ownerName() }];
     });
     return String(n);
   }

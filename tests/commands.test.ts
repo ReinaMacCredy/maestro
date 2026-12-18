@@ -9,9 +9,32 @@ test("help is one page that states the model, the Reina rule and the commands of
   expect(ok(run(["help"], repo, home))).toBe(page);
   expect(ok(run(["--help"], repo, home))).toBe(page);
   expect(page.split("\n").length).toBeLessThan(60);
-  expect(page).toContain("reader is Reina is ended only on her word");
+  expect(page).toContain("An artifact whose reader is Reina is ended only on Reina's word.");
   for (const c of ["new", "item", "rule", "check", "done", "promote", "refresh", "queue", "show", "search", "sweep", "pack", "unpack", "overview"]) expect(page).toContain(`maestro ${c}`);
   expect(existsSync(join(home, "maestro"))).toBe(false);
+});
+
+test("the owner's name comes from MAESTRO_OWNER, else the first line of ~/maestro/owner, else the login name", () => {
+  const { home, repo } = fixture();
+  const rule = (env: Record<string, string | undefined>) => ok(run([], repo, home, env)).split("\n").find((l) => l.startsWith("An artifact whose reader"));
+  expect(rule({ MAESTRO_OWNER: "Alex" })).toBe("An artifact whose reader is Alex is ended only on Alex's word.");
+  mkdirSync(join(home, "maestro"));
+  writeFileSync(join(home, "maestro", "owner"), "\n  Bao Tran  \nsomeone else\n");
+  expect(rule({ MAESTRO_OWNER: "Alex" })).toBe("An artifact whose reader is Alex is ended only on Alex's word.");
+  expect(rule({ MAESTRO_OWNER: " " })).toBe("An artifact whose reader is Bao Tran is ended only on Bao Tran's word.");
+  expect(rule({ MAESTRO_OWNER: undefined })).toBe("An artifact whose reader is Bao Tran is ended only on Bao Tran's word.");
+  const report = ok(run(["new", "report", "for bao", "--topic", "t"], repo, home, { MAESTRO_OWNER: undefined }));
+  expect(read(report)).toContain("reader: Bao Tran\n");
+  const queue = ok(run(["queue"], repo, home, { MAESTRO_OWNER: undefined })).split("\n");
+  expect(queue[0]).toStartWith("waiting on Bao Tran,");
+  expect(queue[1]).toContain("for bao");
+  // Bun's userInfo() takes the login name from USER (USERNAME on Windows), which the test env otherwise leaves out
+  const login = { MAESTRO_OWNER: undefined, USER: "pat", USERNAME: "pat" };
+  writeFileSync(join(home, "maestro", "owner"), " \n\n");
+  expect(rule(login)).toBe("An artifact whose reader is pat is ended only on pat's word.");
+  ok(run(["new", "tracker", "jobs", "--topic", "t"], repo, home, login));
+  expect(ok(run(["item", "add", "a job", "--topic", "t"], repo, home, login))).toBe("1");
+  expect(read(join(repo, ".maestro", "topic", "t", "tracker.md"))).toContain("a job (owner pat)");
 });
 
 test("usage errors exit 2 and name a command that works", () => {

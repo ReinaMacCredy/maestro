@@ -56,13 +56,17 @@ export function spawnArgs(args: string[], cwd: string, home: string, by = "teste
   return {
     cmd: ["bun", BIN, ...args],
     cwd,
-    env: { PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, TMPDIR: process.env.TMPDIR ?? TMP, MAESTRO_BY: by },
+    env: { PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, TMPDIR: process.env.TMPDIR ?? TMP, MAESTRO_BY: by, MAESTRO_OWNER: "Reina" } as Record<string, string>,
   };
 }
 
-export function run(args: string[], cwd: string, home: string): Run {
+/** extra env entries replace the defaults; an undefined value removes one. */
+export function run(args: string[], cwd: string, home: string, extra: Record<string, string | undefined> = {}): Run {
   const s = spawnArgs(args, cwd, home);
-  const r = Bun.spawnSync(s.cmd, { cwd: s.cwd, env: s.env });
+  const env = { ...s.env };
+  for (const [k, v] of Object.entries(extra)) if (v === undefined) delete env[k];
+  else env[k] = v;
+  const r = Bun.spawnSync(s.cmd, { cwd: s.cwd, env });
   return { code: r.exitCode ?? -1, out: r.stdout.toString(), err: r.stderr.toString() };
 }
 
