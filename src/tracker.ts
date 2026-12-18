@@ -1,0 +1,185 @@
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { Fail, RESERVED, ensureTopic, formatHeader, newId, stamp, topicDir, writeAtomic, type Store } from "./store.ts";
+
+export type Op = { t: string; by: string; op: string; [k: string]: unknown };
+export type Body = { op: string; [k: string]: unknown };
+
+export type Check = { n: number; cmd: string; exit: number; commit: string | null; dirty: boolean | null; ms: number; tail: string[]; t: string };
+export type Item = { n: number; title: string; owner: string; state: string; ask?: string; notes: string[]; check?: Check };
+export type State = {
+  topic: string;
+  id: string;
+  title: string;
+  goals: string[];
+  owner: string;
+  created: string;
+  updated: string;
+  rules: string[];
+  items: Map<number, Item>;
+  closed: boolean;
+};
+
+export const STATES = ["open", "doing", "waiting", "done", "dropped"];
+const STALE_MS = 10_000;
+
+export function hasTracker(store: Store, topic: string): boolean {
+  return existsSync(join(topicDir(store, topic), "tracker.log"));
+}
+
+export function readLog(dir: string): Op[] {
+  const file = join(dir, "tracker.log");
+  if (!existsSync(file)) return [];
+  const ops: Op[] = [];
+  for (const line of readFileSync(file, "utf8").split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      ops.push(JSON.parse(line));
+    } catch {
+      // a torn line from a crashed writer; the rest of the log still holds
+    }
+  }
+  return ops;
+}
+
+export function replay(topic: string, ops: Op[]): State | null {
+  const open = ops.find((o) => o.op === "open");
+  if (!open) return null;
+  const s: State = {
+    topic,
+    id: String(open.id),
+    title: String(open.title),
+    goals: (open.goals as string[]) ?? [],
+    owner: String(open.owner ?? "Reina"),
+    created: open.t.slice(0, 10),
+    updated: ops.at(-1)!.t,
+    rules: [],
+    items: new Map(),
+    closed: false,
+  };
+  for (const o of ops) {
+    const item = s.items.get(Number(o.n));
+    if (o.op === "item.add") s.items.set(Number(o.n), { n: Number(o.n), title: String(o.title), owner: String(o.owner), state: "open", notes: [] });
+    else if (o.op === "item.note" && item) item.notes.push(String(o.text));
+    else if (o.op === "item.state" && item) {
+      item.state = String(o.state);
+      item.ask = o.ask === undefined ? undefined : String(o.ask);
+    } else if (o.op === "check" && item) item.check = o as unknown as Check;
+    else if (o.op === "rule") s.rules.push(String(o.text));
+    else if (o.op === "close") s.closed = true;
+  }
+  return s;
+}
+
+function lock(dir: string): string {
+  const path = join(dir, ".tracker.lock");
+  const start = Date.now();
+  for (;;) {
+    try {
+      mkdirSync(path);
+      return path;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    }
+    try {
+      if (Date.now() - statSync(path).mtimeMs > STALE_MS) rmdirSync(path);
+    } catch {
+      // another process took or freed it first
+    }
+    if (Date.now() - start > 30_000) throw new Fail(`the tracker is locked by ${path}`, "remove that folder if no maestro is running, then retry");
+    Bun.sleepSync(5 + Math.random() * 20);
+  }
+}
+
+/**
+ * Appends what build returns to the topic's log and re-renders tracker.md, all under the topic's lock,
+ * so item numbers are unique and tracker.md never lags the log. common and machine open on first need.
+ */
+export function update(store: Store, topic: string, by: string, build: (s: State | null) => Body[], opening = false): State {
+  if (!opening && !RESERVED.includes(topic) && !hasTracker(store, topic))
+    throw new Fail(`topic ${topic} has no tracker`, `maestro new tracker "<title>" --topic ${topic}`);
+  const dir = ensureTopic(store, topic);
+  const held = lock(dir);
+  try {
+    const ops = readLog(dir);
+    const fresh: Op[] = [];
+    const add = (b: Body) => {
+      const op = { t: stamp(), by, ...b } as Op;
+      appendFileSync(join(dir, "tracker.log"), JSON.stringify(op) + "\n");
+      fresh.push(op);
+    };
+    if (!ops.length && !opening) add({ op: "open", id: newId(store), title: topic, goals: [], owner: "Reina" });
+    for (const b of build(replay(topic, [...ops, ...fresh]))) add(b);
+    const all = [...ops, ...fresh];
+    const state = replay(topic, all)!;
+    writeAtomic(join(dir, "tracker.md"), render(state, all));
+    return state;
+  } finally {
+    rmdirSync(held);
+  }
+}
+
+function short(commit: unknown): string {
+  return typeof commit === "string" ? commit.slice(0, 9) : "no commit";
+}
+
+export function checkLine(c: Check): string {
+  return `exit ${c.exit} at ${short(c.commit)}${c.dirty ? " (dirty)" : ""}, ${(c.ms / 1000).toFixed(1)} s: ${c.cmd}`;
+}
+
+function summary(o: Op): string {
+  const q = (s: unknown) => JSON.stringify(s);
+  switch (o.op) {
+    case "open":
+      return `open ${q(o.title)}`;
+    case "item.add":
+      return `item.add ${o.n} ${q(o.title)} (owner ${o.owner})`;
+    case "item.note":
+      return `item.note ${o.n}: ${o.text}`;
+    case "item.state":
+      return `item.state ${o.n} ${o.state}${o.check ? ` on the check at ${short(o.check)}` : ""}${o.statement ? ` on the statement ${q(o.statement)}` : ""}${o.ask ? ` asking ${q(o.ask)}` : ""}`;
+    case "rule":
+      return `rule: ${o.text}`;
+    case "check":
+      return `check ${o.n} ${checkLine(o as unknown as Check)}`;
+    case "artifact.new":
+      return `artifact.new ${o.id} ${o.kind} ${q(o.title)}${o.for ? ` for #${o.for}` : ""}`;
+    case "artifact.done":
+      return `artifact.done ${o.id} ${o.kind} ${q(o.title)} from ${o.topic}, ${o.files} file${o.files === 1 ? "" : "s"}${(o.kept as string[]).length ? `, kept ${(o.kept as string[]).join(" ")}` : ""}`;
+    case "artifact.promote":
+      return `artifact.promote ${o.id}`;
+    case "refresh":
+      return `refresh ${o.id}: ${o.text}`;
+    case "close":
+      return `close${o.topic ? ` ${o.topic}` : ""}`;
+    default:
+      return o.op;
+  }
+}
+
+export function render(s: State, ops: Op[]): string {
+  const header = formatHeader({
+    id: s.id,
+    kind: "tracker",
+    life: "living",
+    reader: "all",
+    serves: s.topic,
+    status: s.closed ? "closed" : "open",
+    created: s.created,
+    owner: s.owner,
+    refreshed: s.updated.slice(0, 10),
+  });
+  const out = [header + `# ${s.title}`, "", "## Goals", ""];
+  out.push(...(s.goals.length ? s.goals.map((g) => `- ${g}`) : ["(none)"]), "", "## Rules", "");
+  out.push(...(s.rules.length ? s.rules.map((r, i) => `R${i + 1}. ${r}`) : ["(none)"]), "", "## Items", "");
+  if (!s.items.size) out.push("(none)");
+  for (const it of s.items.values()) {
+    out.push(`#${it.n} ${it.state.padEnd(7)} ${it.title} (owner ${it.owner})`);
+    if (it.ask) out.push(`    ask: ${it.ask}`);
+    if (it.notes.length) out.push(`    note: ${it.notes.at(-1)}`);
+    if (it.check) out.push(`    check: ${checkLine(it.check)}`);
+  }
+  out.push("", "## Log", "");
+  for (const o of [...ops].reverse()) out.push(`- ${o.t} ${o.by}: ${summary(o)}`);
+  return out.join("\n") + "\n";
+}

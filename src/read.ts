@@ -1,0 +1,199 @@
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { basename, join, sep } from "node:path";
+import { Fail, allStores, findArtifact, fmtSize, home, isId, parseHeader, scanStore, scanTopic, sizeOf, stamp, titleOf, topicDir, topics, type Artifact, type Store } from "./store.ts";
+import { readLog, replay, type State } from "./tracker.ts";
+
+const VERB: Record<string, string> = { decision: "decide", prototype: "try" };
+
+function trackers(store: Store): State[] {
+  return topics(store).flatMap((t) => replay(t, readLog(topicDir(store, t))) ?? []);
+}
+
+export function cmdQueue(reader: string): string {
+  const stores = allStores();
+  const lines: string[] = [];
+  const isReader = (r: string | undefined) => r?.toLowerCase() === reader.toLowerCase();
+  for (const store of stores) {
+    for (const a of scanStore(store))
+      if (a.fields.life === "ephemeral" && a.fields.status === "waiting" && isReader(a.fields.reader))
+        lines.push(`${VERB[a.fields.kind!] ?? "read"}  ${a.id}  ${a.title}  ${store.name}`);
+    if (!isReader("Reina")) continue;
+    for (const s of trackers(store))
+      for (const it of s.items.values()) {
+        if (it.state === "waiting") lines.push(`answer  ${s.topic}#${it.n}  ${it.ask ?? it.title}  ${store.name}`);
+        else if ((it.state === "open" || it.state === "doing") && it.check && it.check.exit !== 0)
+          lines.push(`red  ${s.topic}#${it.n}  ${it.title}  ${store.name}`);
+      }
+  }
+  const head = `waiting on ${reader}, computed ${stamp()}, ${stores.length} store${stores.length === 1 ? "" : "s"}`;
+  return [head, ...(lines.length ? lines : [`nothing waits on ${reader}`])].join("\n");
+}
+
+function newest(dir: string): number {
+  return Math.max(lstatSync(dir).mtimeMs, ...readdirSync(dir).map((e) => lstatSync(join(dir, e)).mtimeMs));
+}
+
+const day = (ms: number) => stamp(new Date(ms)).slice(0, 16).replace("T", " ");
+
+function table(rows: string[][]): string[] {
+  const widths = rows[0]?.map((_, i) => Math.max(...rows.map((r) => r[i]!.length))) ?? [];
+  return rows.map((r) => r.map((c, i) => (i === r.length - 1 ? c : c.padEnd(widths[i]!))).join("  "));
+}
+
+function artifactRows(list: Artifact[]): string[] {
+  return table(list.map((a) => [a.id, a.fields.kind!, a.fields.status ?? "", a.fields.reader ?? "", a.title]));
+}
+
+export function cmdShow(store: Store, arg: string | undefined): string {
+  if (!arg) {
+    const rows = topics(store).map((t) => {
+      const s = scanTopic(store, t);
+      return [t, s.tracker ? "tracker" : "no tracker", `${s.artifacts.length} live`, `last change ${day(newest(s.dir))}`];
+    });
+    return rows.length ? table(rows).join("\n") : `no topics in ${store.dir}`;
+  }
+  if (isId(arg)) {
+    const t = trackers(store).find((s) => s.id === arg);
+    if (t) return readFileSync(join(topicDir(store, t.topic), "tracker.md"), "utf8").trimEnd();
+    const a = findArtifact(store, arg);
+    const size = sizeOf(a.root);
+    return [...Object.entries(a.fields).map(([k, v]) => `${k}: ${v}`), `title: ${a.title}`, `path: ${a.root}`, `files: ${size.files}, ${fmtSize(size.bytes)}`].join("\n");
+  }
+  const s = scanTopic(store, arg);
+  if (!existsSync(s.dir)) throw new Fail(`no topic or artifact "${arg}" in ${store.dir}`, "maestro show");
+  if (s.tracker) return readFileSync(join(s.dir, "tracker.md"), "utf8").trimEnd();
+  return s.artifacts.length ? artifactRows(s.artifacts).join("\n") : `topic ${arg} has no artifacts`;
+}
+
+type Hit = { from: string; label: string; text: string; path: string; count: number };
+
+function count(text: string, words: string[]): number {
+  let n = 0;
+  for (const w of words) {
+    const c = text.split(w).length - 1;
+    if (!c) return 0;
+    n += c;
+  }
+  return n;
+}
+
+function mdFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith(".md"))
+    .map((e) => join(dir, e.name));
+}
+
+/** Expands a sources line whose segments may hold *. */
+function expand(pattern: string): string[] {
+  const parts = pattern.split(/[\\/]/);
+  let paths = [parts[0] === "" ? sep : parts[0] + sep];
+  for (const part of parts.slice(1).filter(Boolean)) {
+    if (!part.includes("*")) {
+      paths = paths.map((p) => join(p, part));
+      continue;
+    }
+    const re = new RegExp("^" + part.split("*").map((s) => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$");
+    paths = paths.flatMap((p) =>
+      existsSync(p) ? readdirSync(p, { withFileTypes: true }).filter((e) => e.isDirectory() && re.test(e.name)).map((e) => join(p, e.name)) : [],
+    );
+  }
+  return paths;
+}
+
+export function cmdSearch(query: string, limit: number): string {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits: Hit[] = [];
+  const fileHit = (from: string, path: string, label?: string) => {
+    const text = readFileSync(path, "utf8");
+    const n = count(text.toLowerCase(), words);
+    if (!n) return;
+    const parsed = parseHeader(text);
+    hits.push({ from, label: label ?? parsed?.fields.id ?? basename(path), text: titleOf(parsed?.body ?? text) || basename(path), path, count: n });
+  };
+  for (const store of allStores()) {
+    for (const t of topics(store)) {
+      const s = scanTopic(store, t);
+      if (s.tracker && existsSync(join(s.dir, "tracker.md"))) fileHit(store.name, join(s.dir, "tracker.md"));
+      for (const a of s.artifacts) fileHit(store.name, a.file);
+    }
+    const old = join(store.dir, "old");
+    const exports = existsSync(old) ? [...mdFiles(old), ...readdirSync(old, { withFileTypes: true }).filter((e) => e.isDirectory()).flatMap((e) => mdFiles(join(old, e.name)))] : [];
+    for (const file of exports) {
+      let found = 0;
+      readFileSync(file, "utf8").split("\n").forEach((line, i) => {
+        const n = found < 5 ? count(line.toLowerCase(), words) : 0;
+        if (!n) return;
+        found++;
+        hits.push({ from: `${store.name}/old`, label: `${basename(file)}:${i + 1}`, text: line.trim().slice(0, 120), path: file, count: n });
+      });
+    }
+  }
+  const sources = join(home(), "maestro", "sources");
+  if (existsSync(sources))
+    for (const line of readFileSync(sources, "utf8").split("\n").map((l) => l.trim()).filter(Boolean))
+      for (const dir of expand(line)) for (const f of mdFiles(dir)) fileHit("sources", f, basename(f));
+  if (!hits.length) return `no match for "${query}"`;
+  return hits
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit)
+    .map((h) => `${h.from}  ${h.label}  ${h.text}  ${h.path}`)
+    .join("\n");
+}
+
+function age(ms: number): string {
+  const m = (Date.now() - ms) / 60000;
+  if (m < 60) return `${Math.floor(m)}m`;
+  if (m < 1440) return `${Math.floor(m / 60)}h`;
+  return `${Math.floor(m / 1440)}d`;
+}
+
+/** Ephemeral artifacts nobody is waiting on: status left waiting, or the item they serve is done or dropped. */
+function notWaited(store: Store, list: Artifact[]): number {
+  const states = new Map<string, State | null>();
+  return list.filter((a) => {
+    if (a.fields.life !== "ephemeral") return false;
+    if (a.fields.status !== "waiting") return true;
+    const [t, n] = (a.fields.serves ?? "").split("#");
+    if (!t || !n) return false;
+    if (!states.has(t)) states.set(t, replay(t, readLog(topicDir(store, t))));
+    const item = states.get(t)?.items.get(Number(n));
+    return item?.state === "done" || item?.state === "dropped";
+  }).length;
+}
+
+export function cmdSweep(current: Store, topic: string | undefined, all: boolean): string {
+  const out: string[] = [];
+  for (const store of all ? allStores() : [current]) {
+    out.push(`${store.name}: ${store.dir}`);
+    const names = topic ? [topic] : topics(store);
+    if (topic && !existsSync(topicDir(store, topic))) {
+      out.push(`no topic ${topic}`);
+      continue;
+    }
+    const rows = names.map((t) => {
+      const s = scanTopic(store, t);
+      const scratch = join(s.dir, "scratch");
+      return [
+        t,
+        s.tracker ? "tracker" : "no tracker",
+        `${s.artifacts.length} live`,
+        `${notWaited(store, s.artifacts)} not waited on`,
+        `${s.unregistered.length} unregistered`,
+        `newest ${day(newest(s.dir))}`,
+        `total ${fmtSize(sizeOf(s.dir).bytes)}`,
+        `scratch ${existsSync(scratch) ? fmtSize(sizeOf(scratch).bytes) : "none"}`,
+      ];
+    });
+    out.push(...table(rows));
+    if (topic) {
+      const s = scanTopic(store, topic);
+      if (!s.unregistered.length) out.push("no unregistered entries");
+      else out.push(...table(s.unregistered.map((name) => {
+        const p = join(s.dir, name);
+        return [name, age(lstatSync(p).mtimeMs), fmtSize(sizeOf(p).bytes)];
+      })));
+    }
+  }
+  return out.join("\n");
+}
