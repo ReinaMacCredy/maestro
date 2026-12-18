@@ -161,6 +161,18 @@ function summary(o: Op): string {
   }
 }
 
+/** What the log says about how far an item's check can be trusted; display only. */
+function signalOf(it: Item, ops: Op[]): string | null {
+  const checks = ops.filter((o) => o.op === "check" && Number(o.n) === it.n) as unknown as Check[];
+  const last = checks.at(-1);
+  const prev = checks.at(-2);
+  if (last && prev && last.exit === 0 && prev.exit !== 0 && last.commit && last.commit === prev.commit && last.dirty === false && prev.dirty === false)
+    return `failed, then passed at ${short(last.commit)} with nothing changed in the tree`;
+  const closed = ops.findLast((o) => o.op === "item.state" && Number(o.n) === it.n);
+  if (it.state === "done" && closed?.check && checks.every((c) => c.exit === 0)) return "closed on a check never seen failing";
+  return null;
+}
+
 export function render(s: State, ops: Op[]): string {
   const header = formatHeader({
     id: s.id,
@@ -182,6 +194,8 @@ export function render(s: State, ops: Op[]): string {
     if (it.ask) out.push(`    ask: ${it.ask}`);
     if (it.notes.length) out.push(`    note: ${it.notes.at(-1)}`);
     if (it.check) out.push(`    check: ${checkLine(it.check)}`);
+    const signal = signalOf(it, ops);
+    if (signal) out.push(`    signal: ${signal}`);
   }
   out.push("", "## Log", "");
   for (const o of [...ops].reverse()) out.push(`- ${o.t} ${o.by}: ${summary(o)}`);

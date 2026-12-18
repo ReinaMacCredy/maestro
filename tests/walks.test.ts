@@ -189,3 +189,31 @@ test("walk 3: a tracker with items, a rule, a failing then passing check and the
   expect(md).toMatch(/#2 done +overview page/);
   expect(md.indexOf("item.state 3")).toBeLessThan(md.indexOf("item.add 1"));
 }, 60000);
+
+test("a tracker marks an item closed on a check never seen failing, and a check that failed then passed with nothing changed", () => {
+  const { home, repo } = fixture();
+  ok(run(["new", "tracker", "Signals", "--topic", "sig"], repo, home));
+  for (const title of ["never red", "flipped", "worked on", "stated", "still open"]) ok(run(["item", "add", title, "--topic", "sig"], repo, home));
+  const check = (n: string, cmd: string) => run(["check", n, cmd, "--topic", "sig"], repo, home);
+  const done = (n: string, ...more: string[]) => ok(run(["item", "state", n, "done", "--topic", "sig", ...more], repo, home));
+
+  check("1", PASS);
+  done("1");
+  check("2", FAIL_3);
+  check("2", PASS);
+  done("2");
+  check("3", FAIL_3);
+  writeFileSync(join(repo, "fix.txt"), "the change that made it pass");
+  check("3", PASS);
+  done("3");
+  done("4", "--statement", "seen on screen");
+  check("5", PASS);
+
+  const md = read(join(repo, ".maestro", "topic", "sig", "tracker.md"));
+  const under = (n: number) => md.slice(md.indexOf(`#${n} `), md.indexOf(`#${n + 1} `) > 0 ? md.indexOf(`#${n + 1} `) : md.indexOf("## Log"));
+  const short = git(repo, "rev-parse", "HEAD").slice(0, 9);
+  expect(under(1)).toContain("    signal: closed on a check never seen failing\n");
+  expect(under(2)).toContain(`    signal: failed, then passed at ${short} with nothing changed in the tree\n`);
+  expect(under(2)).not.toContain("never seen failing");
+  for (const n of [3, 4, 5]) expect(under(n)).not.toContain("signal:");
+}, 60000);
