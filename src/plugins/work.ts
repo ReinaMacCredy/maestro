@@ -21,6 +21,8 @@ const closeFactColumns = [
   "verdict TEXT",
   "verdict_text TEXT",
   "verdict_at TEXT",
+  "checks TEXT",
+  "statement TEXT",
 ];
 
 export const workPlugin: BuiltInPlugin = {
@@ -55,11 +57,14 @@ export const workPlugin: BuiltInPlugin = {
       );
     `);
     const store = context.store;
-    if (!store.readOnly && !store.hasColumn("work", "verdict_at")) {
+    const missing = () => closeFactColumns.filter((column) => !store.hasColumn("work", column.split(" ")[0] as string));
+    if (!store.readOnly && missing().length > 0) {
       store.database.transaction(() => {
-        if (store.hasColumn("work", "verdict_at")) return;
+        const added = missing();
+        if (added.length === 0) return;
+        store.migrate(added.map((column) => `ALTER TABLE work ADD COLUMN ${column};`).join("\n"));
+        if (!added.includes("verdict_at TEXT")) return;
         store.migrate(`
-          ${closeFactColumns.map((column) => `ALTER TABLE work ADD COLUMN ${column};`).join("\n          ")}
           UPDATE work SET
             check_command = json_extract(closed.payload, '$.proof.command'),
             check_exit = json_extract(closed.payload, '$.proof.exitCode'),

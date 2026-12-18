@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { olderStoreFile, storeFile } from "../src/kernel/store.ts";
 import { assertTablesCarried } from "../src/plugins/migrate.ts";
 import {
+  checksBaseTree,
   closeFactsBaseTree,
   initializeGitRepository,
   runCli,
@@ -292,10 +293,17 @@ test("d931 maestro update carries the close facts of a check close, so a red che
     await older(fixture, ["work", "done", "w2", "--check", "true"]);
     await older(fixture, ["work", "done", "w3", "--evidence", "read the diff"]);
     const hand = new Database(olderPath(fixture));
+    const ran = { command: "true", exitCode: 0, durationMs: 3, commit: head, clean: true };
+    hand.query("INSERT INTO event_log (type, entity_type, entity_id, payload, created_at) VALUES ('work.done', 'work', 'w2', ?, ?)")
+      .run(JSON.stringify({ proof: { kind: "check", ...ran }, proofKind: "check", text: "check: true", checks: [ran, { ...ran, command: ":" }], statement: "said by hand" }), new Date().toISOString());
     hand.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     hand.close();
 
     expect((await runCli(fixture, ["update"])).stderr).toContain("store rebuilt: ");
+    expect((await runCli(fixture, ["work", "show", "w2"])).stdout).toContain(
+      `\nchecks (run by maestro):\n  true (exit 0, 3 ms, commit ${head}, clean tree)\n  : (exit 0, 3 ms, commit ${head}, clean tree)\nstatement (the closer's own words): said by hand\n`,
+    );
+    expect((await runCli(fixture, ["work", "show", "w1"])).stdout).toContain("\nproof: ");
 
     expect((await runCli(fixture, ["work", "list", "--all"])).stdout).toBe(
       "w1 [done, check failed: exit 2] Closed red\nw2 [done, check] Closed green\nw3 [done, text] Closed by text\n",
@@ -355,8 +363,8 @@ test("d931 a generation-2 store the base release wrote gains the close facts onc
     expect({ code: listed.exitCode, stderr: listed.stderr }).toEqual({ code: 0, stderr: "" });
     expect(listed.stdout).toBe("w1 [done, check] Checked green\nw2 [done, check failed: exit 2] Closed red before a red check blocked\n");
     const migrated = columns();
-    expect(migrated.names.slice(-8)).toEqual([
-      "stated_check", "stated_exit", "check_command", "check_exit", "done_commit", "verdict", "verdict_text", "verdict_at",
+    expect(migrated.names.slice(-10)).toEqual([
+      "stated_check", "stated_exit", "check_command", "check_exit", "done_commit", "verdict", "verdict_text", "verdict_at", "checks", "statement",
     ]);
     expect((await runCli(fixture, ["work", "list", "--all"])).stdout).toBe(listed.stdout);
     expect(columns()).toEqual(migrated);
@@ -372,6 +380,44 @@ test("d931 a generation-2 store the base release wrote gains the close facts onc
   });
 }, 90_000);
 
+
+test("d934 a store the release before R3 wrote gains the checks and statement columns once, reads its closes as before, and closes with several checks", async () => {
+  await withFixture(async (fixture) => {
+    const tree = await checksBaseTree();
+    const base = (args: string[]) => runTreeCliAt(fixture, tree, fixture.repo, args);
+    for (const args of [
+      ["work", "add", "Checked"],
+      ["work", "add", "Texted"],
+      ["work", "add", "Open"],
+      ["work", "done", "w1", "--check", "true"],
+      ["work", "done", "w2", "--proof", "read it"],
+    ]) {
+      const result = await base(args);
+      expect({ args, code: result.exitCode }).toEqual({ args, code: 0 });
+    }
+    const reads = [["work", "list", "--all"], ["work", "show", "w1"], ["work", "show", "w2"]];
+    const before = await Promise.all(reads.map(async (args) => (await base(args)).stdout));
+    const names = () => {
+      const database = new Database(storePath(fixture), { readonly: true });
+      try {
+        return database.query<{ name: string }, []>("PRAGMA table_info(work)").all().map((column) => column.name);
+      } finally {
+        database.close();
+      }
+    };
+    expect(names()).not.toContain("checks");
+
+    expect(await Promise.all(reads.map(async (args) => (await runCli(fixture, args)).stdout))).toEqual(before);
+    const migrated = names();
+    expect(migrated.slice(-2)).toEqual(["checks", "statement"]);
+    const closed = await runCli(fixture, ["work", "done", "w3", "--check", "true", "--check", ":", "--proof", "said"]);
+    expect({ code: closed.exitCode, stderr: closed.stderr }).toEqual({ code: 0, stderr: "" });
+    expect((await runCli(fixture, ["work", "show", "w3"])).stdout).toMatch(
+      /\nchecks \(run by maestro\):\n  true \(exit 0, \d+ ms, commit none, no tree\)\n  : \(exit 0, \d+ ms, commit none, no tree\)\nstatement \(the closer's own words\): said\n/,
+    );
+    expect(names()).toEqual(migrated);
+  });
+}, 90_000);
 
 test("535 the rebuild carries decisions into the four stored states, drops the retired columns, and names every link it could not carry", async () => {
   await withFixture(async (fixture) => {

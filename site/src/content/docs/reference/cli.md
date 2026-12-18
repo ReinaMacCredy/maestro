@@ -27,7 +27,7 @@ maestro work note <id> --state "<text>" --next "<text>" [--avoid "<text>"]
 maestro work note <id> --failed "<text>"
 maestro work note <id> --authority "<text>"
 maestro work done <id>
-maestro work done <id> --check "<command>"
+maestro work done <id> --check "<command>" [--check "<command>"]... [--proof "<text>"]
 maestro work done <id> --proof "<text>"
 maestro work show <id> [--notes <n>|all]
 maestro work list [--all] [--parent <id>]
@@ -52,13 +52,20 @@ maestro work review [<base>..<head>]
   and whether the tree was clean; a failing check leaves the item open, records
   a failed note and prints `<id> stays open: check exited N`, and from the
   third failed note on one item adds `stop and report to the owner before
-  another attempt`. `--proof` records text when no command can show it; after
-  a failed check it is stamped `text after a failed check`.
+  another attempt`. `--check` can be given several times: the checks run in
+  order, the first that fails stops the close and counts as one failed
+  attempt, and when all pass each is recorded. `--proof` records text when
+  no command can show it; after a failed check it is stamped `text after a
+  failed check`. Beside `--check` it is recorded as the closer's statement,
+  apart from the checks, and the label stays the checks' grade.
   With neither flag, `done` runs the check stated at add. With
-  `policy-proof` on, one of the two forms or a stated check is required.
+  `policy-proof` on, a check, a text or a stated check is required.
 - `show` prints one item with its acceptance, authority (`none recorded: ask
   before editing` when none is recorded), proof, checkpoint, children, failed
-  checks, the last five notes, and how to close it.
+  checks, the last five notes, and how to close it. A close with checks prints
+  them under `checks (run by maestro):` and the closer's text under
+  `statement (the closer's own words):`; in JSON they are `checks` and
+  `statement`.
 - `list` prints open items with the gate that holds each parent, then one line
   counting done and cancelled items. `--all` lists every item;
   `--parent <id>` lists one item's children in every state. JSON:

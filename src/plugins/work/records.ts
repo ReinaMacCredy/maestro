@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { CliError } from "../../kernel/cli.ts";
 import type { PluginContext } from "../../kernel/loader.ts";
+import type { CheckRecord } from "./check.ts";
 
 type WorkState = "open" | "done" | "cancelled";
 export type ProofKind = "check" | "text" | "text-after-failed-check";
@@ -36,6 +37,8 @@ export interface WorkRecord {
   checkCommand: string | null;
   checkExit: number | null;
   doneCommit: string | null;
+  checks: CheckRecord[] | null;
+  statement: string | null;
   grade: Grade | null;
   verdict: "pass" | "fail" | "partial" | null;
   verdictText: string | null;
@@ -61,6 +64,8 @@ export interface WorkRow {
   check_command?: string | null;
   check_exit?: number | null;
   done_commit?: string | null;
+  checks?: string | null;
+  statement?: string | null;
   verdict?: "pass" | "fail" | "partial" | null;
   verdict_text?: string | null;
   verdict_at?: string | null;
@@ -181,6 +186,8 @@ export function toWork(row: WorkRow): WorkRecord {
     checkCommand: row.check_command ?? null,
     checkExit: row.check_exit ?? null,
     doneCommit: row.done_commit ?? null,
+    checks: row.checks ? (JSON.parse(row.checks) as CheckRecord[]) : null,
+    statement: row.statement ?? null,
     verdict: row.verdict ?? null,
     verdictText: row.verdict_text ?? null,
     verdictAt: row.verdict_at ?? null,

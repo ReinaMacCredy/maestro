@@ -208,8 +208,6 @@ test("d926 R18 R19 work done closes with --check or --proof, and a failing check
     expect(failure(neither).message).toContain('--check "<command>"');
     expect(failure(neither).message).toContain('--proof "<text>"');
     expect(failure(neither).message).not.toMatch(/evidence|claim/);
-    const both = await runCli(fixture, ["work", "done", "w1", "--check", "true", "--proof", "text"]);
-    expect({ exit: both.exitCode, code: failure(both).code }).toEqual({ exit: 1, code: "INVALID_OPTION" });
     const empty = await runCli(fixture, ["work", "done", "w1", "--proof", ""]);
     expect({ exit: empty.exitCode, code: failure(empty).code }).toEqual({ exit: 1, code: "GATE_BLOCKED" });
 
@@ -245,12 +243,80 @@ test("d926 R18 R19 work done closes with --check or --proof, and a failing check
     expect(closed?.proof).toMatch(/^check: true \(exit 0, \d+ ms, commit none, no tree\)$/);
     const done = rows<{ payload: string }>(fixture, "SELECT payload FROM event_log WHERE entity_id = 'w1' AND type = 'work.done'");
     expect(JSON.parse(done[0]?.payload ?? "{}").proof).toMatchObject({ kind: "check", command: "true", exitCode: 0 });
-    expect((await ok(fixture, ["work", "show", "w1"])).stdout).toMatch(/\nproof: check: true \(exit 0, \d+ ms, commit none, no tree\)\n/);
+    expect((await ok(fixture, ["work", "show", "w1"])).stdout).toMatch(/\nchecks \(run by maestro\):\n  true \(exit 0, \d+ ms, commit none, no tree\)\ncheckpoint: /);
 
     await ok(fixture, ["work", "add", "Text close"]);
     expect((await ok(fixture, ["work", "done", "w2", "--proof", "read the diff"])).stdout).toBe("w2 done\n");
     expect(rows<{ proof: string; proof_kind: string }>(fixture, "SELECT proof, proof_kind FROM work WHERE id = 'w2'")[0])
       .toEqual({ proof: "read the diff", proof_kind: "text" });
+  });
+}, 60_000);
+
+test("d934 R3 work done runs each --check in order beside a statement, and the first failing one leaves the work open with one failed note", async () => {
+  await withFixture(async (fixture) => {
+    await initializeGitRepository(fixture.repo);
+    const head = (await runTool(["git", "rev-parse", "HEAD"], fixture.repo)).stdout.trim();
+    const ran = join(fixture.root, "ran");
+    await ok(fixture, ["work", "add", "Two checks and a statement"]);
+    const red = await runCli(fixture, [
+      "work", "done", "w1", "--check", `echo a >> '${ran}'`, "--check", "exit 2", "--check", `echo c >> '${ran}'`, "--proof", "never recorded",
+    ]);
+    expect({ exit: red.exitCode, code: failure(red).code }).toEqual({ exit: 1, code: "CHECK_FAILED" });
+    expect(failure(red).message).toStartWith("w1 stays open: check exited 2: exit 2; ");
+    expect(await readFile(ran, "utf8")).toBe("a\n");
+    expect(rows(fixture, "SELECT state, proof, checks, statement FROM work WHERE id = 'w1'"))
+      .toEqual([{ state: "open", proof: null, checks: null, statement: null }]);
+    expect(rows(fixture, "SELECT type, text FROM work_notes WHERE work_id = 'w1'")).toEqual([{ type: "failed", text: "check: exit 2 exited 2" }]);
+
+    const passed = await ok(fixture, ["work", "done", "w1", "--check", "true", "--check", "test -d .", "--proof", "Dev capture at shot.png; not pushed"]);
+    expect(passed.stdout).toMatch(/^w1 done\ncheck passed: true exited 0 in \d+ ms\ncheck passed: test -d \. exited 0 in \d+ ms\n$/);
+    const shown = (await ok(fixture, ["work", "show", "w1"])).stdout;
+    expect(shown).toMatch(new RegExp([
+      "^w1 \\[done, check\\] Two checks and a statement",
+      "acceptance: none recorded",
+      "authority: none recorded: ask before editing",
+      "checks \\(run by maestro\\):",
+      `  true \\(exit 0, \\d+ ms, commit ${head}, (clean|dirty) tree\\)`,
+      `  test -d \\. \\(exit 0, \\d+ ms, commit ${head}, (clean|dirty) tree\\)`,
+      "statement \\(the closer's own words\\): Dev capture at shot.png; not pushed",
+      "checkpoint: none recorded",
+      "failed checks: 1",
+      "  1. check: exit 2 exited 2",
+    ].join("\n") + "\n$"));
+    expect((await ok(fixture, ["search", "shot.png"])).stdout).toContain("w1");
+    const check = (command: string) => ({ command, exitCode: 0, durationMs: expect.any(Number), commit: head, clean: expect.any(Boolean) });
+    const json = JSON.parse((await ok(fixture, ["work", "show", "w1", "--json"])).stdout).data.work;
+    expect(json).toMatchObject({ grade: "check", proofKind: "check", statement: "Dev capture at shot.png; not pushed" });
+    expect(json.checks).toEqual([check("true"), check("test -d .")]);
+    const [done] = rows<{ payload: string }>(fixture, "SELECT payload FROM event_log WHERE entity_id = 'w1' AND type = 'work.done'");
+    expect(JSON.parse(done?.payload ?? "{}")).toMatchObject({
+      proof: { kind: "check", ...check("true") },
+      proofKind: "check",
+      checks: [check("true"), check("test -d .")],
+      statement: "Dev capture at shot.png; not pushed",
+    });
+
+    await ok(fixture, ["work", "add", "Stated among the checks", "--check", "true"]);
+    await ok(fixture, ["work", "done", "w2", "--check", ":", "--check", "true", "--proof", "read it too"]);
+    await ok(fixture, ["work", "add", "Stated not among the checks", "--check", "true"]);
+    await ok(fixture, ["work", "done", "w3", "--check", "test -n y", "--check", ":"]);
+    await ok(fixture, ["work", "add", "Text beside a stated check", "--check", "true"]);
+    await ok(fixture, ["work", "done", "w4", "--proof", "read by hand"]);
+    await ok(fixture, ["work", "add", "An empty check"]);
+    const empty = await runCli(fixture, ["work", "done", "w5", "--check", "true", "--check", " "]);
+    expect({ exit: empty.exitCode, code: failure(empty).code }).toEqual({ exit: 1, code: "INVALID_VALUE" });
+    expect((await ok(fixture, ["work", "list", "--all"])).stdout).toBe([
+      "w1 [done, check] Two checks and a statement",
+      "w2 [done, check: green before] Stated among the checks",
+      "w3 [done, check: not the stated one] Stated not among the checks",
+      "w4 [done, text: the stated check was not run] Text beside a stated check",
+      "w5 [open] An empty check",
+    ].join("\n") + "\n");
+    expect(rows(fixture, "SELECT id, check_command, check_exit, statement FROM work WHERE id IN ('w2', 'w3', 'w4') ORDER BY id")).toEqual([
+      { id: "w2", check_command: "true", check_exit: 0, statement: "read it too" },
+      { id: "w3", check_command: "test -n y", check_exit: 0, statement: null },
+      { id: "w4", check_command: null, check_exit: null, statement: "read by hand" },
+    ]);
   });
 }, 60_000);
 
@@ -505,7 +571,7 @@ test("d931 work review lists the closed items a reviewer must grade and never th
   await withFixture(async (fixture) => {
     await initializeGitRepository(fixture.repo);
     await git(fixture, ["tag", "start"]);
-    const sealed = ["README has a line for parse('')", "side branch proof", "changelog proof", "throws proof", "CHANGES.md:1 is empty"];
+    const sealed = ["README has a line for parse('')", "side branch proof", "changelog proof", "throws proof", "CHANGES.md:1 is empty", "fix statement"];
     const review = async (args: string[] = []) => {
       const text = (await ok(fixture, ["work", "review", ...args])).stdout;
       const json = (await ok(fixture, ["work", "review", ...args, "--json"])).stdout;
@@ -519,7 +585,7 @@ test("d931 work review lists the closed items a reviewer must grade and never th
     await ok(fixture, ["work", "add", "parse('') returns []", "--check", "test -e fixed"]);
     await writeFile(join(fixture.repo, "fixed"), "");
     const fix = await commit(fixture, "fix parse");
-    await ok(fixture, ["work", "done", "w1"]);
+    await ok(fixture, ["work", "done", "w1", "--check", "test -e fixed", "--check", "true", "--proof", "fix statement"]);
     await ok(fixture, ["work", "add", "README says what parse('') returns"]);
     const readme = await commit(fixture, "readme");
     await git(fixture, ["tag", "-a", "v0.1.0", "-m", "readme release"]);

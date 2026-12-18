@@ -2,6 +2,7 @@ import {
   CliError,
   requiredPosition,
   stringOption,
+  stringOptions,
   type CliInvocation,
   type CliResult,
 } from "../../kernel/cli.ts";
@@ -21,7 +22,7 @@ import {
 } from "./records.ts";
 
 export interface WorkDoneGateInput {
-  check: string | null;
+  checks: string[];
   children: WorkRecord[];
   proof: string | null;
   work: WorkRecord;
@@ -39,14 +40,15 @@ export function registerWorkDone(context: PluginContext, service: WorkService): 
       "work done",
       (invocation) => completeWork(context, service, invocation),
       {
-        description: 'Close open work with --check "<command>" or --proof "<text>"; with neither flag, the check stated at add runs; a failing check leaves it open.',
+        description: 'Close open work with --check "<command>", --proof "<text>", or both; with neither flag, the check stated at add runs; a failing check leaves it open.',
         flags: {
           "--check": {
-            description: "Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check leaves the work open.",
+            description: "Run this shell command in the repository root and record its exit code, duration, commit and tree state; give it again for more checks, run in order; the first that fails leaves the work open.",
+            multiple: true,
             value: true,
           },
           "--proof": {
-            description: "Record text as the proof when no command can show it.",
+            description: "Record text as the proof when no command can show it. Beside --check, it is recorded as your own statement.",
             value: true,
           },
           "--evidence": { hidden: true, value: true },
@@ -66,44 +68,49 @@ async function completeWork(
 ): Promise<CliResult> {
   refuseRetiredFlags("work done", invocation.options);
   const id = requiredPosition(invocation, 0, "work id");
-  const checkFlag = stringOption(invocation, "check") ?? null;
+  const checkFlags = stringOptions(invocation, "check");
   const proofText = stringOption(invocation, "proof") ?? null;
-  if (checkFlag !== null && proofText !== null) {
-    throw new CliError("INVALID_OPTION", `give one of --check or --proof: maestro work done ${id} --check "<command>" | --proof "<text>"`);
-  }
   const work = requireOpen(context, id);
-  if (checkFlag !== null && checkFlag.trim() === "") {
+  if (checkFlags.some((command) => command.trim() === "")) {
     throw new CliError("INVALID_VALUE", "--check needs a command to run");
   }
-  const check = checkFlag ?? (proofText === null ? work.statedCheck : null);
+  const checks = checkFlags.length > 0 ? checkFlags : proofText === null && work.statedCheck !== null ? [work.statedCheck] : [];
   blockIfNeeded(
     await context.events.waterfall<WorkDoneGateInput, GateResult>(
       "work.done",
-      { work, check, children: service.children(id), proof: proofText },
+      { work, checks, children: service.children(id), proof: proofText },
       async () => ({ blocked: false }),
     ),
   );
   const root = resolveStoreLocation(process.cwd()).root;
-  let proof: ProofRecord = { kind: "text" };
-  let text = proofText;
-  let proofKind: ProofKind | null = proofText === null ? null : "text";
-  if (check !== null) {
-    const record = runCheck(check, root);
+  const records: CheckRecord[] = [];
+  for (const command of checks) {
+    const record = runCheck(command, root);
     if (record.exitCode !== 0) failCheck(context, id, record);
-    proof = { kind: "check", ...record };
-    text = checkLine(record);
-    proofKind = "check";
-  } else if (proofText !== null && context.log.list("work", id).some((event) => event.type === "work.check-failed")) {
-    proofKind = "text-after-failed-check";
+    records.push(record);
   }
-  const doneCommit = proof.kind === "check" ? proof.commit : headCommit(root);
-  const completed = writeCompletion(context, service, { id, proof, proofKind, text, doneCommit });
-  const modified = namesCommit((check ?? text) ?? "") ? 0 : await modifiedTrackedFiles(process.cwd());
+  // The grade reads one command (check_command), so it is the stated one when it ran (d931).
+  const graded = records.find((record) => record.command.trim() === work.statedCheck?.trim()) ?? records[0];
+  const proof: ProofRecord = graded ? { kind: "check", ...graded } : { kind: "text" };
+  const proofKind: ProofKind | null = graded
+    ? "check"
+    : proofText === null
+    ? null
+    : context.log.list("work", id).some((event) => event.type === "work.check-failed")
+    ? "text-after-failed-check"
+    : "text";
+  // The search index reads the proof column, so the statement rides in it beside the check lines.
+  const text = graded
+    ? [...records.map(checkLine), ...(proofText === null ? [] : [`statement: ${proofText}`])].join("\n")
+    : proofText;
+  const doneCommit = records.length > 0 ? (records.at(-1) as CheckRecord).commit : headCommit(root);
+  const completed = writeCompletion(context, service, { id, proof, proofKind, text, doneCommit, records, statement: proofText });
+  const modified = namesCommit([...checks, proofText ?? ""].join("\n")) ? 0 : await modifiedTrackedFiles(process.cwd());
   const unlanded = modified > 0
     ? `\nwarning: ${modified} tracked files are modified and the proof names no commit; a deliverable that only lives in the working tree is not landed`
     : "";
-  const checked = proof.kind === "check"
-    ? `\ncheck passed: ${proof.command} exited 0 in ${proof.durationMs} ms`
+  const checked = records.length > 0
+    ? records.map((record) => `\ncheck passed: ${record.command} exited 0 in ${record.durationMs} ms`).join("")
     : proofKind === "text-after-failed-check"
     ? " (text after a failed check)"
     : "";
@@ -147,19 +154,39 @@ function failCheck(context: PluginContext, id: string, check: CheckRecord): neve
 function writeCompletion(
   context: PluginContext,
   service: WorkService,
-  completion: { id: string; proof: ProofRecord; proofKind: ProofKind | null; text: string | null; doneCommit: string | null },
+  completion: {
+    id: string;
+    proof: ProofRecord;
+    proofKind: ProofKind | null;
+    text: string | null;
+    doneCommit: string | null;
+    records: CheckRecord[];
+    statement: string | null;
+  },
 ): WorkRecord | null {
-  const { id, proof, proofKind, text, doneCommit } = completion;
+  const { id, proof, proofKind, text, doneCommit, records, statement } = completion;
   const check = proof.kind === "check" ? proof : null;
+  const checks = records.length > 0 ? records : null;
   const complete = context.store.database.transaction(() => {
     requireOpen(context, id);
     const completed = context.store.database
       .query(
         `UPDATE work
-                 SET state = 'done', proof = ?, proof_kind = ?, check_command = ?, check_exit = ?, done_commit = ?, updated_at = ?
+                 SET state = 'done', proof = ?, proof_kind = ?, check_command = ?, check_exit = ?, done_commit = ?, checks = ?, statement = ?,
+                     updated_at = ?
                  WHERE id = ? AND state = 'open'`,
       )
-      .run(text, proofKind, check?.command ?? null, check?.exitCode ?? null, doneCommit, new Date().toISOString(), id);
+      .run(
+        text,
+        proofKind,
+        check?.command ?? null,
+        check?.exitCode ?? null,
+        doneCommit,
+        checks === null ? null : JSON.stringify(checks),
+        statement,
+        new Date().toISOString(),
+        id,
+      );
     if (completed.changes === 0) {
       throw new CliError("INVALID_STATE", `${id} changed while completion was pending`);
     }
@@ -167,7 +194,7 @@ function writeCompletion(
       type: "work.done",
       entityType: "work",
       entityId: id,
-      payload: { proof, proofKind, text },
+      payload: { proof, proofKind, text, checks, statement },
     });
     return service.get(id);
   });

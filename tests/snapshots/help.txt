@@ -419,11 +419,11 @@ subverbs:
     usage: maestro work cancel <id>
     --json            Emit one compact JSON success envelope.
     --reason <value>  Record why this work is cancelled.
-  done     Close open work with --check "<command>" or --proof "<text>"; with neither flag, the check stated at add runs; a failing check leaves it open.
+  done     Close open work with --check "<command>", --proof "<text>", or both; with neither flag, the check stated at add runs; a failing check leaves it open.
     usage: maestro work done <id>
-    --check <value>  Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check leaves the work open.
-    --json           Emit one compact JSON success envelope.
-    --proof <value>  Record text as the proof when no command can show it.
+    --check <value> (repeatable)  Run this shell command in the repository root and record its exit code, duration, commit and tree state; give it again for more checks, run in order; the first that fails leaves the work open.
+    --json                        Emit one compact JSON success envelope.
+    --proof <value>               Record text as the proof when no command can show it. Beside --check, it is recorded as your own statement.
   list     List open work with the gate that holds each parent; done and cancelled work is counted. *
     --all             List every item, done and cancelled included.
     --json            Emit one compact JSON success envelope.
@@ -465,11 +465,11 @@ usage: maestro work cancel <id>
     --reason <value>  Record why this work is cancelled.
 
 ### maestro work done --help
-work done  Close open work with --check "<command>" or --proof "<text>"; with neither flag, the check stated at add runs; a failing check leaves it open.
+work done  Close open work with --check "<command>", --proof "<text>", or both; with neither flag, the check stated at add runs; a failing check leaves it open.
 usage: maestro work done <id>
-    --check <value>  Run this shell command in the repository root and record its exit code, duration, commit and tree state; a failing check leaves the work open.
-    --json           Emit one compact JSON success envelope.
-    --proof <value>  Record text as the proof when no command can show it.
+    --check <value> (repeatable)  Run this shell command in the repository root and record its exit code, duration, commit and tree state; give it again for more checks, run in order; the first that fails leaves the work open.
+    --json                        Emit one compact JSON success envelope.
+    --proof <value>               Record text as the proof when no command can show it. Beside --check, it is recorded as your own statement.
 
 ### maestro work list --help
 work list  List open work with the gate that holds each parent; done and cancelled work is counted. *

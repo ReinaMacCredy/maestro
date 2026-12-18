@@ -87,15 +87,21 @@ export const workCarry: RecordRule = {
         .all(),
     );
     const setProof = database.query(
-      "UPDATE main.work SET proof_kind = ?, proof = COALESCE(proof, ?), check_command = ?, check_exit = ?, done_commit = ? WHERE id = ?",
+      "UPDATE main.work SET proof_kind = ?, proof = COALESCE(proof, ?), check_command = ?, check_exit = ?, done_commit = ?, checks = ?, statement = ? WHERE id = ?",
     );
     for (const row of database.query<{ id: string; proof: string | null }, []>("SELECT id, proof FROM main.work").all()) {
       const close = closes.get(row.id);
-      const proof = close ? (JSON.parse(close.payload) as { proof?: { kind?: string } & Partial<CheckRecord> }).proof : undefined;
+      const payload = close
+        ? (JSON.parse(close.payload) as { checks?: CheckRecord[] | null; proof?: { kind?: string } & Partial<CheckRecord>; statement?: string | null })
+        : undefined;
+      const proof = payload?.proof;
+      const checks = payload?.checks ?? null;
+      const statement = payload?.statement ?? null;
       if (proof?.kind === "check") {
         const check = proof as CheckRecord;
-        setProof.run("check", checkLine(check), check.command, check.exitCode, check.commit ?? null, row.id);
-      } else if (row.proof !== null) setProof.run("text", null, null, null, null, row.id);
+        const commit = (checks?.at(-1) ?? check).commit ?? null;
+        setProof.run("check", checkLine(check), check.command, check.exitCode, commit, checks === null ? null : JSON.stringify(checks), statement, row.id);
+      } else if (row.proof !== null) setProof.run("text", null, null, null, null, null, statement, row.id);
     }
 
     const notes = (type: string) =>

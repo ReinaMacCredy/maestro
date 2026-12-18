@@ -30,6 +30,17 @@ TypeScript-on-Bun line and continues the existing version sequence.
 - `maestro uninstall` removes the hook wiring only. `.maestro/config`, the
   `.maestro/.gitignore` block and the repository's line in the Hub registry
   stay; `maestro hub forget <path>` drops the registry line.
+- `maestro work done` takes `--check` several times and `--proof` beside it
+  (owner ruling d934). The checks run in order in the repository root; the
+  first that fails leaves the work open and records one failed note for the
+  attempt. When all pass, each is recorded with its command, exit code,
+  duration, commit and tree state, and the text is kept as the closer's
+  statement. `maestro work show` prints them under `checks (run by
+  maestro):` and `statement (the closer's own words):`, and `--json`
+  carries `checks` and `statement`. The label is still the check grade: a
+  stated check among the checks grades the close, another command reads
+  `check: not the stated one`. Closes recorded by earlier releases read as
+  before.
 
 ## [0.131.0] - 2026-12-01
 

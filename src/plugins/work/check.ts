@@ -33,7 +33,11 @@ export function runCheck(command: string, root: string): CheckRecord {
   };
 }
 
-export function checkLine(check: CheckRecord): string {
+export function checkFacts(check: CheckRecord): string {
   const tree = check.clean === null ? "no tree" : check.clean ? "clean tree" : "dirty tree";
-  return `check: ${oneLine(check.command, 160)} (exit ${check.exitCode}, ${check.durationMs} ms, commit ${check.commit ?? "none"}, ${tree})`;
+  return `${oneLine(check.command, 160)} (exit ${check.exitCode}, ${check.durationMs} ms, commit ${check.commit ?? "none"}, ${tree})`;
+}
+
+export function checkLine(check: CheckRecord): string {
+  return `check: ${checkFacts(check)}`;
 }

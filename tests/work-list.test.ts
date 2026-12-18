@@ -111,8 +111,8 @@ test("work list --json keeps every work field and adds gate and counts (d893)", 
     expect(data.works.map((work) => work.id)).toEqual([parent, reader, offByOne, waiting]);
     for (const work of data.works) {
       expect(Object.keys(work).sort()).toEqual([
-        "acceptance", "authority", "cancelReason", "cancelledAt", "checkCommand", "checkExit", "checkpoint", "createdAt",
-        "doneCommit", "gate", "grade", "id", "parentId", "proof", "proofKind", "state", "statedCheck", "statedExit", "title",
+        "acceptance", "authority", "cancelReason", "cancelledAt", "checkCommand", "checkExit", "checkpoint", "checks", "createdAt",
+        "doneCommit", "gate", "grade", "id", "parentId", "proof", "proofKind", "state", "statedCheck", "statedExit", "statement", "title",
         "updatedAt", "verdict", "verdictAt", "verdictText",
       ]);
     }

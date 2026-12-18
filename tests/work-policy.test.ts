@@ -321,7 +321,7 @@ test("work done --check runs the command in the repository root and records it; 
     expect(recordedProof(fixture, id)).toEqual(expected);
     expect(shownWork(await runCli(fixture, ["work", "show", id, "--json"])).proofKind).toBe("check");
     const shown = (await runCli(fixture, ["work", "show", id])).stdout;
-    expect(shown).toContain("proof: check: echo check-output; pwd -P (exit 0, ");
+    expect(shown).toContain("\nchecks (run by maestro):\n  echo check-output; pwd -P (exit 0, ");
     expect(shown).toContain(`commit ${head}, clean tree)`);
   });
 });

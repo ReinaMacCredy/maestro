@@ -73,6 +73,9 @@ maestro work list
   and records its exit code, duration, commit, and whether the tree was clean.
   A failing check leaves the work open and records a failed note.
   `--proof "<text>"` records plain text instead when no command can show it.
+  `--check` can be repeated, and `--proof` given beside it: the checks run in
+  order, the first failure keeps the work open, and `work show` prints the
+  checks maestro ran apart from the closer's statement.
 - `work list` prints open work items with the gate that holds each parent,
   then one line that counts done and cancelled work items. `--all` lists
   every work item; `--parent <id>` lists one work item's children.

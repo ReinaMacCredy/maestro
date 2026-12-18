@@ -8,6 +8,7 @@ import type { DecisionService } from "../decision.ts";
 import { forwardToHub, hubId, isHubStore } from "../hub.ts";
 import { oneLine } from "../observability.ts";
 import type { TopicService, TopicSummary } from "../topic.ts";
+import { checkFacts } from "./check.ts";
 import { gradeLabel, requireWork, type WorkRecord, type WorkService } from "./records.ts";
 
 interface WorkNoteRow {
@@ -23,13 +24,7 @@ function headLines(work: WorkRecord): string[] {
     `acceptance: ${work.acceptance ?? "none recorded"}`,
     `authority: ${work.authority ?? "none recorded: ask before editing"}`,
     ...(work.statedCheck ? [`stated check: ${oneLine(work.statedCheck, 160)} (exit ${work.statedExit} at add)`] : []),
-    ...(work.state === "done"
-      ? [
-          work.proofKind === "text-after-failed-check"
-            ? `proof (text after a failed check): ${work.proof ?? "none recorded"}`
-            : `proof: ${work.proof ?? "none recorded"}`,
-        ]
-      : []),
+    ...(work.state === "done" ? proofLines(work) : []),
     ...(work.verdict ? [`verdict: ${work.verdict.toUpperCase()}: ${work.verdictText}`] : []),
     ...(work.state === "cancelled" ? [`cancel reason: ${work.cancelReason ?? "none recorded"}`] : []),
     ...(checkpoint
@@ -40,6 +35,22 @@ function headLines(work: WorkRecord): string[] {
           `  avoid: ${checkpoint.avoid || "none recorded"}`,
         ]
       : ["checkpoint: none recorded"]),
+  ];
+}
+
+// A text close, or a check close an earlier release recorded, has no checks list and reads as before d934.
+function proofLines(work: WorkRecord): string[] {
+  if (work.checks === null) {
+    return [
+      work.proofKind === "text-after-failed-check"
+        ? `proof (text after a failed check): ${work.proof ?? "none recorded"}`
+        : `proof: ${work.proof ?? "none recorded"}`,
+    ];
+  }
+  return [
+    "checks (run by maestro):",
+    ...work.checks.map((check) => `  ${checkFacts(check)}`),
+    ...(work.statement === null ? [] : [`statement (the closer's own words): ${work.statement}`]),
   ];
 }
 

@@ -8,7 +8,7 @@ export const policyProofPlugin: BuiltInPlugin = {
   apply(context) {
     context.effect(() =>
       context.events.on<WorkDoneGateInput>("work.done", async (input, next) => {
-        if (input.check?.trim() || input.proof?.trim()) return next();
+        if (input.checks.some((check) => check.trim()) || input.proof?.trim()) return next();
         return {
           blocked: true,
           origin: "policy-proof",

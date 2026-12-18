@@ -174,6 +174,7 @@ async function spawnCli(
 
 const lastGenerationOneCommit = "9cddedfc0effbb04b3eaa48e57e7edbe6ed9ee6e";
 const closeFactsBaseCommit = "cfa940b2672e401ebb73e9e9876170fa19a14792";
+const checksBaseCommit = "91b367f03c2d82998ccdb4d36ee7eb76910af73c";
 const archivedTrees = new Map<string, Promise<string>>();
 
 function archivedTree(commit: string): Promise<string> {
@@ -211,6 +212,10 @@ export function olderMaestroTree(): Promise<string> {
 
 export function closeFactsBaseTree(): Promise<string> {
   return archivedTree(closeFactsBaseCommit);
+}
+
+export function checksBaseTree(): Promise<string> {
+  return archivedTree(checksBaseCommit);
 }
 
 export async function runOlderCli(
