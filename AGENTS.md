@@ -1,40 +1,46 @@
 # maestro
 
-TypeScript on Bun since v0.108.0 (0.107.x was the Rust line, whose stores are
-preserved under `legacy/rust/`). Work happens on `main`; the
-`rewrite-maestro-in-typescript` branch and the `.maestro/worktree/rewrite-ts`
-worktree are retired.
+A small CLI that manages artifacts of work done with agents, as plain files:
+no database, daemon, hooks, plugins or installer. TypeScript on Bun.
 
-Layout: `src/kernel/` is mechanism only (store, event log, cli,
-loader); `src/plugins/` holds verbs and policies; `src/plugins/recipes/` and
-`src/plugins/skills/` are prompt-first markdown; `bin/maestro.ts` is the entry;
-`scripts/install.sh` is the curl installer; `site/` is the Starlight docs site
-published by `.github/workflows/pages.yml`; `tests/` is `bun:test`.
+Layout:
 
-Method: the recipe for the task (`~/maestro/WORKFLOW.md#routing`,
-`maestro recipe show <name>`), `~/maestro/skills/maestro-topic`
-for the record-depth rule (a one-sentence diff needing no SPEC.md or
-VERIFY.md is done directly with inline verification and no record; work that
-outlives the turn or needs proof is a work item; high-risk scope, coordinated
-writers or the user's ask get a topic's SPEC.md and VERIFY.md). Topics live in
-`.maestro/topic/<slug>/` (SPEC/VERIFY, with DECISIONS.md and NOTES.md
-optional); NOTES.md is a free file nobody renders, the resume source is the
-checkpoint on the work item (`maestro work show <id>`), and history lives in
-the store (`maestro work note`, decisions), never in the file.
+- `bin/maestro.ts` is the entry; it only calls `main` in `src/cli.ts`.
+- `src/cli.ts`: argument parsing, dispatch, the help page.
+- `src/store.ts`: store resolution (git common dir, `--home`), the
+  `~/maestro/stores` list, slugs, artifact headers, scanning, Trash moves.
+- `src/tracker.ts`: `tracker.log` (append-only, locked) and the rendered
+  `tracker.md`.
+- `src/new.ts`, `src/items.ts`, `src/end.ts`, `src/read.ts`: the commands
+  (`new`; `item`, `rule`, `check`; `done`, `promote`, `refresh`;
+  `queue`, `show`, `search`, `sweep`).
+- `src/pack.ts`: `pack` and `unpack`, a tracker's items carried to a machine
+  without the store and the Return block applied back.
+- `src/overview.ts`: `overview`, the page data computed from every store and
+  filled into `src/overview.html`, the built page (committed, never edited by
+  hand).
+- `ui/`: the page source (React, shadcn/ui, Vite) with its own `package.json`
+  and `bun.lock`; `sample-data.json` feeds `bun run dev`. After any change in
+  `ui/`, rebuild with `cd ui && bun install --frozen-lockfile && bun run build`
+  (rewrites `src/overview.html`) and `bun run lint`; the suite fails while the
+  committed page is older than the `ui/` sources.
+- `tests/` is `bun:test`; every test drives the CLI as a process through
+  `tests/helpers.ts`.
 
 Rules:
 
-- Toolchain: bun only (runtime, `bun:sqlite`, `bun:test`). Install from a
-  checkout with `bun bin/maestro.ts install`; `maestro update` follows that
-  checkout, fast-forward only.
-- Kernel stays free of policy vocabulary (CI gate A2); no daemon, scheduler, or
-  detached process (A1); no escape-hatch flags such as `lean` or `--lane light`
-  (A3). Before pushing, run the suite with `bun scripts/test-shards.ts`, then
-  `bunx tsc --noEmit`, `bun scripts/differential.ts` (an intended output change
-  is approved in `tests/differential/approved-changes.txt`), and those greps.
-- Test-first: red test, minimal change, green; the full suite runs after
-  install, from the checkout being installed.
-- Never hand-edit the `.claude/` and `.codex/` wiring; the installer owns those
-  files.
-- Commit per verified step; never push, tag, or release unasked.
-- A maestro command that trips an agent is a bug in maestro: fix the seam (accept the reasonable invocation, or refuse it naming the right command), add the test, and note it under CHANGELOG Unreleased. Do not record it as a memory note.
+- Toolchain: bun only (runtime, `bun test`, `bunx tsc --noEmit`). No new
+  dependencies: none for the CLI; the page's build toolchain lives in `ui/`
+  only. No sqlite.
+- Hermetic runs. Never run the CLI with the current directory inside this
+  checkout, any worktree of it, or anywhere under `~/Code/maestro`, and never
+  with the real HOME: a worktree resolves to the main checkout's store, which
+  is the real one, and the Trash path comes from HOME. Every test and every
+  hand run sets HOME to a temp directory and runs inside a `git init` fixture
+  under the system temp directory. `run`/`spawnArgs` in `tests/helpers.ts`
+  are the only places tests start the CLI, and they refuse any other cwd or
+  HOME. `bun test` itself runs from the checkout root.
+- Test-first: a red test that runs the CLI, the minimal change, green; then
+  `bun test` and `bunx tsc --noEmit`.
+- Commit per verified step; never push, tag, or release unasked, and do not
+  change `version` in package.json.

@@ -1,0 +1,179 @@
+import { parseArgs } from "node:util";
+import { Fail, realCwd, resolveStore, topicAt, topicSlug, who, type Store } from "./store.ts";
+import { cmdNew } from "./new.ts";
+import { cmdCheck, cmdItem, cmdRule } from "./items.ts";
+import { cmdClose, cmdDone, cmdPromote, cmdRefresh } from "./end.ts";
+import { cmdQueue, cmdSearch, cmdShow, cmdSweep } from "./read.ts";
+import { cmdPack, cmdUnpack } from "./pack.ts";
+import { cmdOverview } from "./overview.ts";
+
+export const HELP = `maestro: artifacts of work done with agents, kept as plain files.
+
+An artifact is a markdown file (or a folder with index.md) whose header says
+what it is: id, kind, life, reader, serves, status. Lists are computed by
+scanning; nothing else is a source.
+  kinds: tracker, ref (living); brief, report, decision, prototype,
+         investigation (ephemeral unless --living)
+  ephemeral: waiting until its reader has acted, then ended with done.
+  living: has an owner and a refreshed date; tracker and ref always are.
+A tracker is one initiative: goals, rules, numbered items, a change log.
+An artifact whose reader is Reina is ended only on her word.
+
+Store: .maestro/ of the main checkout (worktrees share it); outside a
+repository, or with --home, ~/maestro. Topics live in <store>/topic/<slug>/;
+scratch/ in a topic is never read. Ended artifacts go to ~/.Trash.
+
+Commands:
+  maestro new <kind> "<title>" --topic <slug> [--for <n>] [--living]
+      [--reader <who>] [--owner <who>] [--dir] [--from <path>]
+                          create an artifact; prints its path
+  maestro new tracker "<title>" --topic <slug> [--goal "<text>"]...
+  maestro item add "<title>" [--owner <who>] --topic <slug>
+  maestro item note <n> "<text>" --topic <slug>
+  maestro item state <n> <open|doing|waiting|done|dropped>
+      [--statement "<text>"] [--ask "<question>"] [--answer "<text>"]
+      --topic <slug>
+                          done needs a passing check at HEAD, or --statement;
+                          --answer notes the reply to a waiting item's ask
+  maestro rule "<text>" --topic <slug>
+  maestro check <n> "<command>" --topic <slug>
+                          run a command at the checkout root and record it
+  maestro done <id> (--keep <file>... | --nothing)
+  maestro done <topic> --close (--keep <file>... | --nothing)
+  maestro promote <id> [--owner <who>]
+  maestro refresh <id> "<what changed>"
+  maestro queue [--reader <who>]      what waits on Reina (or <who>)
+  maestro overview                    one page of every store: the queue,
+                          initiatives, reference pages, storage; written to
+                          ~/maestro/overview.html, opened from a terminal
+  maestro show [<id>|<topic>]
+  maestro search "<words>" [--limit <n>]
+  maestro sweep [<topic>] [--all]     list what could go; moves nothing
+  maestro pack <topic> [--item <n>]... [--artifact <id>]... [--branch]
+                          one file carrying items to a machine without the
+                          store; --branch also commits it to .maestro-pack/
+  maestro unpack <file> | maestro unpack --branch [<ref>]
+                          apply the Return block of a pack that came back
+
+--topic may be left out inside a topic folder. Every command takes --home
+and --by <who> (default $MAESTRO_BY, else user@host).`;
+
+type Opt = { type: "string" | "boolean"; multiple?: boolean };
+const S: Opt = { type: "string" };
+const B: Opt = { type: "boolean" };
+const COMMON = { home: B, by: S, help: B };
+const OPTIONS: Record<string, Record<string, Opt>> = {
+  new: { topic: S, for: S, living: B, reader: S, owner: S, dir: B, from: S, goal: { type: "string", multiple: true } },
+  item: { topic: S, owner: S, statement: S, ask: S, answer: S },
+  rule: { topic: S },
+  check: { topic: S },
+  done: { keep: { type: "string", multiple: true }, nothing: B, close: B },
+  promote: { owner: S },
+  refresh: {},
+  queue: { reader: S },
+  overview: {},
+  show: {},
+  search: { limit: S },
+  sweep: { all: B },
+  pack: { item: { type: "string", multiple: true }, artifact: { type: "string", multiple: true }, branch: B },
+  unpack: { branch: B },
+};
+
+export async function main(argv: string[]): Promise<number> {
+  const out = (text: string) => text && process.stdout.write(text + "\n");
+  try {
+    const args = [...argv];
+    const lead: string[] = [];
+    while (args[0] === "--home" || args[0] === "--by") lead.push(...args.splice(0, args[0] === "--by" ? 2 : 1));
+    const [cmd, ...rest0] = args;
+    const rest = [...rest0, ...lead];
+    if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") return out(HELP), 0;
+    const spec = OPTIONS[cmd];
+    if (!spec) throw new Fail(`unknown command "${cmd}"`, "maestro help", 2);
+    let parsed;
+    try {
+      parsed = parseArgs({ args: rest, options: { ...spec, ...COMMON }, allowPositionals: true, strict: true });
+    } catch (e) {
+      throw new Fail((e as Error).message.split(". ")[0]!, `maestro help`, 2);
+    }
+    const v = parsed.values as Record<string, string | boolean | string[] | undefined>;
+    const p = parsed.positionals;
+    if (v.help) return out(HELP), 0;
+    const cwd = realCwd();
+    const store: Store = resolveStore(cwd, !!v.home);
+    const by = who(v.by as string | undefined);
+    const str = (k: string) => v[k] as string | undefined;
+    const topic = (example: string) => {
+      const raw = str("topic") ?? topicAt(store, cwd);
+      if (!raw) throw new Fail(`${cmd} needs --topic`, `${example} --topic <slug>`, 2);
+      return topicSlug(raw);
+    };
+    switch (cmd) {
+      case "new": {
+        const [kind, title] = p;
+        if (!kind || !title || p.length > 2) throw new Fail("new takes a kind and a quoted title", `maestro new report "<title>" --topic <slug>`, 2);
+        out(cmdNew(store, { kind, title, topic: topic(`maestro new ${kind} "${title}"`), for: str("for"), living: !!v.living, reader: str("reader"), owner: str("owner"), dir: !!v.dir, from: str("from"), goal: v.goal as string[] | undefined }, by, cwd));
+        return 0;
+      }
+      case "item":
+        out(cmdItem(store, topic(`maestro item ${p.join(" ")}`), p[0], p.slice(1), { owner: str("owner"), statement: str("statement"), ask: str("ask"), answer: str("answer") }, by));
+        return 0;
+      case "rule":
+        out(cmdRule(store, topic(`maestro rule "${p[0] ?? "<text>"}"`), p[0], by));
+        return 0;
+      case "check":
+        return await cmdCheck(store, topic(`maestro check ${p[0] ?? "<n>"} "${p[1] ?? "<command>"}"`), p[0], p[1], by, cwd);
+      case "done": {
+        const target = p[0];
+        if (!target) throw new Fail("done needs an id, or a topic with --close", "maestro done <id> --nothing", 2);
+        const keep = [...((v.keep as string[] | undefined) ?? []), ...(v.keep ? p.slice(1) : [])];
+        if (keep.length && v.nothing) throw new Fail("--keep and --nothing exclude each other", `maestro done ${target} --keep <file>... or --nothing`, 2);
+        if (v.close) out(cmdClose(store, topicSlug(target), keep, !!v.nothing, by, cwd));
+        else if (!/^a\d{6}-/.test(target)) throw new Fail(`${target} is not an artifact id`, `maestro done ${target} --close --nothing ends the topic`, 2);
+        else out(cmdDone(store, target, keep, !!v.nothing, by, cwd));
+        return 0;
+      }
+      case "promote":
+        if (!p[0]) throw new Fail("promote needs an id", "maestro promote <id>", 2);
+        out(cmdPromote(store, p[0], str("owner"), by));
+        return 0;
+      case "refresh":
+        if (!p[0]) throw new Fail("refresh needs an id", 'maestro refresh <id> "<what changed>"', 2);
+        out(cmdRefresh(store, p[0], p[1], by));
+        return 0;
+      case "queue":
+        out(cmdQueue(store, str("reader") ?? "Reina"));
+        return 0;
+      case "overview":
+        out(cmdOverview(store));
+        return 0;
+      case "show":
+        out(cmdShow(store, p[0] && !/^a\d{6}-/.test(p[0]) ? topicSlug(p[0]) : p[0]));
+        return 0;
+      case "search": {
+        const limit = Number(str("limit") ?? 20);
+        if (!p.length || !Number.isInteger(limit) || limit < 1) throw new Fail("search needs words", 'maestro search "<words>" [--limit <n>]', 2);
+        out(cmdSearch(store, p.join(" "), limit));
+        return 0;
+      }
+      case "sweep":
+        out(cmdSweep(store, p[0] ? topicSlug(p[0]) : undefined, !!v.all));
+        return 0;
+      case "pack": {
+        const raw = p[0] ?? topicAt(store, cwd);
+        if (!raw || p.length > 1) throw new Fail("pack takes one topic", "maestro pack <topic> [--item <n>]... [--artifact <id>]... [--branch]", 2);
+        out(cmdPack(store, topicSlug(raw), (v.item as string[] | undefined) ?? [], (v.artifact as string[] | undefined) ?? [], !!v.branch, by, cwd));
+        return 0;
+      }
+      case "unpack":
+        if (p.length > 1) throw new Fail("unpack takes one pack file, or one ref with --branch", "maestro unpack <file> or maestro unpack --branch [<ref>]", 2);
+        out(cmdUnpack(store, v.branch ? undefined : p[0], v.branch ? (p[0] ?? "HEAD") : undefined, by, cwd));
+        return 0;
+    }
+    return 0;
+  } catch (e) {
+    if (!(e instanceof Fail)) throw e;
+    process.stderr.write(`maestro: ${e.what}; ${e.fix}\n`);
+    return e.code;
+  }
+}
