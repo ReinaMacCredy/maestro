@@ -100,7 +100,10 @@ export async function cmdCheck(base: Store, topic: string, rawN: string | undefi
   const win = process.platform === "win32";
   const shell = win ? [process.env.ComSpec || "cmd.exe", "/d", "/s", "/c", `"${cmd}"`] : ["sh", "-c", cmd];
   const t0 = performance.now();
-  const proc = Bun.spawn(shell, { cwd: root, stdin: "inherit", stdout: "pipe", stderr: "pipe", windowsVerbatimArguments: win });
+  // this machine's private key stays with maestro: the command's output lands in tracker.log
+  const env = { ...process.env };
+  delete env.MAESTRO_KEY;
+  const proc = Bun.spawn(shell, { cwd: root, env, stdin: "inherit", stdout: "pipe", stderr: "pipe", windowsVerbatimArguments: win });
   const output: string[] = [];
   await Promise.all([pump(proc.stdout, process.stdout, output), pump(proc.stderr, process.stderr, output)]);
   const exit = await proc.exited;

@@ -819,3 +819,13 @@ test("a sealed attachment is bound to its name, and one the Return names must be
   expect(content("a-file")).toEqual(["content of A"]);
   expect(content("b-file")).toEqual(["content of B"]);
 }, 60000);
+
+
+test("maestro check does not hand MAESTRO_KEY to the command it runs (review N3)", () => {
+  const m = owner();
+  const r = run(["check", "1", 'bun -e "console.log(process.env.MAESTRO_KEY, process.env.MAESTRO_OWNER)"', "--topic", "rb"], m.repo, m.home, { MAESTRO_KEY: m.cloudSecret });
+  expect(r.code).toBe(0);
+  expect(r.out).toContain("undefined Reina");
+  expect(read(join(m.dir, "tracker.log"))).toContain("undefined Reina");
+  expectNoLeak(m.root, [m.cloudSecret], [], []);
+}, 60000);
