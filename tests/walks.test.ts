@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync, readdirSync, utimesSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { fixture, run, ok, read, logLines, idOf, git } from "./helpers.ts";
+import { fixture, run, ok, read, logLines, idOf, git, FAIL_3, PASS, PRINT_CWD } from "./helpers.ts";
 
 const ID = /^a\d{6}-[abcdefghjkmnpqrstvwxyz23456789]{4}$/;
 
@@ -131,19 +131,19 @@ test("walk 3: a tracker with items, a rule, a failing then passing check and the
   expect(early.err).toContain("maestro check 1");
   expect(early.err).toContain("--statement");
 
-  const red = run(["check", "1", "echo failing here; exit 3", "--topic", "rebuild"], repo, home);
+  const red = run(["check", "1", FAIL_3, "--topic", "rebuild"], repo, home);
   expect(red.code).toBe(1);
   expect(red.out).toContain("failing here");
   expect(ok(run(["queue"], repo, home))).toContain("red  rebuild#1  core slice  repo");
   expect(run(["item", "state", "1", "done", "--topic", "rebuild"], repo, home).code).toBe(1);
 
-  const green = run(["check", "1", "pwd", "--topic", "rebuild"], repo, home);
+  const green = run(["check", "1", PRINT_CWD, "--topic", "rebuild"], repo, home);
   expect(green.code).toBe(0);
   expect(green.out.trim()).toBe(repo);
   expect(ok(run(["queue"], repo, home))).not.toContain("rebuild#1");
   ok(run(["item", "state", "1", "done", "--topic", "rebuild"], repo, home));
 
-  ok(run(["check", "2", "true", "--topic", "rebuild"], repo, home));
+  ok(run(["check", "2", PASS, "--topic", "rebuild"], repo, home));
   writeFileSync(join(repo, "a.txt"), "a");
   git(repo, "add", "a.txt");
   git(repo, "commit", "-q", "-m", "move HEAD");
@@ -156,7 +156,7 @@ test("walk 3: a tracker with items, a rule, a failing then passing check and the
 
   const log = logLines(join(dir, "tracker.log"));
   const checks = log.filter((l) => l.op === "check");
-  expect(checks[0]).toMatchObject({ n: 1, cmd: "echo failing here; exit 3", exit: 3, dirty: false });
+  expect(checks[0]).toMatchObject({ n: 1, cmd: FAIL_3, exit: 3, dirty: false });
   expect(checks[0]!.tail).toEqual(["failing here"]);
   expect(typeof checks[0]!.ms).toBe("number");
   const closes = log.filter((l) => l.op === "item.state" && l.state === "done");

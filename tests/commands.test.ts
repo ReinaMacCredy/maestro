@@ -76,7 +76,12 @@ test("promote, refresh and show keep unknown header keys and log to the topic's 
   const trackerMd = join(repo, ".maestro", "topic", "t", "tracker.md");
   writeFileSync(trackerMd, read(trackerMd) + "- padding line, a long log reaches past a pipe buffer\n".repeat(6000));
   const s = spawnArgs(["show", "t"], repo, home);
-  const piped = Bun.spawnSync(["sh", "-c", '"$@" | wc -c', "sh", ...s.cmd], { cwd: s.cwd, env: s.env });
+  // a real shell pipe: Bun's own "pipe" stdio does not cut a process that exits early
+  const counter = join(home, "count.ts");
+  writeFileSync(counter, "let n = 0; for await (const c of Bun.stdin.stream()) n += c.length; console.log(n)");
+  const line = [...s.cmd, "|", "bun", counter].map((a) => (a === "|" ? a : `"${a}"`)).join(" ");
+  const win = process.platform === "win32";
+  const piped = Bun.spawnSync(win ? [process.env.ComSpec || "cmd.exe", "/d", "/s", "/c", `"${line}"`] : ["sh", "-c", line], { cwd: s.cwd, env: s.env, windowsVerbatimArguments: win });
   expect(Number(piped.stdout.toString().trim())).toBe(Buffer.byteLength(read(trackerMd).trim() + "\n"));
   ok(run(["new", "brief", "loose", "--topic", "loose"], repo, home));
   expect(ok(run(["show", "loose"], repo, home))).toContain("loose");

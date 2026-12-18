@@ -3,9 +3,10 @@
  *   bun scripts/migrate.ts <store owner directory> [--hub] [--apply] [--since YYYY-MM-DD]
  * Without --apply it only prints what it would write. It only ever creates files, and refuses to overwrite one.
  */
-import { Database } from "bun:sqlite";
+import { Database, constants } from "bun:sqlite";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { Fail, ensureTopic, formatHeader, home, homeStore, newId, register, stamp, who, type Store } from "../src/store.ts";
 import { artifactName } from "../src/new.ts";
@@ -25,8 +26,8 @@ const indent = (s: unknown) => String(s).replace(/\n/g, "\n    ");
 function openDb(path: string): Database {
   const wal = path + "-wal";
   if (existsSync(wal) && lstatSync(wal).size > 0) return new Database(path, { readonly: true });
-  const uri = "file:" + encodeURI(path).replace(/\?/g, "%3F").replace(/#/g, "%23") + "?immutable=1";
-  return new Database(uri, { readonly: true });
+  // the flag is spelled out because Bun on Windows does not read a file: URI without it
+  return new Database(pathToFileURL(path).href + "?immutable=1", constants.SQLITE_OPEN_READONLY | constants.SQLITE_OPEN_URI);
 }
 
 function fields(row: Row, skip: string[]): string[] {
