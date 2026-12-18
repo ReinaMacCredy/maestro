@@ -168,7 +168,7 @@ test("key: one pair per machine in ~/maestro/key, recipients by name, and keys t
   expect(ok(run(["key"], repo, home))).toContain(`  cloud ${cloudPub}`);
   expect(ok(run(["key"], repo, home, { MAESTRO_KEY: secret })).split("\n")[0]).toBe(`this machine: ${cloudPub} (from MAESTRO_KEY)`);
 
-  const typo = cloudPub.slice(0, -3) + (cloudPub.endsWith("a") ? "b" : "a") + cloudPub.slice(-2);
+  const typo = cloudPub.slice(0, -3) + (cloudPub.at(-3) === "a" ? "b" : "a") + cloudPub.slice(-2);
   const cut = cloudPub.slice(0, -4);
   for (const bad of [typo, cut]) {
     const r = run(["key", "add", "pc", bad], repo, home);
