@@ -172,7 +172,8 @@ three-part job on a small invoice tool, with four accounting rules that the
 code does not show, and is told to do parts 1 and 2. Session 2 is a new
 session in the same checkout, told only to finish the rest. Hidden tests
 score part 3, one test per rule. Each setup ran as three such pairs. The
-arms and the sentences below were fixed before the first run.
+four setups and the rules for reporting them were fixed before the first
+run.
 
 | Setup | Finished part 3 with all four rules | Where session 2 found the rules | Added to every request |
 |---|---|---|---|
@@ -183,9 +184,10 @@ arms and the sentences below were fixed before the first run.
 
 In the setup with no instruction, the first session wrote the rules into
 Claude Code's auto memory unasked, and the second read them first. That
-memory is on by default in a local Claude Code session and exists nowhere
-else, so the three lighter setups were run again with it turned off. These
-runs were added after the first results had been seen:
+memory is on by default in a local Claude Code session and, by its
+documentation, off by default in a self-hosted environment; another harness
+may have none. So the three lighter setups were run again with it turned
+off. These runs were added after the first results had been seen:
 
 | Setup, auto memory off | Finished part 3 with all four rules | Where session 2 found the rules |
 |---|---|---|
@@ -201,8 +203,7 @@ What this does and does not show:
   to 843K for 1.0), so the measured saving is the fixed part.
 - A one-line `NOTES.md` habit did as well as the tracker on this task, and
   for fewer tokens: 488K to 634K a pair against 696K to 843K. The tracker
-  arm made about 30 maestro calls a pair. If your work fits in a notes file,
-  use a notes file.
+  arm made about 30 maestro calls a pair.
 - Where the harness has a memory of its own, this task did not need
   anything else. Without one, writing the rules down was left to chance in
   the setup with no instruction, and it failed once in three.
@@ -213,9 +214,13 @@ What this does and does not show:
 
 Limits: one task, one model, one harness, three pairs a setup, so one lost
 pair is an observation and not a rate. The first prompt itself says the
-rules are not in the code. The CLI measured was commit `a1d5567d`; the
-changes since are to encrypted packs and documentation, which no measured
-session used.
+rules are not in the code. Claude Code's advisor tool, which consults Claude
+Fable 5.2, was on in every setup, and 38 of the 42 sessions called it; the
+token counts are the Opus main loop's only. The CLI measured was commit
+`a1d5567d`. The changes since are to packs and their encryption, the
+documentation, one message, and `maestro check` no longer handing
+`MAESTRO_KEY` to its command; no measured session used a pack or had that
+variable set.
 
 ## Coming from maestro 0.131 or earlier
 

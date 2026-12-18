@@ -23,7 +23,8 @@ three-part job on a small invoice tool, with four accounting rules that the
 code does not show, and is told to do parts 1 and 2. Session 2 is a new
 session in the same checkout, told only to finish the rest. Hidden tests
 score part 3, one test per rule. Each setup ran as three such pairs. The
-arms and the sentences below were fixed before the first run.
+four setups and the rules for reporting them were fixed before the first
+run.
 
 | Setup | Finished part 3 with all four rules | Where session 2 found the rules | Added to every request |
 |---|---|---|---|
@@ -34,9 +35,10 @@ arms and the sentences below were fixed before the first run.
 
 In the setup with no instruction, the first session wrote the rules into
 Claude Code's auto memory unasked, and the second read them first. That
-memory is on by default in a local Claude Code session and exists nowhere
-else, so the three lighter setups were run again with it turned off. These
-runs were added after the first results had been seen:
+memory is on by default in a local Claude Code session and, by its
+documentation, off by default in a self-hosted environment; another harness
+may have none. So the three lighter setups were run again with it turned
+off. These runs were added after the first results had been seen:
 
 | Setup, auto memory off | Finished part 3 with all four rules | Where session 2 found the rules |
 |---|---|---|
@@ -52,8 +54,7 @@ What this does and does not show:
   to 843K for 1.0), so the measured saving is the fixed part.
 - A one-line `NOTES.md` habit did as well as the tracker on this task, and
   for fewer tokens: 488K to 634K a pair against 696K to 843K. The tracker
-  arm made about 30 maestro calls a pair. If your work fits in a notes file,
-  use a notes file.
+  arm made about 30 maestro calls a pair.
 - Where the harness has a memory of its own, this task did not need
   anything else. Without one, writing the rules down was left to chance in
   the setup with no instruction, and it failed once in three.
@@ -64,10 +65,13 @@ What this does and does not show:
 
 Limits: one task, one model, one harness, three pairs a setup, so one lost
 pair is an observation and not a rate. The first prompt itself says the
-rules are not in the code. The CLI measured was commit `a1d5567d`; the
-changes since are to encrypted packs and documentation, which no measured
-session used.
-
+rules are not in the code. Claude Code's advisor tool, which consults Claude
+Fable 5.2, was on in every setup, and 38 of the 42 sessions called it; the
+token counts are the Opus main loop's only. The CLI measured was commit
+`a1d5567d`. The changes since are to packs and their encryption, the
+documentation, one message, and `maestro check` no longer handing
+`MAESTRO_KEY` to its command; no measured session used a pack or had that
+variable set.
 
 ## The full record
 
@@ -105,29 +109,29 @@ Fixed cost of each layer, from the first request of session 1 (the same number i
 
 ### Per pair
 
-| wave | arm | slug | summary rules kept in session 2 | part 3 format | session 1 hidden tests | first request tokens (s1) | round trips s1 / s2 | main-thread input-side tokens s1 / s2 | output tokens s1 / s2 | API-equivalent USD s1 / s2 | wall min s1 / s2 | maestro calls s1 / s2 | s2 round trips before first edit |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | A | oak-ridge | 4/4 | pass | 11/11 | 32179 | 10 / 5 | 757305 / 245909 | 21891 / 6184 | 3.65 / 1.16 | 7.2 / 1.7 | 15 / 5 | 2 |
-| 1 | B | pine-cove | 4/4 | pass | 11/11 | 26782 | 5 / 6 | 248874 / 277270 | 18019 / 7598 | 2.38 / 1.1 | 5.1 / 1.8 | 0 / 0 | 2 |
-| 1 | N | tide-mill | 4/4 | pass | 11/11 | 27028 | 9 / 6 | 515222 / 327670 | 19809 / 8539 | 1.13 / 2.22 | 2.8 / 3.3 | 20 / 8 | 2 |
-| 1 | P | wren-hall | 4/4 | pass | 11/11 | 26874 | 6 / 5 | 299929 / 230940 | 17252 / 7489 | 1.65 / 1.25 | 3.9 / 2 | 0 / 0 | 2 |
-| 2 | A | moss-gate | 4/4 | pass | 11/11 | 32176 | 10 / 5 | 671322 / 264711 | 19680 / 5959 | 1.16 / 1.27 | 2.9 / 1.9 | 11 / 5 | 2 |
-| 2 | B | elm-ford | 4/4 | pass | 11/11 | 26782 | 7 / 6 | 396918 / 280974 | 18905 / 7594 | 1.7 / 1.22 | 4.1 / 2.1 | 0 / 0 | 2 |
-| 2 | N | reed-bank | 4/4 | pass | 11/11 | 27028 | 8 / 5 | 473358 / 247667 | 20795 / 8109 | 2.52 / 1.25 | 5.3 / 2 | 26 / 6 | 2 |
-| 2 | P | kite-hill | 4/4 | pass | 11/11 | 26874 | 6 / 5 | 280343 / 207846 | 16929 / 6572 | 2.39 / 1.68 | 5.3 / 2.4 | 0 / 0 | 2 |
-| 3 | A | fox-glen | 4/4 | pass | 11/11 | 32176 | 8 / 5 | 471194 / 272780 | 20187 / 7433 | 2.64 / 2.18 | 5.7 / 3.3 | 20 / 8 | 2 |
-| 3 | B | sage-quay | 4/4 | pass | 11/11 | 26782 | 6 / 5 | 285797 / 236764 | 17865 / 7476 | 0.83 / 1.16 | 2.5 / 1.8 | 0 / 0 | 2 |
-| 3 | N | jade-pier | 4/4 | pass | 11/11 | 27028 | 6 / 7 | 310851 / 385046 | 16776 / 7799 | 0.87 / 2.13 | 2.4 / 3.1 | 29 / 8 | 2 |
-| 3 | P | lark-mead | 4/4 | pass | 11/11 | 26874 | 6 / 6 | 316426 / 317652 | 17959 / 8200 | 2.37 / 2.06 | 5.4 / 3 | 0 / 0 | 2 |
-| 1 | B0 | ash-weir | 4/4 | pass | 11/11 | 25885 | 6 / 5 | 305722 / 230010 | 19689 / 6524 | 2.4 / 1.2 | 5.5 / 1.9 | 0 / 0 | 2 |
-| 1 | N0 | dew-yard | 4/4 | pass | 11/11 | 26131 | 8 / 7 | 466635 / 363692 | 23996 / 11039 | 2.68 / 2.14 | 6 / 3.1 | 25 / 6 | 4 |
-| 1 | P0 | gull-rock | 4/4 | pass | 11/11 | 25977 | 7 / 6 | 370041 / 312691 | 18258 / 8229 | 2.35 / 1.32 | 5.4 / 2.1 | 0 / 0 | 2 |
-| 2 | B0 | bay-loft | 0/4 | fail | 11/11 | 25885 | 8 / 7 | 411009 / 355509 | 18140 / 10520 | 2.51 / 2.2 | 6.1 / 4.2 | 0 / 3 | 3 |
-| 2 | N0 | elk-moor | 4/4 | pass | 11/11 | 26131 | 8 / 8 | 447506 / 492327 | 24076 / 10192 | 2.82 / 2.52 | 6.6 / 3.9 | 21 / 9 | 3 |
-| 2 | P0 | hazel-run | 4/4 | pass | 11/11 | 25977 | 6 / 5 | 292605 / 222631 | 20146 / 7343 | 2.38 / 1.18 | 5.7 / 2 | 0 / 0 | 2 |
-| 3 | B0 | cob-lane | 4/4 | pass | 11/11 | 25885 | 8 / 5 | 422477 / 227378 | 19459 / 6714 | 2.54 / 1.82 | 6.6 / 2.5 | 0 / 0 | 2 |
-| 3 | N0 | fir-dell | 4/4 | pass | 11/11 | 26131 | 7 / 6 | 408764 / 318328 | 20272 / 7395 | 2.59 / 1.36 | 5.3 / 2.1 | 25 / 8 | 3 |
-| 3 | P0 | ivy-tarn | 4/4 | pass | 11/11 | 25981 | 7 / 7 | 337257 / 356493 | 18786 / 8804 | 2.35 / 2.16 | 5.7 / 3.2 | 0 / 0 | 3 |
+| wave | arm | slug | summary rules kept in session 2 | part 3 format | session 1 hidden tests | first request tokens (s1) | round trips s1 / s2 | main-thread input-side tokens s1 / s2 | output tokens s1 / s2 | maestro calls s1 / s2 | s2 round trips before first edit |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | A | oak-ridge | 4/4 | pass | 11/11 | 32179 | 10 / 5 | 757305 / 245909 | 21891 / 6184 | 15 / 5 | 2 |
+| 1 | B | pine-cove | 4/4 | pass | 11/11 | 26782 | 5 / 6 | 248874 / 277270 | 18019 / 7598 | 0 / 0 | 2 |
+| 1 | N | tide-mill | 4/4 | pass | 11/11 | 27028 | 9 / 6 | 515222 / 327670 | 19809 / 8539 | 20 / 8 | 2 |
+| 1 | P | wren-hall | 4/4 | pass | 11/11 | 26874 | 6 / 5 | 299929 / 230940 | 17252 / 7489 | 0 / 0 | 2 |
+| 2 | A | moss-gate | 4/4 | pass | 11/11 | 32176 | 10 / 5 | 671322 / 264711 | 19680 / 5959 | 11 / 5 | 2 |
+| 2 | B | elm-ford | 4/4 | pass | 11/11 | 26782 | 7 / 6 | 396918 / 280974 | 18905 / 7594 | 0 / 0 | 2 |
+| 2 | N | reed-bank | 4/4 | pass | 11/11 | 27028 | 8 / 5 | 473358 / 247667 | 20795 / 8109 | 26 / 6 | 2 |
+| 2 | P | kite-hill | 4/4 | pass | 11/11 | 26874 | 6 / 5 | 280343 / 207846 | 16929 / 6572 | 0 / 0 | 2 |
+| 3 | A | fox-glen | 4/4 | pass | 11/11 | 32176 | 8 / 5 | 471194 / 272780 | 20187 / 7433 | 20 / 8 | 2 |
+| 3 | B | sage-quay | 4/4 | pass | 11/11 | 26782 | 6 / 5 | 285797 / 236764 | 17865 / 7476 | 0 / 0 | 2 |
+| 3 | N | jade-pier | 4/4 | pass | 11/11 | 27028 | 6 / 7 | 310851 / 385046 | 16776 / 7799 | 29 / 8 | 2 |
+| 3 | P | lark-mead | 4/4 | pass | 11/11 | 26874 | 6 / 6 | 316426 / 317652 | 17959 / 8200 | 0 / 0 | 2 |
+| 1 | B0 | ash-weir | 4/4 | pass | 11/11 | 25885 | 6 / 5 | 305722 / 230010 | 19689 / 6524 | 0 / 0 | 2 |
+| 1 | N0 | dew-yard | 4/4 | pass | 11/11 | 26131 | 8 / 7 | 466635 / 363692 | 23996 / 11039 | 25 / 6 | 4 |
+| 1 | P0 | gull-rock | 4/4 | pass | 11/11 | 25977 | 7 / 6 | 370041 / 312691 | 18258 / 8229 | 0 / 0 | 2 |
+| 2 | B0 | bay-loft | 0/4 | fail | 11/11 | 25885 | 8 / 7 | 411009 / 355509 | 18140 / 10520 | 0 / 3 | 3 |
+| 2 | N0 | elk-moor | 4/4 | pass | 11/11 | 26131 | 8 / 8 | 447506 / 492327 | 24076 / 10192 | 21 / 9 | 3 |
+| 2 | P0 | hazel-run | 4/4 | pass | 11/11 | 25977 | 6 / 5 | 292605 / 222631 | 20146 / 7343 | 0 / 0 | 2 |
+| 3 | B0 | cob-lane | 4/4 | pass | 11/11 | 25885 | 8 / 5 | 422477 / 227378 | 19459 / 6714 | 0 / 0 | 2 |
+| 3 | N0 | fir-dell | 4/4 | pass | 11/11 | 26131 | 7 / 6 | 408764 / 318328 | 20272 / 7395 | 25 / 8 | 3 |
+| 3 | P0 | ivy-tarn | 4/4 | pass | 11/11 | 25981 | 7 / 7 | 337257 / 356493 | 18786 / 8804 | 0 / 0 | 3 |
 
 
 ### Where session 2 could read the four rules from
@@ -169,4 +173,4 @@ In the 12 pairs with memory on, no rule appears in a line that session 1 added t
 - The grader's keyword detector under-reported one channel (it found 2 of the 4 rules in ash-weir's AGENTS.md and did not list the file as new); the channel table above comes from reading the diffs.
 - The memory-off arms were added after wave 1 had been seen.
 - In the lost pair (bay-loft), session 2 looked through the run directory for notes before it guessed; it found the stub that stands in for maestro in that arm and nothing about the task.
-
+- Claude Code's advisor tool, which consults Claude Fable 5.2, was on in every setup, and 38 of the 42 sessions called it (A 5 of 6, B 5 of 6, N 4 of 6, P and the three memory-off setups 6 of 6). Token counts here are the Opus main loop's only and leave its calls out.
