@@ -90,11 +90,9 @@ async function createSourceCheckout(fixture: Fixture): Promise<{
     ".gitignore",
     "AGENTS.md",
     "CLAUDE.md",
-    ".claude",
-    ".codex",
   ]) {
-    // .claude/ and .codex/ are untracked installer wiring: present in a working
-    // checkout, absent in a clean clone; install below materializes them.
+    // .claude/ and .codex/ are not copied: a working checkout keeps agent
+    // worktrees there, and the install below writes the wiring a clone needs.
     if (!existsSync(join(projectRoot, entry))) continue;
     await cp(join(projectRoot, entry), join(source, entry), { recursive: true });
   }
