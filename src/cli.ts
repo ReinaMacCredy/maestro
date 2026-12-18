@@ -54,6 +54,10 @@ Commands:
                           store; --branch also commits it to .maestro-pack/
   maestro unpack <file> | maestro unpack --branch [<ref>]
                           apply the Return block of a pack that came back
+  maestro migrate [--apply] [--all] [--since YYYY-MM-DD]
+                          from an old install: its SQLite store into files,
+                          its hooks, skills and runtime to ~/.Trash; prints
+                          what it would do unless --apply
 
 --topic may be left out inside a topic folder. Every command takes --home
 and --by <who> (default $MAESTRO_BY, else user@host).`;
@@ -77,6 +81,7 @@ const OPTIONS: Record<string, Record<string, Opt>> = {
   sweep: { all: B },
   pack: { item: { type: "string", multiple: true }, artifact: { type: "string", multiple: true }, branch: B },
   unpack: { branch: B },
+  migrate: { apply: B, all: B, since: S },
 };
 
 export async function main(argv: string[]): Promise<number> {
@@ -166,6 +171,12 @@ export async function main(argv: string[]): Promise<number> {
         if (!raw || p.length > 1) throw new Fail("pack takes one topic", "maestro pack <topic> [--item <n>]... [--artifact <id>]... [--branch]", 2);
         out(cmdPack(store, topicSlug(raw), (v.item as string[] | undefined) ?? [], (v.artifact as string[] | undefined) ?? [], !!v.branch, by, cwd));
         return 0;
+      }
+      case "migrate": {
+        if (p.length) throw new Fail("migrate takes no directory", "run maestro migrate inside the repository, with --home for the Hub, or with --all", 2);
+        // loaded here so that no other command loads bun:sqlite
+        const { cmdMigrate } = await import("./migrate.ts");
+        return cmdMigrate(store, { apply: !!v.apply, all: !!v.all, since: str("since") }, by, out);
       }
       case "unpack":
         if (p.length > 1) throw new Fail("unpack takes one pack file, or one ref with --branch", "maestro unpack <file> or maestro unpack --branch [<ref>]", 2);

@@ -1,10 +1,9 @@
 import { afterAll } from "bun:test";
-import { existsSync, mkdtempSync, realpathSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 
 const BIN = join(import.meta.dir, "..", "bin", "maestro.ts");
-const MIGRATE = join(import.meta.dir, "..", "scripts", "migrate.ts");
 const TMP = realpathSync(tmpdir());
 const made: string[] = [];
 
@@ -70,13 +69,8 @@ export function run(args: string[], cwd: string, home: string, extra: Record<str
   return { code: r.exitCode ?? -1, out: r.stdout.toString(), err: r.stderr.toString() };
 }
 
-/** Runs scripts/migrate.ts under the same guard; a store directory, given first, must be under the temp dir too. */
 export function migrate(args: string[], cwd: string, home: string): Run {
-  const target = args.find((a, i) => !a.startsWith("-") && args[i - 1] !== "--since");
-  if (target && (!existsSync(target) || !underTmp(target))) throw new Error(`refusing to migrate outside the temp dir: ${target}`);
-  const s = spawnArgs(args, cwd, home);
-  const r = Bun.spawnSync(["bun", MIGRATE, ...args], { cwd: s.cwd, env: s.env });
-  return { code: r.exitCode ?? -1, out: r.stdout.toString(), err: r.stderr.toString() };
+  return run(["migrate", ...args], cwd, home);
 }
 
 export function ok(r: Run): string {

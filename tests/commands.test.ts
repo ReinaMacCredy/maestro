@@ -10,7 +10,7 @@ test("help is one page that states the model, the Reina rule and the commands of
   expect(ok(run(["--help"], repo, home))).toBe(page);
   expect(page.split("\n").length).toBeLessThan(60);
   expect(page).toContain("An artifact whose reader is Reina is ended only on Reina's word.");
-  for (const c of ["new", "item", "rule", "check", "done", "promote", "refresh", "queue", "show", "search", "sweep", "pack", "unpack", "overview"]) expect(page).toContain(`maestro ${c}`);
+  for (const c of ["new", "item", "rule", "check", "done", "promote", "refresh", "queue", "show", "search", "sweep", "pack", "unpack", "overview", "migrate"]) expect(page).toContain(`maestro ${c}`);
   expect(existsSync(join(home, "maestro"))).toBe(false);
 });
 
@@ -40,7 +40,7 @@ test("the owner's name comes from MAESTRO_OWNER, else the first line of ~/maestr
 test("hook, which old hook scripts call on every prompt, prints nothing and exits 0, and is not on the help page", () => {
   const { home, repo } = fixture();
   for (const args of [["hook"], ["hook", "record", "--event", "UserPromptSubmit"], ["hook", "--bogus", "x"]]) expect(run(args, repo, home)).toEqual({ code: 0, out: "", err: "" });
-  expect(ok(run([], repo, home))).not.toContain("hook");
+  expect(ok(run([], repo, home))).not.toContain("maestro hook");
   expect(existsSync(join(home, "maestro"))).toBe(false);
 });
 
