@@ -1,0 +1,262 @@
+/**
+ * Sealed files: maestro's own small envelope, built from node:crypto as Bun 1.4.0 ships it
+ * (X25519, HKDF-SHA256, AES-256-GCM, SHA-256; Bun 1.4.0 has no chacha20-poly1305, so not age).
+ *
+ * Keys. Each machine has one X25519 pair. Written as one line of lowercase base32:
+ *   maestro-pub-<32-byte public key + 4-byte check>     maestro-secret-<32-byte private key + 4-byte check>
+ * where check = SHA-256(prefix + key bytes)[0..4], so a mistyped or truncated key is refused.
+ *
+ * A sealed file is text: a plain preamble for whoever finds it, then
+ *   -----BEGIN MAESTRO SEALED FILE-----
+ *   version: 1
+ *   pack: <pack id>
+ *   from: <sealer's public key S>
+ *   to: <recipient public key R> <base64 wrap>          (one line per recipient)
+ *   <blank line>
+ *   <base64 body, 64 columns>
+ *   -----END MAESTRO SEALED FILE-----
+ *
+ * Derived, per file:
+ *   K     = 32 random bytes, the file key
+ *   body  = nonce(12, random) || AES-256-GCM(K, nonce, plaintext, aad = H) || tag(16)
+ *   H     = every byte of the file before the body: the preamble, the BEGIN line and the header
+ *           lines through the blank line, with CRLF read as LF. A changed byte there, or in the
+ *           body, fails the tag.
+ * Per recipient R:
+ *   W_R   = HKDF-SHA256(ikm = X25519(s, R), salt = S || R, info = "maestro seal v1 wrap", 32 bytes)
+ *   wrap  = nonce(12, random) || AES-256-GCM(W_R, nonce, K, aad = "maestro seal v1 wrap") || tag(16)
+ * R opens with X25519(r, S), the same secret. That is static-static Diffie-Hellman, and it is what
+ * authenticates the sealer: a wrap that opens for R was made by the holder of s or of r. So a stranger
+ * who knows S but not s cannot make a file that R opens as coming from S; with their own key they can
+ * only make one that names their own key in "from". unpack accepts a returned pack only when "from"
+ * is one of the keys the store recorded when that pack was sealed (its pack.sealed log line), so such
+ * a file is refused. What this does not stop: any recipient can make a file that another recipient
+ * opens as coming from itself (both hold K and their own key), and the preamble is only as safe as
+ * the place the file came from (a changed preamble fails the tag, but it is read before maestro runs).
+ * Base64 is checked to be canonical, so no two spellings decode to the same bytes.
+ */
+import { createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, randomBytes, type KeyObject } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { Fail, home } from "./store.ts";
+
+const PUB = "maestro-pub-";
+const SECRET = "maestro-secret-";
+const B32 = "abcdefghijklmnopqrstuvwxyz234567";
+const BEGIN = "-----BEGIN MAESTRO SEALED FILE-----";
+const END = "-----END MAESTRO SEALED FILE-----";
+const WRAP_INFO = "maestro seal v1 wrap";
+const SPKI = Buffer.from("302a300506032b656e032100", "hex");
+const PKCS8 = Buffer.from("302e020100300506032b656e04220420", "hex");
+
+function base32(b: Buffer): string {
+  let out = "";
+  let bits = 0;
+  let acc = 0;
+  for (const byte of b) {
+    acc = (acc << 8) | byte;
+    bits += 8;
+    while (bits >= 5) out += B32[(acc >>> (bits -= 5)) & 31];
+  }
+  return bits ? out + B32[(acc << (5 - bits)) & 31] : out;
+}
+
+function unbase32(s: string): Buffer | null {
+  const out: number[] = [];
+  let bits = 0;
+  let acc = 0;
+  for (const c of s) {
+    const v = B32.indexOf(c);
+    if (v < 0) return null;
+    acc = ((acc << 5) | v) & 0xffff;
+    bits += 5;
+    if (bits >= 8) out.push((acc >>> (bits -= 8)) & 255);
+  }
+  return Buffer.from(out);
+}
+
+const check = (prefix: string, raw: Buffer) => createHash("sha256").update(prefix).update(raw).digest().subarray(0, 4);
+const keyText = (prefix: string, raw: Buffer) => prefix + base32(Buffer.concat([raw, check(prefix, raw)]));
+
+/** The 32 key bytes of a key line, or a Fail that never repeats the line, since it may be a private key. */
+function parseKey(text: string, want: "public" | "private", what: string, fix: string, code = 2): Buffer {
+  const t = text.trim().toLowerCase();
+  const prefix = want === "public" ? PUB : SECRET;
+  if (!t.startsWith(prefix)) {
+    const other = want === "public" ? t.startsWith(SECRET) : t.startsWith(PUB);
+    throw new Fail(other ? `${what} is a ${want === "public" ? "private" : "public"} key, not a ${want} one` : `${what} is not a maestro ${want} key: it does not start with ${prefix}`, fix, code);
+  }
+  const raw = unbase32(t.slice(prefix.length));
+  if (!raw || raw.length !== 36 || keyText(prefix, raw.subarray(0, 32)) !== t || !raw.subarray(32).equals(check(prefix, raw.subarray(0, 32))))
+    throw new Fail(`${what} is mistyped or cut short: its checksum does not match`, fix, code);
+  return raw.subarray(0, 32);
+}
+
+export const parsePublic = (text: string, what: string, fix: string, code = 2) => keyText(PUB, parseKey(text, "public", what, fix, code));
+
+const pubObject = (raw: Buffer) => createPublicKey({ key: Buffer.concat([SPKI, raw]), format: "der", type: "spki" });
+const rawPub = (k: KeyObject) => (k.export({ format: "der", type: "spki" }) as Buffer).subarray(SPKI.length);
+const rawPriv = (k: KeyObject) => (k.export({ format: "der", type: "pkcs8" }) as Buffer).subarray(PKCS8.length);
+
+export type Me = { priv: KeyObject; pub: string; from: string };
+
+function meFrom(raw: Buffer, from: string): Me {
+  const priv = createPrivateKey({ key: Buffer.concat([PKCS8, raw]), format: "der", type: "pkcs8" });
+  return { priv, pub: keyText(PUB, rawPub(createPublicKey(priv))), from };
+}
+
+export const keyFile = () => join(home(), "maestro", "key");
+export const recipientsFile = () => join(home(), "maestro", "recipients");
+
+export const NO_KEY = "the owner runs `maestro key new <name>` on their machine, stores the line it prints as the secret MAESTRO_KEY of this environment, and packs again with --to <name>";
+
+/** This machine's key: MAESTRO_KEY when set (no file is read or written), else ~/maestro/key, made here when create is set. */
+export function thisMachine(create: boolean): Me {
+  const env = process.env.MAESTRO_KEY;
+  if (env?.trim()) return meFrom(parseKey(env, "private", "MAESTRO_KEY", "set MAESTRO_KEY to the whole line `maestro key new` printed"), "MAESTRO_KEY");
+  const file = keyFile();
+  if (existsSync(file)) return meFrom(parseKey(readFileSync(file, "utf8"), "private", file, `${file} was changed; restore it from a backup, or move it away and run maestro key to make a new pair`), file);
+  if (!create) throw new Fail(`this machine has no maestro key: MAESTRO_KEY is not set and ${file} does not exist`, NO_KEY);
+  const { privateKey } = generateKeyPairSync("x25519");
+  mkdirSync(join(home(), "maestro"), { recursive: true });
+  writeFileSync(file, keyText(SECRET, rawPriv(privateKey)) + "\n", { mode: 0o600, flag: "wx" });
+  return meFrom(rawPriv(privateKey), file);
+}
+
+export type Recipient = { name: string; key: string };
+
+export function recipients(): Recipient[] {
+  const file = recipientsFile();
+  if (!existsSync(file)) return [];
+  return readFileSync(file, "utf8")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l, i) => {
+      const [name, key, extra] = l.split(/\s+/);
+      if (!name || !key || extra) throw new Fail(`${file}:${i + 1} is not "<name> <public key>"`, `fix that line of ${file}`);
+      return { name, key: parsePublic(key, `the key of ${name} in ${file}`, `fix that line of ${file}, or run maestro key add ${name} <public key> again`) };
+    });
+}
+
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+function checkName(name: string): void {
+  if (!NAME.test(name)) throw new Fail(`"${name}" is not a recipient name`, "use letters, digits, ., _ and -, as in maestro key add cloud <public key>", 2);
+}
+
+function record(name: string, key: string): string {
+  checkName(name);
+  const list = recipients();
+  const had = list.find((r) => r.name === name);
+  const next = had ? list.map((r) => (r.name === name ? { name, key } : r)) : [...list, { name, key }];
+  mkdirSync(join(home(), "maestro"), { recursive: true });
+  writeFileSync(recipientsFile(), next.map((r) => `${r.name} ${r.key}\n`).join(""));
+  return `${had ? (had.key === key ? "already known" : "replaced") : "added"}: ${name} ${key}`;
+}
+
+export function cmdKey(p: string[]): string {
+  const [sub, name, key] = p;
+  if (sub === undefined) {
+    const me = thisMachine(true);
+    const list = recipients();
+    return [
+      `this machine: ${me.pub}${me.from === "MAESTRO_KEY" ? " (from MAESTRO_KEY)" : ""}`,
+      list.length ? "recipients:" : "recipients: none; maestro key add <name> <public key> adds one",
+      ...list.map((r) => `  ${r.name} ${r.key}`),
+    ].join("\n");
+  }
+  if (sub === "add" && name && key && p.length === 3) return record(name, parsePublic(key, "that key", `give the public key that maestro key prints on the other machine: maestro key add ${name} maestro-pub-...`));
+  if (sub === "new" && name && p.length === 2) {
+    checkName(name);
+    const { privateKey, publicKey } = generateKeyPairSync("x25519");
+    const added = record(name, keyText(PUB, rawPub(publicKey)));
+    return [added, keyText(SECRET, rawPriv(privateKey)), `Store the line above as the secret MAESTRO_KEY of the environment ${name}: maestro keeps no copy and does not show it again.`].join("\n");
+  }
+  throw new Fail("key takes nothing, add <name> <public key>, or new <name>", "maestro key | maestro key add <name> <public key> | maestro key new <name>", 2);
+}
+
+function wrapKey(me: Me, other: Buffer, meIsSender: boolean): Buffer {
+  const secret = diffieHellman({ privateKey: me.priv, publicKey: pubObject(other) });
+  if (secret.every((b) => b === 0)) throw new Fail("a key in the sealed file is not a usable public key", "the file was made by hand or damaged; ask for it again");
+  const mine = parseKey(me.pub, "public", "", "");
+  const salt = meIsSender ? Buffer.concat([mine, other]) : Buffer.concat([other, mine]);
+  return Buffer.from(hkdfSync("sha256", secret, salt, WRAP_INFO, 32));
+}
+
+function gcm(key: Buffer, data: Buffer, aad: Buffer): Buffer {
+  const nonce = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", key, nonce);
+  c.setAAD(aad);
+  return Buffer.concat([nonce, c.update(data), c.final(), c.getAuthTag()]);
+}
+
+function ungcm(key: Buffer, box: Buffer, aad: Buffer): Buffer | null {
+  if (box.length < 28) return null;
+  try {
+    const d = createDecipheriv("aes-256-gcm", key, box.subarray(0, 12));
+    d.setAAD(aad);
+    d.setAuthTag(box.subarray(-16));
+    return Buffer.concat([d.update(box.subarray(12, -16)), d.final()]);
+  } catch {
+    return null;
+  }
+}
+
+/** The sealed text of data, readable by each key in to (public key lines). */
+export function seal(data: Buffer, preamble: string, pack: string, me: Me, to: string[]): string {
+  const K = randomBytes(32);
+  const lines = [BEGIN, "version: 1", `pack: ${pack}`, `from: ${me.pub}`];
+  for (const key of [...new Set(to)]) lines.push(`to: ${key} ${gcm(wrapKey(me, parseKey(key, "public", "", ""), true), K, Buffer.from(WRAP_INFO)).toString("base64")}`);
+  const head = `${preamble.replace(/\r\n/g, "\n").trimEnd()}\n\n${lines.join("\n")}\n\n`;
+  const body = gcm(K, data, Buffer.from(head)).toString("base64").match(/.{1,64}/g)!;
+  return head + body.join("\n") + "\n" + END + "\n";
+}
+
+export type Opened = { pack: string; from: string; to: string[]; data: Buffer };
+
+const canonical = (b64: string): Buffer | null => {
+  const b = Buffer.from(b64, "base64");
+  return b.toString("base64") === b64 ? b : null;
+};
+
+export const isSealed = (text: string) => text.replace(/\r\n/g, "\n").includes(`\n${BEGIN}\n`);
+
+/** Opens a sealed text with this machine's key; label names it in every refusal. */
+export function unseal(raw: string, me: Me, label: string): Opened {
+  const text = raw.replace(/\r\n/g, "\n");
+  const damaged = (why: string) => new Fail(`${label} ${why}`, "it was changed after it was sealed, or damaged on the way; nothing was read from it");
+  const at = text.indexOf(`\n${BEGIN}\n`);
+  if (at < 0) throw new Fail(`${label} is not a sealed maestro file`, "maestro open takes the .md.enc that maestro pack --to wrote");
+  const blank = text.indexOf("\n\n", at + 1);
+  if (blank < 0) throw damaged("has no end to its header");
+  const head = text.slice(0, blank + 2);
+  const fields = text.slice(at + 1 + BEGIN.length + 1, blank).split("\n");
+  const one = (k: string) => {
+    const v = fields.filter((f) => f.startsWith(`${k}: `)).map((f) => f.slice(k.length + 2));
+    if (v.length !== 1) throw damaged(`has ${v.length} "${k}" lines in its header`);
+    return v[0]!;
+  };
+  if (fields.some((f) => !/^(version|pack|from|to): /.test(f))) throw damaged("has a header line maestro does not know");
+  if (one("version") !== "1") throw new Fail(`${label} is sealed in a format this maestro does not read`, "update maestro: run the install line again");
+  const pack = one("pack");
+  const from = parsePublic(one("from"), `the sender key of ${label}`, "it was changed after it was sealed, or damaged on the way; nothing was read from it", 1);
+  const to = fields.filter((f) => f.startsWith("to: ")).map((f) => f.slice(4).split(" "));
+  if (!to.length || to.some((t) => t.length !== 2)) throw damaged("has a broken recipient line");
+  const mine = to.find((t) => t[0] === me.pub);
+  if (!mine)
+    throw new Fail(
+      `${label} is not sealed for this machine: its key ${me.pub} (${me.from}) is not among ${to.map((t) => t[0]).join(", ")}`,
+      `the owner runs maestro key add <name> ${me.pub} on their machine and packs again with --to <name>`,
+    );
+  const wrap = canonical(mine[1]!);
+  const K = wrap && ungcm(wrapKey(me, parseKey(from, "public", "", ""), false), wrap, Buffer.from(WRAP_INFO));
+  if (!K) throw damaged(`was not sealed by the key it names as its sender, or its key line for this machine was changed`);
+  const lines = text.slice(blank + 2).split("\n");
+  const end = lines.indexOf(END);
+  if (end < 0 || lines.slice(end + 1).some((l) => l.trim())) throw damaged("has no END line, or text after it");
+  const box = canonical(lines.slice(0, end).join(""));
+  const data = box && ungcm(K, box, Buffer.from(head));
+  if (!data) throw damaged("fails its integrity check");
+  return { pack, from, to: to.map((t) => t[0]!), data };
+}

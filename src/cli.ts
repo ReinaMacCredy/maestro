@@ -4,7 +4,8 @@ import { cmdNew } from "./new.ts";
 import { cmdCheck, cmdItem, cmdRule } from "./items.ts";
 import { cmdClose, cmdDone, cmdPromote, cmdRefresh } from "./end.ts";
 import { cmdQueue, cmdSearch, cmdShow, cmdSweep } from "./read.ts";
-import { cmdPack, cmdUnpack } from "./pack.ts";
+import { cmdOpen, cmdPack, cmdSeal, cmdUnpack } from "./pack.ts";
+import { cmdKey } from "./seal.ts";
 import { cmdOverview } from "./overview.ts";
 
 export const help = (owner = ownerName()) => `maestro: artifacts of work done with agents, kept as plain files.
@@ -49,11 +50,16 @@ Commands:
   maestro show [<id>|<topic>]
   maestro search "<words>" [--limit <n>]
   maestro sweep [<topic>] [--all]     list what could go; moves nothing
-  maestro pack <topic> [--item <n>]... [--artifact <id>]... [--branch]
-                          one file carrying items to a machine without the
-                          store; --branch also commits it to .maestro-pack/
+  maestro pack <topic> [--item <n>]... [--artifact <id>]... [--to <name>]...
+      [--branch] [--plain]
+                          items carried to a machine without the store; --to
+                          encrypts them for that machine (.md.enc); --branch
+                          commits them to .maestro-pack/, with --to or --plain
   maestro unpack <file> | maestro unpack --branch [<ref>]
                           apply the Return block of a pack that came back
+  maestro key [add <name> <public key> | new <name>]   keys and recipients
+  maestro open <file.md.enc> | maestro seal <file.open.md>
+                          read a sealed pack; encrypt it back for its sender
   maestro migrate [--apply] [--all] [--since YYYY-MM-DD]
                           from an old install: its SQLite store into files,
                           its hooks, skills and runtime to ~/.Trash; prints
@@ -87,7 +93,10 @@ const OPTIONS: Record<string, Record<string, Opt>> = {
   show: {},
   search: { limit: S },
   sweep: { all: B },
-  pack: { item: { type: "string", multiple: true }, artifact: { type: "string", multiple: true }, branch: B },
+  pack: { item: { type: "string", multiple: true }, artifact: { type: "string", multiple: true }, branch: B, to: { type: "string", multiple: true }, plain: B },
+  key: {},
+  open: {},
+  seal: {},
   unpack: { branch: B },
   migrate: { apply: B, all: B, since: S },
 };
@@ -181,10 +190,19 @@ export async function main(argv: string[]): Promise<number> {
         return 0;
       case "pack": {
         const raw = p[0] ?? topicAt(store, cwd);
-        if (!raw || p.length > 1) throw new Fail("pack takes one topic", "maestro pack <topic> [--item <n>]... [--artifact <id>]... [--branch]", 2);
-        out(cmdPack(store, topicSlug(raw), (v.item as string[] | undefined) ?? [], (v.artifact as string[] | undefined) ?? [], !!v.branch, by, cwd));
+        if (!raw || p.length > 1) throw new Fail("pack takes one topic", "maestro pack <topic> [--item <n>]... [--artifact <id>]... [--to <name>]... [--branch] [--plain]", 2);
+        const list = (k: string) => (v[k] as string[] | undefined) ?? [];
+        out(cmdPack(store, topicSlug(raw), { items: list("item"), artifacts: list("artifact"), branch: !!v.branch, to: list("to"), plain: !!v.plain }, by, cwd));
         return 0;
       }
+      case "key":
+        out(cmdKey(p));
+        return 0;
+      case "open":
+      case "seal":
+        if (p.length !== 1) throw new Fail(`${cmd} takes one file`, cmd === "open" ? "maestro open <file.md.enc>" : "maestro seal <file.open.md>", 2);
+        out(cmd === "open" ? cmdOpen(p[0]!, cwd) : cmdSeal(p[0]!, cwd));
+        return 0;
       case "migrate": {
         if (p.length) throw new Fail("migrate takes no directory", "run maestro migrate inside the repository, with --home for the Hub, or with --all", 2);
         // loaded here so that no other command loads bun:sqlite

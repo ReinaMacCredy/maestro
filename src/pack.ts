@@ -1,12 +1,14 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
-import { Fail, KINDS, findArtifact, formatHeader, isId, newId, ownerName, parseHeader, scanStore, scanTopic, stamp, storeForTopic, titleOf, topicDir, type Artifact, type Store } from "./store.ts";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { Fail, INSTALL_LINE, KINDS, moveToTrash, findArtifact, formatHeader, isId, newId, ownerName, parseHeader, scanStore, scanTopic, stamp, storeForTopic, titleOf, topicDir, type Artifact, type Store } from "./store.ts";
 import { artifactName, cmdNew, newFields } from "./new.ts";
 import { cmdDone } from "./end.ts";
 import { STATES, checkLine, hasTracker, readLog, replay, update, type Body, type State } from "./tracker.ts";
+import { isSealed, recipients, seal, thisMachine, unseal, type Me } from "./seal.ts";
 
 const PACK_DIR = ".maestro-pack";
 const OPS = ["item.note", "item.state", "check", "item.add", "artifact.new"];
+const SEALED_BY = /^Sealed by (maestro-pub-[a-z2-7]+) for /m;
 const STAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/;
 
 function gitRaw(cwd: string, ...args: string[]) {
@@ -32,7 +34,7 @@ function fenced(text: string, info = ""): string {
   return `${fence}${info}\n${text.replace(/\n?$/, "\n")}${fence}`;
 }
 
-function instructions(ex: number, branch: string | null): string {
+function instructions(ex: number, branch: string | null, sealed: boolean): string {
   const examples = [
     { op: "item.note", n: ex, text: "reproduced the problem on this machine" },
     { op: "check", n: ex, cmd: "bun test", exit: 0, commit: "9fceb02d0ae598e95dc970b74767f19372d61af8", tail: ["13 pass", "0 fail"] },
@@ -44,10 +46,15 @@ function instructions(ex: number, branch: string | null): string {
   return [
     "## How to report back",
     "",
-    'You do not need maestro or the tracker. When you have worked on the items, write what happened as lines inside the fenced block under "## Return" at the end of this file, and change nothing else in it.' +
-      (branch
-        ? ` This file is committed at ${branch} in the repository: edit it there, commit it on the same branch and push. Put a file you cannot inline in ${PACK_DIR}/ beside it and commit it too.`
-        : " Then send this file back, with any file you could not inline in the same folder beside it."),
+    sealed
+      ? 'This is the readable copy that `maestro open` wrote of a sealed pack. When you have worked on the items, write what happened as lines inside the fenced block under "## Return" at the end of this file, change nothing else in it, and run `maestro seal <this file>`: it encrypts the file back into the .md.enc beside it, for the machine that sent it and for this one, and removes this readable copy. Put a file you cannot inline beside this file; seal encrypts each file the Return names into <that file>.enc beside it.' +
+        (branch
+          ? ` Its sealed form is committed at ${branch} in the repository: after seal, commit that file and those .enc files on the same branch and push. Never commit this readable copy or the plain files.`
+          : " Then send back the .md.enc and those .enc files.")
+      : 'You do not need maestro or the tracker. When you have worked on the items, write what happened as lines inside the fenced block under "## Return" at the end of this file, and change nothing else in it.' +
+        (branch
+          ? ` This file is committed at ${branch} in the repository: edit it there, commit it on the same branch and push. Put a file you cannot inline in ${PACK_DIR}/ beside it and commit it too.`
+          : " Then send this file back, with any file you could not inline in the same folder beside it."),
     "",
     'Each line is one JSON object on a single line. Its "op" says what happened; lines are applied in order. One invalid line refuses the whole return, so write valid JSON. The ops:',
     "",
@@ -80,27 +87,95 @@ function artifactSection(a: Artifact): string {
   return `### ${a.id} ${a.fields.kind}: ${a.title}${serves}${folder}\n\n${fenced(readFileSync(a.file, "utf8"), "markdown")}`;
 }
 
-export function cmdPack(base: Store, topic: string, rawItems: string[], ids: string[], branch: boolean, by: string, cwd: string): string {
+/** The plain note at the top of a sealed pack, for an agent that has never seen maestro. */
+function preamble(file: string, branch: boolean, returned: boolean): string {
+  const open = file.replace(/\.md\.enc$/, ".open.md");
+  return [
+    returned
+      ? `This is a maestro pack with its report filled in, encrypted again for the machine that sent it. On that machine, \`maestro unpack ${branch ? "--branch" : file}\` applies it. To change the report first, follow steps 1, 3 and 4 below.`
+      : "This is a maestro pack, encrypted: work items from a tracker on another machine, for an agent to do and report back on. Only this note is readable; the rest needs the key of a machine it was sealed for.",
+    "",
+    "What you need:",
+    "- maestro, a command-line tool that runs on bun (https://bun.sh; install bun first if `bun --version` fails). Install maestro with:",
+    `    ${INSTALL_LINE}`,
+    "- this machine's maestro key: the environment variable MAESTRO_KEY, or the file ~/maestro/key. If neither exists, ask the owner to run `maestro key new <name>` on their machine, store the line it prints as the secret MAESTRO_KEY of this environment, and pack again with --to <name>.",
+    "",
+    "What to do:",
+    `1. maestro open ${file}`,
+    `   writes the readable pack beside this file as ${open}`,
+    `2. Read ${open} and do the work it describes.`,
+    '3. Write what happened into the Return block at its end, as its "How to report back" section says.',
+    `4. maestro seal ${open}`,
+    `   encrypts it back into ${file} and removes the readable copy`,
+    branch
+      ? `5. Commit ${file} and each .enc file seal wrote beside it on the same branch, and push. Never commit ${open} or plain files.`
+      : `5. Send ${file} back, with each .enc file seal wrote beside it.`,
+  ].join("\n");
+}
+
+const attachmentNote = (id: string) => `This is a file attached to the report of maestro pack ${id}, encrypted. maestro unpack reads it from beside the pack; it needs the key of a machine the pack was sealed for.`;
+
+const SECRETS: [string, RegExp][] = [
+  ["a URL with credentials", /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/i],
+  ["a private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bmaestro-secret-[a-z2-7]/i],
+  ["a token", /\b(?:sk-[A-Za-z0-9_-]{16,}|sk_live_[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[abposr]-[A-Za-z0-9-]{10,}|glpat-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35})/],
+  ["a password or token assignment", /(?:password|passwd|secret|token|api[_-]?key)["']?\s*[:=]\s*["']?[^\s"',;]{3,}/i],
+];
+const EMAIL = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/;
+
+/** Where the pack's text looks like it holds a secret or personal data, and of what kind; never the value. */
+function suspicious(s: State, ns: number[], arts: Artifact[]): string[] {
+  const places: [string, string][] = [["the tracker title", s.title], ...s.goals.map((g, i): [string, string] => [`goal ${i + 1}`, g]), ...s.rules.map((r, i): [string, string] => [`rule R${i + 1}`, r])];
+  for (const n of ns) {
+    const it = s.items.get(n)!;
+    places.push([`item ${n}, its title`, it.title]);
+    if (it.ask) places.push([`item ${n}, its ask`, it.ask]);
+    it.notes.forEach((note, i) => places.push([`item ${n}, note ${i + 1}`, note]));
+    if (it.check) places.push([`item ${n}, its check`, [it.check.cmd, ...it.check.tail].join("\n")]);
+  }
+  for (const a of arts) places.push([`artifact ${a.id}`, readFileSync(a.file, "utf8")]);
+  return places.flatMap(([where, text]) => {
+    const kinds = SECRETS.filter(([, re]) => re.test(text)).map(([k]) => k);
+    if (EMAIL.test(text.replace(new RegExp(SECRETS[0]![1].source, "gi"), " "))) kinds.push("an email address");
+    return kinds.length ? [`maestro: warning: ${where} looks like it holds ${kinds.join(" and ")}; the pack carries it as written\n`] : [];
+  });
+}
+
+export type PackArgs = { items: string[]; artifacts: string[]; branch: boolean; to: string[]; plain: boolean };
+
+export function cmdPack(base: Store, topic: string, a: PackArgs, by: string, cwd: string): string {
+  const { branch } = a;
+  if (a.to.length && a.plain) throw new Fail("--to and --plain exclude each other", `maestro pack ${topic} --to <name>, or --plain to send it readable`, 2);
+  if (branch && !a.to.length && !a.plain)
+    throw new Fail("pack --branch would commit the pack readable", `add --to <name> to encrypt it for that machine (maestro key lists them), or --plain to commit it as plain text`, 2);
   const store = storeForTopic(base, topic);
   const s = trackerState(store, topic);
-  const ns = rawItems.length
-    ? [...new Set(rawItems.map((raw) => {
+  const ns = a.items.length
+    ? [...new Set(a.items.map((raw) => {
         if (!s.items.has(Number(raw))) throw new Fail(`topic ${topic} has no item ${raw}`, `maestro show ${topic}`);
         return Number(raw);
       }))]
     : [...s.items.values()].filter((it) => it.state !== "done" && it.state !== "dropped").map((it) => it.n);
   if (!ns.length) throw new Fail(`topic ${topic} has no item that is not done or dropped`, `maestro pack ${topic} --item <n>`);
   if (branch && !store.checkout) throw new Fail("--branch needs a git checkout", `run maestro pack ${topic} --branch inside the repository`);
-  const named = ids.map((id) => findArtifact(store, id));
+  const known = a.to.length ? recipients() : [];
+  const targets = [...new Set(a.to)].map((name) => {
+    const r = known.find((k) => k.name === name);
+    if (!r) throw new Fail(`no recipient named ${name}`, `maestro key add ${name} <public key>, or maestro key new ${name} for a machine that cannot keep a key; maestro key lists the known ones`);
+    return r;
+  });
+  const me: Me | null = targets.length ? thisMachine(true) : null;
+  const named = a.artifacts.map((id) => findArtifact(store, id));
   const serving = scanTopic(store, topic).artifacts.filter((a) => ns.some((n) => a.fields.serves === `${topic}#${n}`));
   const included = [...new Map([...named, ...serving].map((a) => [a.id, a])).values()];
 
   const path = cmdNew(store, { kind: "brief", title: `pack of ${topic}: ${ns.map((n) => "#" + n).join(", ")}`, topic }, by, cwd);
   const id = parseHeader(readFileSync(path, "utf8"))!.fields.id!;
-  const rel = `${PACK_DIR}/${id}.md`;
+  const rel = `${PACK_DIR}/${id}.md${me ? ".enc" : ""}`;
   const text = [
     readFileSync(path, "utf8"),
     `This file carries work from a tracker on another machine (pack ${id}). Read the tracker and the items below, do the work, then report back as "How to report back" says.`,
+    ...(me ? ["", `Sealed by ${me.pub} for ${targets.map((t) => `${t.name} ${t.key}`).join(", ")}.`] : []),
     "",
     `## Tracker: ${s.title}`,
     "",
@@ -120,7 +195,7 @@ export function cmdPack(base: Store, topic: string, rawItems: string[], ids: str
     "",
     included.length ? included.map(artifactSection).join("\n\n") : "(none)",
     "",
-    instructions(ns[0]!, branch ? rel : null),
+    instructions(ns[0]!, branch ? rel : null, !!me),
     "",
     "## Return",
     "",
@@ -129,26 +204,105 @@ export function cmdPack(base: Store, topic: string, rawItems: string[], ids: str
     "",
   ].join("\n");
   writeFileSync(path, text);
+  for (const w of suspicious(s, ns, included)) process.stderr.write(w);
+  let out = path;
+  let sent = text;
+  if (me) {
+    const keys = [...targets.map((t) => t.key), me.pub];
+    sent = seal(Buffer.from(text), preamble(branch ? rel : basename(path) + ".enc", branch, false), id, me, keys);
+    out = path + ".enc";
+    writeFileSync(out, sent);
+    update(store, topic, by, () => [{ op: "pack.sealed", id, to: targets.map((t) => t.name), keys }]);
+  }
   if (branch) {
     const root = store.checkout!;
     mkdirSync(join(root, PACK_DIR), { recursive: true });
-    writeFileSync(join(root, rel), text);
-    const fix = `the pack is at ${path}; commit ${rel} yourself`;
-    gitOrFail(root, fix, "add", "--", rel);
-    gitOrFail(root, fix, "commit", "-q", "-m", `maestro: pack ${id} for ${topic}`, "--", rel);
+    writeFileSync(join(root, rel), sent);
+    const paths = [rel];
+    if (me) {
+      const ignore = join(root, PACK_DIR, ".gitignore");
+      const had = existsSync(ignore) ? readFileSync(ignore, "utf8") : "";
+      if (!had.split(/\r?\n/).includes("*.open.md")) appendFileSync(ignore, (had && !had.endsWith("\n") ? "\n" : "") + "*.open.md\n");
+      paths.push(`${PACK_DIR}/.gitignore`);
+    }
+    const fix = `the pack is at ${out}; commit ${rel} yourself`;
+    gitOrFail(root, fix, "add", "--", ...paths);
+    gitOrFail(root, fix, "commit", "-q", "-m", `maestro: pack ${id} for ${topic}`, "--", ...paths);
     const name = gitRaw(root, "rev-parse", "--abbrev-ref", "HEAD").out.toString().trim();
     process.stderr.write(
-      `maestro: committed ${rel} on ${name}; it stays in that branch's history even after unpack removes it, so do not push this branch to a public remote. maestro never pushes.\n`,
+      me
+        ? `maestro: committed ${rel} on ${name}, sealed for ${targets.map((t) => t.name).join(", ")}; it stays in that branch's history even after unpack removes it. maestro never pushes.\n`
+        : `maestro: committed ${rel} on ${name}; it stays in that branch's history even after unpack removes it, so do not push this branch to a public remote. maestro never pushes.\n`,
     );
   }
-  return path;
+  return out;
+}
+
+/** The pack text inside a sealed .md.enc, written beside it as .open.md. */
+export function cmdOpen(file: string, cwd: string): string {
+  const path = resolve(cwd, file);
+  if (!path.endsWith(".md.enc")) throw new Fail(`${file} is not a sealed pack`, "maestro open takes the .md.enc file that maestro pack --to wrote", 2);
+  if (!existsSync(path)) throw new Fail(`${path} does not exist`, "maestro open <the .md.enc file>");
+  const dest = path.slice(0, -".md.enc".length) + ".open.md";
+  if (existsSync(dest)) throw new Fail(`${dest} already exists and may hold your edits`, `maestro seal ${dest} seals it, or move it away and open again`);
+  const o = unseal(readFileSync(path, "utf8"), thisMachine(false), path);
+  const text = o.data.toString("utf8");
+  if (parseHeader(text.replace(/\r\n/g, "\n"))?.fields.id !== o.pack) throw new Fail(`${path} does not hold the pack its header names`, "it was made by hand or damaged; ask for it again");
+  writeFileSync(dest, text);
+  return dest;
+}
+
+/** Encrypts an opened pack back for its sender and this machine, with the files its Return names, and removes the readable copy. */
+export function cmdSeal(file: string, cwd: string): string {
+  const path = resolve(cwd, file);
+  if (!path.endsWith(".open.md")) throw new Fail(`${file} is not an opened pack`, "maestro seal takes the .open.md file that maestro open wrote", 2);
+  if (!existsSync(path)) throw new Fail(`${path} does not exist`, "maestro seal <the .open.md file maestro open wrote>");
+  const text = readFileSync(path, "utf8");
+  const id = parseHeader(text.replace(/\r\n/g, "\n"))?.fields.id;
+  const sender = text.match(SEALED_BY)?.[1];
+  if (!id || !sender) throw new Fail(`${path} is not an opened sealed pack: it has no pack header or no "Sealed by" line`, "seal the .open.md that maestro open wrote, with those lines as they were");
+  const lines = returnLines({ label: path, text, has: () => false, copy: () => {}, read: () => Buffer.alloc(0) });
+  const files: string[] = [];
+  for (const { no, raw } of lines) {
+    let v: unknown;
+    try {
+      v = JSON.parse(raw);
+    } catch {
+      throw new Fail(`${path}:${no}: not valid JSON: ${raw.slice(0, 80)}`, "fix that line of the Return block and seal again; nothing was sealed");
+    }
+    const f = (v as Record<string, unknown> | null)?.file;
+    if (typeof f === "string" && f) {
+      const rel = f.replace(/\\/g, "/");
+      if (isAbsolute(rel) || /^[a-zA-Z]:/.test(rel) || rel.split("/").some((p) => p === "" || p === ".."))
+        throw new Fail(`${path}:${no}: "file" must be a path relative to the pack and inside its folder`, "fix that line and seal again; nothing was sealed");
+      files.push(rel);
+    }
+  }
+  const me = thisMachine(false);
+  const dir = dirname(path);
+  const enc = path.slice(0, -".open.md".length) + ".md.enc";
+  const branch = text.match(/sealed form is committed at (\S+?\.md\.enc)/)?.[1];
+  const out: string[] = [];
+  for (const rel of [...new Set(files)]) {
+    const src = join(dir, rel);
+    if (!existsSync(src)) {
+      process.stderr.write(`maestro: ${rel} is named in the Return but is not beside ${path}; it stays behind\n`);
+      continue;
+    }
+    writeFileSync(src + ".enc", seal(readFileSync(src), attachmentNote(id), id, me, [sender, me.pub]));
+    out.push(src + ".enc");
+  }
+  writeFileSync(enc, seal(Buffer.from(text), preamble(branch ?? basename(enc), !!branch, true), id, me, [sender, me.pub]));
+  // a derived copy this command's open wrote; moving readable text to the Trash would keep it around
+  unlinkSync(path);
+  return [enc, ...out].join("\n");
 }
 
 type Line = { no: number; raw: string };
-type Source = { label: string; text: string; has(rel: string): boolean; copy(rel: string, dest: string): void };
+type Source = { label: string; text: string; sealed?: { by: string; pack: string }; has(rel: string): boolean; copy(rel: string, dest: string): void; read(rel: string): Buffer };
 type Want = { kind: string; title: string; for?: number; body?: string; file?: string };
 type Step = { body: Body; want?: Want };
-type Pack = { id: string; topic: string; store: Store; source: Source; lines: Line[] };
+type Pack = { id: string; topic: string; store: Store; source: Source; lines: Line[]; name: string };
 
 function returnLines(src: Source): Line[] {
   const lines = src.text.split(/\r?\n/);
@@ -293,6 +447,7 @@ function fileSource(path: string): Source {
     text: readFileSync(path, "utf8"),
     has: (rel) => existsSync(join(dir, rel)),
     copy: (rel, dest) => cpSync(join(dir, rel), dest, { recursive: true }),
+    read: (rel) => readFileSync(join(dir, rel)),
   };
 }
 
@@ -303,14 +458,56 @@ function gitSource(root: string, ref: string, name: string): Source {
     text: gitRaw(root, "cat-file", "blob", at(name)).out.toString(),
     has: (rel) => gitRaw(root, "cat-file", "-t", at(rel)).out.toString().trim() === "blob",
     copy: (rel, dest) => writeFileSync(dest, gitRaw(root, "cat-file", "blob", at(rel)).out),
+    read: (rel) => Buffer.from(gitRaw(root, "cat-file", "blob", at(rel)).out),
   };
 }
 
-function readPack(base: Store, source: Source): Pack {
+/** A sealed source read through this machine's key: its text, and each file the Return names from <file>.enc, sealed by the same key for the same pack. */
+function unsealed(src: Source): Source {
+  if (!isSealed(src.text)) return src;
+  const me = thisMachine(false);
+  const o = unseal(src.text, me, src.label);
+  const files = new Map<string, Buffer>();
+  const open = (rel: string): Buffer | undefined => {
+    if (!files.has(rel) && src.has(rel + ".enc")) {
+      const label = `${src.label}: ${rel}.enc`;
+      const f = unseal(src.read(rel + ".enc").toString("utf8"), me, label);
+      if (f.pack !== o.pack || f.from !== o.from) throw new Fail(`${label} was not sealed with pack ${o.pack} by the same key`, "nothing was applied; ask for the return again");
+      files.set(rel, f.data);
+    }
+    return files.get(rel);
+  };
+  return {
+    label: src.label,
+    text: o.data.toString("utf8"),
+    sealed: { by: o.from, pack: o.pack },
+    has: (rel) => open(rel) !== undefined,
+    copy: (rel, dest) => writeFileSync(dest, open(rel)!),
+    read: (rel) => open(rel)!,
+  };
+}
+
+function readPack(base: Store, raw: Source, name: string): Pack {
+  const source = unsealed(raw);
   const h = parseHeader(source.text.replace(/\r\n/g, "\n"));
   const topic = h?.fields.serves?.split("#")[0];
   if (!h || h.fields.kind !== "brief" || !topic) throw new Fail(`${source.label} is not a pack: it has no maestro brief header`, "maestro unpack <the file maestro pack printed>");
-  return { id: h.fields.id!, topic, store: storeForTopic(base, topic), source, lines: returnLines(source) };
+  if (source.sealed && source.sealed.pack !== h.fields.id) throw new Fail(`${source.label} does not hold the pack its header names`, "it was made by hand or damaged; nothing was applied");
+  return { id: h.fields.id!, topic, store: storeForTopic(base, topic), source, lines: returnLines(source), name };
+}
+
+/** A return is applied only to the topic that logged the pack, and a pack that left sealed only takes a return sealed by a key it was sealed for. */
+function checkOrigin(p: Pack): void {
+  const log = readLog(topicDir(p.store, p.topic));
+  const label = p.source.label;
+  const nothing = "nothing was applied";
+  if (!log.some((o) => o.op === "artifact.new" && o.id === p.id)) throw new Fail(`${label}: pack ${p.id} was not made from topic ${p.topic} in ${p.store.dir}`, `unpack it in the repository that packed it; ${nothing}`);
+  const sealed = log.find((o) => o.op === "pack.sealed" && o.id === p.id);
+  const by = p.source.sealed?.by;
+  if (sealed && !by) throw new Fail(`pack ${p.id} left sealed, and ${label} is not sealed`, `only a return made with maestro seal on a machine the pack was sealed for is accepted; ${nothing}`);
+  if (!sealed && by) throw new Fail(`pack ${p.id} left unsealed, and ${label} is sealed`, `unpack the plain return of that pack; ${nothing}`);
+  if (sealed && by && !(sealed.keys as string[]).includes(by))
+    throw new Fail(`${label} was sealed by ${by}, which pack ${p.id} was not sealed for`, `it did not come from a machine the pack was sent to; ${nothing}`);
 }
 
 const applied = (p: Pack) => readLog(topicDir(p.store, p.topic)).some((o) => o.via === p.id);
@@ -321,14 +518,14 @@ export function cmdUnpack(base: Store, file: string | undefined, ref: string | u
   if (ref !== undefined) {
     if (!root) throw new Fail("unpack --branch needs a git checkout", "run it inside the repository the pack was committed to");
     if (!gitRaw(root, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`).ok) throw new Fail(`${ref} is not a commit here`, "git fetch, then maestro unpack --branch <ref>");
-    const names = gitRaw(root, "ls-tree", "--name-only", ref, `${PACK_DIR}/`).out.toString().split("\n").map((n) => n.slice(PACK_DIR.length + 1)).filter((n) => isId(n.replace(/\.md$/, "")) && n.endsWith(".md"));
+    const names = gitRaw(root, "ls-tree", "--name-only", ref, `${PACK_DIR}/`).out.toString().split("\n").map((n) => n.slice(PACK_DIR.length + 1)).filter((n) => /\.md(\.enc)?$/.test(n) && isId(n.replace(/\.md(\.enc)?$/, "")));
     if (!names.length) throw new Fail(`no pack in ${PACK_DIR}/ at ${ref}`, "maestro pack <topic> --branch writes one");
-    packs = names.map((n) => readPack(base, gitSource(root, ref, n)));
+    packs = names.map((n) => readPack(base, gitSource(root, ref, n), n));
   } else {
     if (!file) throw new Fail("unpack needs a pack file, or --branch", "maestro unpack <file> or maestro unpack --branch [<ref>]", 2);
     const path = resolve(cwd, file);
     if (!existsSync(path)) throw new Fail(`${path} does not exist`, "maestro unpack <the file maestro pack printed>");
-    packs = [readPack(base, fileSource(path))];
+    packs = [readPack(base, fileSource(path), path)];
   }
   const skipped: string[] = [];
   const todo = packs.filter((p) => {
@@ -339,7 +536,10 @@ export function cmdUnpack(base: Store, file: string | undefined, ref: string | u
     return false;
   });
   if (!todo.length) throw new Fail(skipped.join("; "), "write return lines into the Return block of a pack that was not unpacked yet");
-  for (const p of todo) plan(p.lines, trackerState(p.store, p.topic), p.source.label);
+  for (const p of todo) {
+    checkOrigin(p);
+    for (const step of plan(p.lines, trackerState(p.store, p.topic), p.source.label)) if (step.want?.file !== undefined) p.source.has(step.want.file);
+  }
   for (const why of skipped) process.stderr.write(`maestro: skipped ${why}\n`);
 
   const out: string[] = [];
@@ -353,8 +553,12 @@ export function cmdUnpack(base: Store, file: string | undefined, ref: string | u
     for (const b of made)
       if (b.op === "item.add") out.push(`item #${b.n} ${JSON.stringify(b.title)}`);
       else if (b.op === "artifact.new") out.push(`artifact ${b.id} ${b.kind} ${JSON.stringify(b.title)}`);
-    if (scanStore(p.store).some((a) => a.id === p.id)) out.push(cmdDone(p.store, p.id, [], true, by, cwd));
-    const rel = `${PACK_DIR}/${p.id}.md`;
+    const kept = scanStore(p.store).find((a) => a.id === p.id);
+    if (kept) {
+      out.push(cmdDone(p.store, p.id, [], true, by, cwd));
+      if (existsSync(kept.file + ".enc")) out.push(moveToTrash(kept.file + ".enc"));
+    }
+    const rel = `${PACK_DIR}/${p.name}`;
     if (ref !== undefined && existsSync(join(root!, rel))) {
       const fix = `the return was applied; git rm ${rel} and commit that yourself`;
       gitOrFail(root!, fix, "rm", "-q", "--", rel);

@@ -177,7 +177,7 @@ test("unpack --branch validates every pack at the ref before applying any", () =
   git(repo, "config", "user.name", "t");
   git(repo, "config", "user.email", "t@t");
   const dir = tracker(repo, home);
-  const ids = [ok(run(["pack", "rb", "--item", "1", "--branch"], repo, home)), ok(run(["pack", "rb", "--item", "2", "--branch"], repo, home))].map(idOf);
+  const ids = [ok(run(["pack", "rb", "--item", "1", "--branch", "--plain"], repo, home)), ok(run(["pack", "rb", "--item", "2", "--branch", "--plain"], repo, home))].map(idOf);
   const [a, b] = ids.sort() as [string, string]; // b is read last, so a would already be applied without the first pass
   const relA = join(repo, ".maestro-pack", `${a}.md`);
   const relB = join(repo, ".maestro-pack", `${b}.md`);
@@ -215,7 +215,7 @@ test("pack --branch commits only the pack; unpack --branch reads it from a ref a
   git(repo, "add", "staged.txt");
   const start = git(repo, "rev-parse", "HEAD");
 
-  const r = run(["pack", "rb", "--branch"], repo, home);
+  const r = run(["pack", "rb", "--branch", "--plain"], repo, home);
   expect(r.code).toBe(0);
   const pack = r.out.trim();
   const id = idOf(pack);
