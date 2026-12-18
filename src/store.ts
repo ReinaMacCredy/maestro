@@ -61,7 +61,7 @@ export function storeForTopic(store: Store, topic: string): Store {
 
 const storesFile = () => join(home(), "maestro", "stores");
 
-function register(store: Store): void {
+export function register(store: Store): void {
   if (!store.owner) return;
   const file = storesFile();
   const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n") : [];

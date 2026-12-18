@@ -23,7 +23,7 @@ export function inside(path: string, dir: string): boolean {
   return !!rel && !rel.startsWith("..") && !isAbsolute(rel);
 }
 
-function artifactName(id: string, title: string, kind: string): string {
+export function artifactName(id: string, title: string, kind: string): string {
   return `${id}-${slug(title, 40) || kind}`;
 }
 

@@ -85,7 +85,7 @@ function mdFiles(dir: string): string[] {
 }
 
 /** Expands a sources line whose segments may hold *. */
-function expand(pattern: string): string[] {
+export function expand(pattern: string): string[] {
   const parts = pattern.split(/[\\/]/);
   let paths = [parts[0] === "" ? sep : parts[0] + sep];
   for (const part of parts.slice(1).filter(Boolean)) {
