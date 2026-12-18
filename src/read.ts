@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, sep } from "node:path";
 import { Fail, allStores, findArtifact, fmtSize, home, isId, parseHeader, scanStore, scanTopic, sizeOf, stamp, titleOf, topicDir, topics, type Artifact, type Store } from "./store.ts";
-import { readLog, replay, type State } from "./tracker.ts";
+import { readLog, replay, type Check, type State } from "./tracker.ts";
 
 const VERB: Record<string, string> = { decision: "decide", prototype: "try" };
 
@@ -9,22 +9,57 @@ function trackers(store: Store): State[] {
   return topics(store).flatMap((t) => replay(t, readLog(topicDir(store, t))) ?? []);
 }
 
-export function cmdQueue(current: Store, reader: string): string {
-  const stores = allStores(current);
-  const lines: string[] = [];
+function servedItem(a: Artifact): number | undefined {
+  const n = a.fields.serves?.match(/#(\d+)$/)?.[1];
+  return n ? Number(n) : undefined;
+}
+
+export type QueueEntry = {
+  type: string;
+  title: string;
+  store: Store;
+  topic: string;
+  since: string; // when it began to wait: the log line that set it, the check's own time, or the artifact file's mtime
+  path: string;
+  artifact?: Artifact;
+  item?: number;
+  askedBy?: string;
+  resume?: string; // the open or doing state an answered item goes back to
+  check?: Check;
+};
+
+/** What waits on reader across the stores: waiting artifacts they read, then for Reina items waiting on her and items with a red check. */
+export function queueEntries(stores: Store[], reader: string): QueueEntry[] {
+  const entries: QueueEntry[] = [];
   const isReader = (r: string | undefined) => r?.toLowerCase() === reader.toLowerCase();
   for (const store of stores) {
     for (const a of scanStore(store))
       if (a.fields.life === "ephemeral" && a.fields.status === "waiting" && isReader(a.fields.reader))
-        lines.push(`${VERB[a.fields.kind!] ?? "read"}  ${a.id}  ${a.title}  ${store.name}`);
+        entries.push({ type: VERB[a.fields.kind!] ?? "read", title: a.title, store, topic: a.topic, item: servedItem(a), since: stamp(new Date(lstatSync(a.file).mtimeMs)), path: a.file, artifact: a });
     if (!isReader("Reina")) continue;
-    for (const s of trackers(store))
+    for (const topic of topics(store)) {
+      const dir = topicDir(store, topic);
+      const ops = readLog(dir);
+      const s = replay(topic, ops);
+      if (!s) continue;
+      const path = join(dir, "tracker.md");
       for (const it of s.items.values()) {
-        if (it.state === "waiting") lines.push(`answer  ${s.topic}#${it.n}  ${it.ask ?? it.title}  ${store.name}`);
-        else if ((it.state === "open" || it.state === "doing") && it.check && it.check.exit !== 0)
-          lines.push(`red  ${s.topic}#${it.n}  ${it.title}  ${store.name}`);
+        if (it.state === "waiting") {
+          const moves = ops.filter((o) => o.op === "item.state" && Number(o.n) === it.n);
+          const set = moves.at(-1)!;
+          const before = moves.slice(0, -1).map((o) => String(o.state)).filter((st) => st === "open" || st === "doing").at(-1);
+          entries.push({ type: "answer", title: it.ask ?? it.title, store, topic, item: it.n, since: set.t, path, askedBy: set.by, resume: before ?? "open" });
+        } else if ((it.state === "open" || it.state === "doing") && it.check && it.check.exit !== 0)
+          entries.push({ type: "red", title: it.title, store, topic, item: it.n, since: it.check.t, path, check: it.check });
       }
+    }
   }
+  return entries;
+}
+
+export function cmdQueue(current: Store, reader: string): string {
+  const stores = allStores(current);
+  const lines = queueEntries(stores, reader).map((e) => `${e.type}  ${e.artifact?.id ?? `${e.topic}#${e.item}`}  ${e.title}  ${e.store.name}`);
   const head = `waiting on ${reader}, computed ${stamp()}, ${stores.length} store${stores.length === 1 ? "" : "s"}`;
   return [head, ...(lines.length ? lines : [`nothing waits on ${reader}`])].join("\n");
 }

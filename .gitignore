@@ -4,6 +4,8 @@ site/node_modules/
 site/.astro/
 site/dist/
 site/public/install.sh
+ui/node_modules/
+ui/dist/
 .DS_Store
 
 # installer-owned harness wiring and IDE state, per checkout

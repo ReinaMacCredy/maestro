@@ -1,0 +1,158 @@
+{
+  "computed": "2026-12-18T21:40:00+07:00",
+  "stores": 3,
+  "queue": [
+    {
+      "type": "decide",
+      "title": "New parser design",
+      "store": "parser",
+      "topic": "parser-rewrite",
+      "item": 3,
+      "id": "a261218-k3fq",
+      "since": "2026-12-18T19:40:00+07:00",
+      "path": "/Users/ada/Code/parser/.maestro/topic/parser-rewrite/a261218-k3fq-new-parser-design.md",
+      "command": "cd /Users/ada/Code/parser && maestro done a261218-k3fq --nothing"
+    },
+    {
+      "type": "try",
+      "title": "Mock login form",
+      "store": "acme-app",
+      "topic": "login-flicker",
+      "id": "a261218-t7hn",
+      "since": "2026-12-18T20:55:00+07:00",
+      "path": "/Users/ada/Code/acme-app/.maestro/topic/login-flicker/a261218-t7hn-mock-login-form/index.md",
+      "attachments": {
+        "files": 3,
+        "bytes": 48200
+      },
+      "command": "cd /Users/ada/Code/acme-app && maestro done a261218-t7hn --nothing"
+    },
+    {
+      "type": "read",
+      "title": "Login flicker on Windows: the cause",
+      "store": "acme-app",
+      "topic": "login-flicker",
+      "id": "a261217-p2mx",
+      "since": "2026-12-17T21:10:00+07:00",
+      "path": "/Users/ada/Code/acme-app/.maestro/topic/login-flicker/a261217-p2mx-report/index.md",
+      "attachments": {
+        "files": 12,
+        "bytes": 38000000
+      },
+      "command": "cd /Users/ada/Code/acme-app && maestro done a261217-p2mx --nothing"
+    },
+    {
+      "type": "answer",
+      "title": "Read-only client: allow the preview call?",
+      "store": "acme-app",
+      "topic": "common",
+      "item": 12,
+      "since": "2026-12-18T18:40:00+07:00",
+      "path": "/Users/ada/Code/acme-app/.maestro/topic/common/tracker.md",
+      "askedBy": "claude@mac",
+      "command": "cd /Users/ada/Code/acme-app && maestro item state 12 doing --topic common"
+    },
+    {
+      "type": "red",
+      "title": "core slice",
+      "store": "acme-app",
+      "topic": "api-client",
+      "item": 7,
+      "since": "2026-12-18T21:00:00+07:00",
+      "path": "/Users/ada/Code/acme-app/.maestro/topic/api-client/tracker.md",
+      "exit": 101,
+      "commit": "3f9c2a71b0de",
+      "dirty": true,
+      "tail": [
+        "running 12 tests",
+        "test client::read_only ... FAILED"
+      ],
+      "command": "cd /Users/ada/Code/acme-app && maestro show api-client"
+    }
+  ],
+  "initiatives": [
+    {
+      "topic": "parser-rewrite",
+      "title": "Parser rewrite",
+      "store": "parser",
+      "path": "/Users/ada/Code/parser/.maestro/topic/parser-rewrite/tracker.md",
+      "items": {
+        "done": 3,
+        "doing": 1,
+        "waiting": 1,
+        "open": 3
+      },
+      "changed": "2026-12-18T19:40:00+07:00"
+    },
+    {
+      "topic": "api-client",
+      "title": "API client",
+      "store": "acme-app",
+      "path": "/Users/ada/Code/acme-app/.maestro/topic/api-client/tracker.md",
+      "items": {
+        "done": 2,
+        "doing": 2,
+        "waiting": 0,
+        "open": 2
+      },
+      "changed": "2026-12-18T21:00:00+07:00"
+    },
+    {
+      "topic": "common",
+      "title": "common",
+      "store": "acme-app",
+      "path": "/Users/ada/Code/acme-app/.maestro/topic/common/tracker.md",
+      "items": {
+        "done": 0,
+        "doing": 4,
+        "waiting": 1,
+        "open": 14
+      },
+      "changed": "2026-12-18T18:40:00+07:00"
+    }
+  ],
+  "references": [
+    {
+      "id": "a261205-bx4s",
+      "title": "Build box storage layout",
+      "store": "home",
+      "topic": "machine",
+      "owner": "Ada",
+      "refreshed": "2026-12-05",
+      "path": "/Users/ada/maestro/topic/machine/a261205-bx4s-build-box-storage-layout.md"
+    },
+    {
+      "id": "a261212-blkc",
+      "title": "Blocked shell commands",
+      "store": "home",
+      "topic": "machine",
+      "owner": "Ada",
+      "refreshed": "2026-12-12",
+      "path": "/Users/ada/maestro/topic/machine/a261212-blkc-blocked-shell-commands.md"
+    },
+    {
+      "id": "a261216-sshb",
+      "title": "ssh to the build box",
+      "store": "home",
+      "topic": "machine",
+      "owner": "Ada",
+      "refreshed": "2026-12-16",
+      "path": "/Users/ada/maestro/topic/machine/a261216-sshb-ssh-build-box.md"
+    }
+  ],
+  "storage": {
+    "scratch": {
+      "topics": 6,
+      "bytes": 9100000000
+    },
+    "unregistered": {
+      "topics": 98,
+      "bytes": 10300000000
+    },
+    "artifacts": {
+      "count": 11,
+      "bytes": 200000000
+    },
+    "total": 19600000000
+  }
+}

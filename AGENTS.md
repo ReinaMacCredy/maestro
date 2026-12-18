@@ -16,13 +16,22 @@ Layout:
   `queue`, `show`, `search`, `sweep`).
 - `src/pack.ts`: `pack` and `unpack`, a tracker's items carried to a machine
   without the store and the Return block applied back.
+- `src/overview.ts`: `overview`, the page data computed from every store and
+  filled into `src/overview.html`, the built page (committed, never edited by
+  hand).
+- `ui/`: the page source (React, shadcn/ui, Vite) with its own `package.json`
+  and `bun.lock`; `sample-data.json` feeds `bun run dev`. After any change in
+  `ui/`, rebuild with `cd ui && bun install --frozen-lockfile && bun run build`
+  (rewrites `src/overview.html`) and `bun run lint`; the suite fails while the
+  committed page is older than the `ui/` sources.
 - `tests/` is `bun:test`; every test drives the CLI as a process through
   `tests/helpers.ts`.
 
 Rules:
 
 - Toolchain: bun only (runtime, `bun test`, `bunx tsc --noEmit`). No new
-  dependencies, no sqlite.
+  dependencies: none for the CLI; the page's build toolchain lives in `ui/`
+  only. No sqlite.
 - Hermetic runs. Never run the CLI with the current directory inside this
   checkout, any worktree of it, or anywhere under `~/Code/maestro`, and never
   with the real HOME: a worktree resolves to the main checkout's store, which

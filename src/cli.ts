@@ -5,6 +5,7 @@ import { cmdCheck, cmdItem, cmdRule } from "./items.ts";
 import { cmdClose, cmdDone, cmdPromote, cmdRefresh } from "./end.ts";
 import { cmdQueue, cmdSearch, cmdShow, cmdSweep } from "./read.ts";
 import { cmdPack, cmdUnpack } from "./pack.ts";
+import { cmdOverview } from "./overview.ts";
 
 export const HELP = `maestro: artifacts of work done with agents, kept as plain files.
 
@@ -40,6 +41,9 @@ Commands:
   maestro promote <id> [--owner <who>]
   maestro refresh <id> "<what changed>"
   maestro queue [--reader <who>]      what waits on Reina (or <who>)
+  maestro overview                    one page of every store: the queue,
+                          initiatives, reference pages, storage; written to
+                          ~/maestro/overview.html, opened from a terminal
   maestro show [<id>|<topic>]
   maestro search "<words>" [--limit <n>]
   maestro sweep [<topic>] [--all]     list what could go; moves nothing
@@ -65,6 +69,7 @@ const OPTIONS: Record<string, Record<string, Opt>> = {
   promote: { owner: S },
   refresh: {},
   queue: { reader: S },
+  overview: {},
   show: {},
   search: { limit: S },
   sweep: { all: B },
@@ -136,6 +141,9 @@ export async function main(argv: string[]): Promise<number> {
         return 0;
       case "queue":
         out(cmdQueue(store, str("reader") ?? "Reina"));
+        return 0;
+      case "overview":
+        out(cmdOverview(store));
         return 0;
       case "show":
         out(cmdShow(store, p[0] && !/^a\d{6}-/.test(p[0]) ? topicSlug(p[0]) : p[0]));
