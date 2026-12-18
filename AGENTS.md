@@ -1,14 +1,17 @@
 # maestro
 
 A small CLI that manages artifacts of work done with agents, as plain files:
-no database, daemon, hooks, plugins or installer. TypeScript on Bun.
+no database, daemon, hooks or plugins, and no installer inside the CLI.
+TypeScript on Bun.
 
 Layout:
 
 - `bin/maestro.ts` is the entry; it only calls `main` in `src/cli.ts`.
 - `src/cli.ts`: argument parsing, dispatch, the help page.
 - `src/store.ts`: store resolution (git common dir, `--home`), the
-  `~/maestro/stores` list, slugs, artifact headers, scanning, Trash moves.
+  `~/maestro/stores` list, the owner's name (`MAESTRO_OWNER`, then
+  `~/maestro/owner`, then the login name), slugs, artifact headers, scanning,
+  Trash moves.
 - `src/tracker.ts`: `tracker.log` (append-only, locked) and the rendered
   `tracker.md`.
 - `src/new.ts`, `src/items.ts`, `src/end.ts`, `src/read.ts`: the commands
@@ -19,6 +22,16 @@ Layout:
 - `src/overview.ts`: `overview`, the page data computed from every store and
   filled into `src/overview.html`, the built page (committed, never edited by
   hand).
+- `src/migrate.ts`: `migrate`, the move out of an old (0.131 and before)
+  SQLite store and the removal of what that install left behind. The only
+  file that imports `bun:sqlite`; `cli.ts` loads it with a dynamic import, so
+  no other command does.
+- `scripts/install.sh`: the whole install and update path, shell only: a
+  checkout at the newest release and a shim in `~/.local/bin`. It ships only
+  what is in the checkout, so nothing a user needs may live outside `bin/`
+  and `src/`. Releases of this line are tagged `1.2.3`, without a `v`: the
+  old maestro's updater follows `v*` tags, and its users move only when they
+  run the script.
 - `ui/`: the page source (React, shadcn/ui, Vite) with its own `package.json`
   and `bun.lock`; `sample-data.json` feeds `bun run dev`. After any change in
   `ui/`, rebuild with `cd ui && bun install --frozen-lockfile && bun run build`
@@ -31,7 +44,7 @@ Rules:
 
 - Toolchain: bun only (runtime, `bun test`, `bunx tsc --noEmit`). No new
   dependencies: none for the CLI; the page's build toolchain lives in `ui/`
-  only. No sqlite.
+  only. No sqlite outside `src/migrate.ts`.
 - Hermetic runs. Never run the CLI with the current directory inside this
   checkout, any worktree of it, or anywhere under `~/Code/maestro`, and never
   with the real HOME: a worktree resolves to the main checkout's store, which
