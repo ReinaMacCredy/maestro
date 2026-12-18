@@ -878,3 +878,51 @@ test("unpack applies only a return sealed by a machine the pack was sent to, not
   ok(run(["unpack", join(ws, basename(encA))], m.repo, m.home));
   expect(read(join(m.dir, "tracker.md"))).toContain("note: second draft");
 }, 60000);
+
+
+test("open and seal write through no linked directory inside a checkout, and open warns whenever git does not report the copy ignored (review 2, B)", () => {
+  if (process.platform === "win32") return;
+  const m = owner();
+  const enc = ok(run(["pack", "rb", "--item", "1", "--to", "cloud"], m.repo, m.home));
+  const cloudHome = join(m.root, "cloud-home");
+  mkdirSync(cloudHome);
+  const cloud = (args: string[], cwd: string) => run(args, cwd, cloudHome, { MAESTRO_KEY: m.cloudSecret });
+  const clone = initRepo(join(m.root, "clone"));
+  mkdirSync(join(clone, "public"));
+  symlinkSync(join(clone, "public"), join(clone, ".maestro-pack"));
+  copyFileSync(enc, join(clone, "public", basename(enc)));
+  const through = cloud(["open", `.maestro-pack/${basename(enc)}`], clone);
+  expect(through.code).toBe(1);
+  expect(through.err).toContain(`${join(clone, ".maestro-pack")} is a symbolic link`);
+  expect(readdirSync(join(clone, "public"))).toEqual([basename(enc)]);
+
+  // opened where it is, then sealed through the link: refused, nothing written
+  const open = ok(cloud(["open", join("public", basename(enc))], clone));
+  fillReturn(open, [{ op: "item.note", n: 1, text: "x" }]);
+  const sealedBefore = read(join(clone, "public", basename(enc)));
+  const viaLink = cloud(["seal", join(".maestro-pack", basename(open))], clone);
+  expect(viaLink.code).toBe(1);
+  expect(viaLink.err).toContain("is a symbolic link");
+  expect(read(join(clone, "public", basename(enc)))).toBe(sealedBefore);
+  expect(existsSync(open)).toBe(true);
+
+  // a link above any checkout, as /tmp is on macOS, still works: with the warning into a checkout, without it elsewhere
+  const plainDir = join(m.root, "plain");
+  mkdirSync(plainDir);
+  copyFileSync(enc, join(plainDir, basename(enc)));
+  symlinkSync(plainDir, join(m.root, "alias-plain"));
+  const outside = cloud(["open", join(m.root, "alias-plain", basename(enc))], m.root);
+  expect(outside.code).toBe(0);
+  expect(outside.err).not.toContain("warning");
+  const repo2 = initRepo(join(m.root, "repo2"));
+  copyFileSync(enc, join(repo2, basename(enc)));
+  symlinkSync(repo2, join(m.root, "alias-repo"));
+  const inside = cloud(["open", join(m.root, "alias-repo", basename(enc))], m.root);
+  expect(inside.code).toBe(0);
+  expect(inside.err).toContain("is in a git checkout and not ignored; do not commit it");
+  unlinkSync(join(repo2, basename(enc).replace(/\.md\.enc$/, ".open.md")));
+  writeFileSync(join(repo2, ".gitignore"), ".maestro/\n*.open.md\n");
+  const ignoredThere = cloud(["open", join(m.root, "alias-repo", basename(enc))], m.root);
+  expect(ignoredThere.code).toBe(0);
+  expect(ignoredThere.err).not.toContain("warning");
+}, 60000);

@@ -1,5 +1,5 @@
-import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { appendFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, parse, resolve, sep } from "node:path";
 import { Fail, KINDS, moveToTrash, findArtifact, formatHeader, isId, newId, ownerName, parseHeader, scanStore, scanTopic, stamp, storeForTopic, titleOf, topicDir, type Artifact, type Store } from "./store.ts";
 import { artifactName, cmdNew, newFields } from "./new.ts";
 import { cmdDone } from "./end.ts";
@@ -235,9 +235,26 @@ export function cmdPack(base: Store, topic: string, a: PackArgs, by: string, cwd
   return out;
 }
 
-/** Refuses a path that is a symbolic link, so nothing is read or written through one. */
+function inCheckout(dir: string): boolean {
+  for (let d = realpathSync(dir); ; d = dirname(d)) {
+    if (existsSync(join(d, ".git"))) return true;
+    if (dirname(d) === d) return false;
+  }
+}
+
+/**
+ * Refuses a path that is a symbolic link, or that passes through a linked directory inside a git checkout, so nothing
+ * is read or written through one. A link above every checkout (/tmp on macOS) is not the repository's to plant.
+ */
 function noLink(path: string, what: string): void {
-  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Fail(`${path} is a symbolic link`, `maestro does not ${what} through one: move it away and run the command again; nothing was written`);
+  const refuse = (link: string) => new Fail(`${link} is a symbolic link`, `maestro does not ${what} through one: move it away and run the command again; nothing was written`);
+  if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw refuse(path);
+  const dir = dirname(path);
+  let at = parse(dir).root;
+  for (const part of dir.slice(at.length).split(sep).filter(Boolean)) {
+    at = join(at, part);
+    if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink() && inCheckout(dirname(at))) throw refuse(at);
+  }
 }
 
 /** The pack text inside a sealed .md.enc, written beside it as .open.md. */
@@ -260,13 +277,14 @@ export function cmdOpen(file: string, cwd: string): string {
     throw (e as NodeJS.ErrnoException).code === "EEXIST" ? exists() : e;
   }
   process.stderr.write(`maestro: sealed by ${o.from} (${sender})\n`);
-  let ignored: number | null = null;
+  let ignored = true;
   try {
-    ignored = Bun.spawnSync(["git", "check-ignore", "-q", "--", dest], { cwd: dirname(dest), stdout: "ignore", stderr: "ignore" }).exitCode;
+    const git = (...args: string[]) => Bun.spawnSync(["git", ...args], { cwd: dirname(dest), stdout: "pipe", stderr: "ignore" });
+    if (git("rev-parse", "--is-inside-work-tree").stdout.toString().trim() === "true") ignored = git("check-ignore", "-q", "--", basename(dest)).exitCode === 0;
   } catch {
     // no git here, so nothing would commit it
   }
-  if (ignored === 1) process.stderr.write(`maestro: warning: ${dest} is in a git checkout and not ignored; do not commit it\n`);
+  if (!ignored) process.stderr.write(`maestro: warning: ${dest} is in a git checkout and not ignored; do not commit it\n`);
   return dest;
 }
 
