@@ -5,7 +5,7 @@ import { Fail, RESERVED, ensureTopic, formatHeader, newId, stamp, topicDir, writ
 export type Op = { t: string; by: string; op: string; [k: string]: unknown };
 export type Body = { op: string; [k: string]: unknown };
 
-export type Check = { n: number; cmd: string; exit: number; commit: string | null; dirty: boolean | null; ms: number; tail: string[]; t: string };
+export type Check = { n: number; cmd: string; exit: number; commit: string | null; dirty: boolean | null; ms: number; tail: string[]; t: string; remote?: boolean };
 export type Item = { n: number; title: string; owner: string; state: string; ask?: string; notes: string[]; check?: Check };
 export type State = {
   topic: string;
@@ -124,7 +124,7 @@ function short(commit: unknown): string {
 }
 
 export function checkLine(c: Check): string {
-  return `exit ${c.exit} at ${short(c.commit)}${c.dirty ? " (dirty)" : ""}, ${(c.ms / 1000).toFixed(1)} s: ${c.cmd}`;
+  return `exit ${c.exit} at ${short(c.commit)}${c.dirty ? " (dirty)" : ""}, ${c.remote ? "remote" : `${(c.ms / 1000).toFixed(1)} s`}: ${c.cmd}`;
 }
 
 function summary(o: Op): string {
@@ -152,6 +152,8 @@ function summary(o: Op): string {
       return `refresh ${o.id}: ${o.text}`;
     case "close":
       return `close${o.topic ? ` ${o.topic}` : ""}`;
+    case "note":
+      return `note: ${o.text}`;
     default:
       return o.op;
   }

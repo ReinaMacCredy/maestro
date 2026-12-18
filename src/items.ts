@@ -88,9 +88,11 @@ export async function cmdCheck(base: Store, topic: string, rawN: string | undefi
   const root = store.checkout ?? cwd;
   const commit = head(store.checkout);
   const dirty = store.checkout ? (git(root, "status", "--porcelain") ?? "") !== "" : null;
-  const shell = process.platform === "win32" ? ["cmd.exe", "/d", "/s", "/c", cmd] : ["sh", "-c", cmd];
+  // the way Node runs shell: true on Windows: cmd.exe strips the outer quotes itself, so Bun must not escape inner ones
+  const win = process.platform === "win32";
+  const shell = win ? [process.env.ComSpec || "cmd.exe", "/d", "/s", "/c", `"${cmd}"`] : ["sh", "-c", cmd];
   const t0 = performance.now();
-  const proc = Bun.spawn(shell, { cwd: root, stdin: "inherit", stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn(shell, { cwd: root, stdin: "inherit", stdout: "pipe", stderr: "pipe", windowsVerbatimArguments: win });
   const output: string[] = [];
   await Promise.all([pump(proc.stdout, process.stdout, output), pump(proc.stderr, process.stderr, output)]);
   const exit = await proc.exited;

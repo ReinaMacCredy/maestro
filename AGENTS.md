@@ -14,6 +14,8 @@ Layout:
 - `src/new.ts`, `src/items.ts`, `src/end.ts`, `src/read.ts`: the commands
   (`new`; `item`, `rule`, `check`; `done`, `promote`, `refresh`;
   `queue`, `show`, `search`, `sweep`).
+- `src/pack.ts`: `pack` and `unpack`, a tracker's items carried to a machine
+  without the store and the Return block applied back.
 - `tests/` is `bun:test`; every test drives the CLI as a process through
   `tests/helpers.ts`.
 

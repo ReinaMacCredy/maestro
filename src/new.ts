@@ -49,6 +49,19 @@ export function adopt(src: string, topicDir: string, fields: Fields, title: stri
   return join(folder, "index.md");
 }
 
+export function newFields(id: string, kind: string, topic: string, n: number | undefined, living: boolean, reader?: string, owner?: string): Fields {
+  return {
+    id,
+    kind,
+    life: living ? "living" : "ephemeral",
+    reader: reader ?? DEFAULT_READER[kind]!,
+    serves: n === undefined ? topic : `${topic}#${n}`,
+    status: living ? "open" : "waiting",
+    created: today(),
+    ...(living ? { owner: owner ?? "Reina", refreshed: today() } : {}),
+  };
+}
+
 export function cmdNew(base: Store, a: NewArgs, by: string, cwd: string): string {
   if (!(KINDS as readonly string[]).includes(a.kind))
     throw new Fail(`unknown kind ${a.kind}`, `maestro new <${KINDS.join("|")}> "<title>" --topic <slug>`, 2);
@@ -84,16 +97,7 @@ export function cmdNew(base: Store, a: NewArgs, by: string, cwd: string): string
   }
 
   const id = newId(store);
-  const fields: Fields = {
-    id,
-    kind: a.kind,
-    life: living ? "living" : "ephemeral",
-    reader: a.reader ?? DEFAULT_READER[a.kind]!,
-    serves: n === undefined ? a.topic : `${a.topic}#${n}`,
-    status: living ? "open" : "waiting",
-    created: today(),
-    ...(living ? { owner: a.owner ?? "Reina", refreshed: today() } : {}),
-  };
+  const fields = newFields(id, a.kind, a.topic, n, living, a.reader, a.owner);
   const dir = ensureTopic(store, a.topic);
   let path: string;
   if (src) path = adopt(src, dir, fields, a.title);
