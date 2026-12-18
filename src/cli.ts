@@ -88,6 +88,8 @@ export async function main(argv: string[]): Promise<number> {
     const [cmd, ...rest0] = args;
     const rest = [...rest0, ...lead];
     if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") return out(help()), 0;
+    // hooks an old install left call `maestro hook record` on every prompt until migrate removes them, and a hook exit 2 blocks the prompt
+    if (cmd === "hook") return 0;
     const spec = OPTIONS[cmd];
     if (!spec) throw new Fail(`unknown command "${cmd}"`, "maestro help", 2);
     let parsed;

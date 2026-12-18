@@ -37,6 +37,13 @@ test("the owner's name comes from MAESTRO_OWNER, else the first line of ~/maestr
   expect(read(join(repo, ".maestro", "topic", "t", "tracker.md"))).toContain("a job (owner pat)");
 });
 
+test("hook, which old hook scripts call on every prompt, prints nothing and exits 0, and is not on the help page", () => {
+  const { home, repo } = fixture();
+  for (const args of [["hook"], ["hook", "record", "--event", "UserPromptSubmit"], ["hook", "--bogus", "x"]]) expect(run(args, repo, home)).toEqual({ code: 0, out: "", err: "" });
+  expect(ok(run([], repo, home))).not.toContain("hook");
+  expect(existsSync(join(home, "maestro"))).toBe(false);
+});
+
 test("usage errors exit 2 and name a command that works", () => {
   const { home, repo } = fixture();
   const noTopic = run(["new", "report", "x"], repo, home);
