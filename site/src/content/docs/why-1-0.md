@@ -68,7 +68,7 @@ pair is an observation and not a rate. The first prompt itself says the
 rules are not in the code. Claude Code's advisor tool, which consults Claude
 Fable 5.2, was on in every setup, and 38 of the 42 sessions called it; the
 token counts are the Opus main loop's only. The CLI measured was commit
-`a1d5567d`. The changes since are to packs and their encryption, the
+`6c224893`. The changes since are to packs and their encryption, the
 documentation, one message, and `maestro check` no longer handing
 `MAESTRO_KEY` to its command; no measured session used a pack or had that
 variable set.
@@ -81,7 +81,7 @@ Setups ("arms"). The base in every arm is the author's own agent rules; the firs
 |---|---|---|
 | A | the old maestro layer as its author ran it on 2026-12-18: its instruction passages, the Hub memory index, its MCP server, its 7 skills, the 0.131.0 CLI | on |
 | B | none | on |
-| N | the README snippet, the 1.0 CLI at commit a1d5567d | on |
+| N | the README snippet, the 1.0 CLI at commit 6c224893 | on |
 | P | one line asking for a NOTES.md | on |
 | B0, N0, P0 | as B, N, P | off (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`); added after wave 1 |
 

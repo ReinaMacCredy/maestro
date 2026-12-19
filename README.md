@@ -217,7 +217,7 @@ pair is an observation and not a rate. The first prompt itself says the
 rules are not in the code. Claude Code's advisor tool, which consults Claude
 Fable 5.2, was on in every setup, and 38 of the 42 sessions called it; the
 token counts are the Opus main loop's only. The CLI measured was commit
-`a1d5567d`. The changes since are to packs and their encryption, the
+`6c224893`. The changes since are to packs and their encryption, the
 documentation, one message, and `maestro check` no longer handing
 `MAESTRO_KEY` to its command; no measured session used a pack or had that
 variable set.
