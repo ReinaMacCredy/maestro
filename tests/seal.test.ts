@@ -308,7 +308,7 @@ test("pack --branch needs --to or --plain; sealed, it commits only the .md.enc, 
   ok(m.cloud(["seal", open], clone));
   git(clone, "add", ".");
   expect(git(clone, "diff", "--cached", "--name-only").split("\n").sort()).toEqual([".maestro-pack/.gitignore", rel, ".maestro-pack/cloud.log.enc"].sort());
-  expect(read(join(clone, ".maestro-pack", ".gitignore"))).toBe("*.open.md\n/cloud.log\n");
+  expect(read(join(clone, ".maestro-pack", ".gitignore")).replace(/\r\n/g, "\n")).toBe("*.open.md\n/cloud.log\n");
   git(clone, "commit", "-q", "-m", "return");
   git(clone, "push", "-q", "origin", "main");
   expect(git(clone, "show", "HEAD")).not.toContain("tokenizer done");

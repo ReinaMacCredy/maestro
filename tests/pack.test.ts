@@ -7,7 +7,8 @@ const RETURN_FENCE = "## Return\n\n```jsonl\n```\n";
 
 /** Writes lines into the Return block of a pack file, as the other machine would. */
 function fillReturn(path: string, lines: unknown[]): void {
-  const text = read(path);
+  // a clone made with core.autocrlf=true, the Git for Windows default, hands the pack over with CRLF
+  const text = read(path).replace(/\r\n/g, "\n");
   expect(text.endsWith(RETURN_FENCE)).toBe(true);
   const body = lines.map((l) => (typeof l === "string" ? l : JSON.stringify(l)) + "\n").join("");
   writeFileSync(path, text.slice(0, -4) + body + "```\n");
