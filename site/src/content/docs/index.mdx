@@ -1,11 +1,11 @@
 ---
-title: Maestro
-description: A local record of work, decisions, and proof for people and coding agents.
+title: maestro
+description: The record of work done with coding agents, kept as plain files.
 template: splash
 hero:
-  tagline: Track work, record decisions, and close each work item with proof, in a store that lives in your repository.
+  tagline: Trackers, reports, decisions and reference pages for work done with coding agents, kept as plain markdown files. No database, daemon, hook, skill or plugin.
   actions:
-    - text: Install Maestro
+    - text: Install
       link: /getting-started/install/
       icon: right-arrow
     - text: Quick start
@@ -13,25 +13,37 @@ hero:
       variant: minimal
 ---
 
-Maestro keeps a small, durable record next to your code. Each repository gets
-a SQLite store under `.maestro/` that holds work items, decisions, and the
-proof each item was closed with. Agents in Claude Code and Codex read
-and write it through one command, `maestro`.
+Maestro keeps the record of work done with coding agents as plain files:
+trackers, reports, decisions, prototypes, reference pages. An artifact is a
+markdown file, or a folder with an `index.md`, whose header says what it is
+and who has to read it. Every list is computed by scanning the files.
 
-## At a glance
+It is a command line tool written in TypeScript. It runs on
+[Bun](https://bun.sh) on macOS, Linux and Windows, and has no dependencies.
+Maestro loads nothing into an agent session: an agent uses it because your
+instructions say so.
 
-- A work item is one bounded task. `maestro work add "<title>"` creates it
-  open, to be worked on directly, and `maestro work done <id> --check
-  "<command>"` closes it with the result of a command Maestro runs.
-- `maestro work list` shows what is open and the gate that holds each parent.
-- `maestro decision add "<text>" --rationale "<why>"` records a settled
-  choice in one command.
-- A topic's `SPEC.md` and `VERIFY.md` (`maestro topic open <slug>`) carry
-  high-risk scope, coordinated writers, or work the user asks for, never a
-  session change alone, and the topic closes itself when its last work item is
-  done.
-- Recipes and skills are methods in Markdown that agents read on demand.
+## What it keeps
 
-Start with [Install](/getting-started/install/) and the
-[Quick start](/getting-started/quick-start/), then read
-[Work, decisions, and evidence](/concepts/work-decisions-evidence/).
+- A **tracker** for work that will not finish in one session: goals, rules,
+  numbered items and a change log. An item is closed with a check that passed
+  at the current commit, or with a statement.
+- **Files for a person to read**: reports, decisions and prototypes wait in a
+  queue until their reader has acted, then go to the Trash.
+- **Reference pages** that stay, with an owner and a date they were last
+  refreshed.
+- **Packs** that carry a tracker's items to a machine that does not have the
+  store, plain or encrypted, and bring the answers back.
+
+## Where to go next
+
+- [Install](/getting-started/install/) on macOS, Linux or Windows.
+- [Quick start](/getting-started/quick-start/): a tracker, a check, a report,
+  with the output of each command.
+- [Artifacts and trackers](/concepts/artifacts-and-trackers/): the model.
+- [Tell your agent](/guides/tell-your-agent/): the three lines that make an
+  agent use it.
+- [Work on another machine](/guides/another-machine/): packs and keys.
+- [Coming from 0.131](/guides/migrate/): the SQLite maestro and how to move.
+- [Why 1.0 and what was measured](/why-1-0/).
+- [CLI reference](/reference/cli/) and [Troubleshooting](/troubleshooting/).

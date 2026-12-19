@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { fixture, run, ok, read, logLines, idOf, spawnArgs } from "./helpers.ts";
+import { fixture, run, ok, read, logLines, idOf, spawnArgs, trashOf } from "./helpers.ts";
 
 test("help is one page that states the model, the Reina rule and the commands of this slice", () => {
   const { home, repo } = fixture();
@@ -9,8 +9,58 @@ test("help is one page that states the model, the Reina rule and the commands of
   expect(ok(run(["help"], repo, home))).toBe(page);
   expect(ok(run(["--help"], repo, home))).toBe(page);
   expect(page.split("\n").length).toBeLessThan(60);
-  expect(page).toContain("reader is Reina is ended only on her word");
-  for (const c of ["new", "item", "rule", "check", "done", "promote", "refresh", "queue", "show", "search", "sweep", "pack", "unpack", "overview"]) expect(page).toContain(`maestro ${c}`);
+  expect(page).toContain("An artifact whose reader is Reina is ended only on Reina's word.");
+  for (const c of ["new", "item", "rule", "check", "done", "promote", "refresh", "queue", "show", "search", "sweep", "pack", "unpack", "overview", "migrate", "key", "open", "seal"]) expect(page).toContain(`maestro ${c}`);
+  for (const flag of ["--to <name>", "--plain"]) expect(page).toContain(flag);
+  expect(existsSync(join(home, "maestro"))).toBe(false);
+});
+
+test("an old install's update lands on a notice: --after-swap exits 0 and changes nothing, a plain update names the install line", () => {
+  const { root, home, repo } = fixture();
+  const line = "curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.sh | sh";
+  const page = ok(run(["help"], repo, home));
+  const homeBefore = readdirSync(home);
+  const swap = run(["update", "--after-swap"], repo, home);
+  expect(swap.code).toBe(0);
+  for (const s of ["plain files", "work, decision and topic", "hooks, skills and recipes", "untouched", "maestro migrate --all", "--apply", line]) expect(swap.out).toContain(s);
+  expect(swap.err).toBe("");
+  const plain = run(["update"], repo, home);
+  expect(plain.code).toBe(2);
+  expect(plain.err).toContain(line);
+  expect(readdirSync(home)).toEqual(homeBefore);
+  expect(readdirSync(repo).sort()).toEqual([".git", ".gitignore"]);
+  expect(readdirSync(root).sort()).toEqual(["home", "repo"]);
+  expect(page).not.toContain("update");
+  expect(page).not.toContain("after-swap");
+});
+
+test("the owner's name comes from MAESTRO_OWNER, else the first line of ~/maestro/owner, else the login name", () => {
+  const { home, repo } = fixture();
+  const rule = (env: Record<string, string | undefined>) => ok(run([], repo, home, env)).split("\n").find((l) => l.startsWith("An artifact whose reader"));
+  expect(rule({ MAESTRO_OWNER: "Alex" })).toBe("An artifact whose reader is Alex is ended only on Alex's word.");
+  mkdirSync(join(home, "maestro"));
+  writeFileSync(join(home, "maestro", "owner"), "\n  Bao Tran  \nsomeone else\n");
+  expect(rule({ MAESTRO_OWNER: "Alex" })).toBe("An artifact whose reader is Alex is ended only on Alex's word.");
+  expect(rule({ MAESTRO_OWNER: " " })).toBe("An artifact whose reader is Bao Tran is ended only on Bao Tran's word.");
+  expect(rule({ MAESTRO_OWNER: undefined })).toBe("An artifact whose reader is Bao Tran is ended only on Bao Tran's word.");
+  const report = ok(run(["new", "report", "for bao", "--topic", "t"], repo, home, { MAESTRO_OWNER: undefined }));
+  expect(read(report)).toContain("reader: Bao Tran\n");
+  const queue = ok(run(["queue"], repo, home, { MAESTRO_OWNER: undefined })).split("\n");
+  expect(queue[0]).toStartWith("waiting on Bao Tran,");
+  expect(queue[1]).toContain("for bao");
+  // Bun's userInfo() takes the login name from USER (USERNAME on Windows), which the test env otherwise leaves out
+  const login = { MAESTRO_OWNER: undefined, USER: "pat", USERNAME: "pat" };
+  writeFileSync(join(home, "maestro", "owner"), " \n\n");
+  expect(rule(login)).toBe("An artifact whose reader is pat is ended only on pat's word.");
+  ok(run(["new", "tracker", "jobs", "--topic", "t"], repo, home, login));
+  expect(ok(run(["item", "add", "a job", "--topic", "t"], repo, home, login))).toBe("1");
+  expect(read(join(repo, ".maestro", "topic", "t", "tracker.md"))).toContain("a job (owner pat)");
+});
+
+test("hook, which old hook scripts call on every prompt, prints nothing and exits 0, and is not on the help page", () => {
+  const { home, repo } = fixture();
+  for (const args of [["hook"], ["hook", "record", "--event", "UserPromptSubmit"], ["hook", "--bogus", "x"]]) expect(run(args, repo, home)).toEqual({ code: 0, out: "", err: "" });
+  expect(ok(run([], repo, home))).not.toContain("maestro hook");
   expect(existsSync(join(home, "maestro"))).toBe(false);
 });
 
@@ -111,8 +161,8 @@ test("done --keep turns a file of a folder artifact into a living ref; keeping a
   expect(keptMd).toContain("kind: ref");
   expect(keptMd).toContain("life: living");
   expect(keptMd).toContain("serves: tabs");
-  expect(existsSync(join(home, ".Trash", basename(dirname(p)), "index.md"))).toBe(true);
-  expect(existsSync(join(home, ".Trash", basename(dirname(p)), "demo.html"))).toBe(false);
+  expect(existsSync(join(trashOf(home), basename(dirname(p)), "index.md"))).toBe(true);
+  expect(existsSync(join(trashOf(home), basename(dirname(p)), "demo.html"))).toBe(false);
   expect(read(join(topic, `${kept[0]}-demo-html`, "demo.html"))).toBe("<html>");
 
   const single = ok(run(["new", "report", "one file", "--topic", "tabs"], repo, home));
@@ -136,7 +186,7 @@ test("done --close refuses while artifacts wait, then archives the tracker to ol
   expect(logLines(join(old, "tracker.log")).at(-1)).toMatchObject({ op: "close" });
   expect(read(join(old, "tracker.md"))).toContain("status: closed");
   expect(existsSync(join(repo, ".maestro", "topic", "short"))).toBe(false);
-  expect(existsSync(join(home, ".Trash", "short", "scratch", "big.bin"))).toBe(true);
+  expect(existsSync(join(trashOf(home), "short", "scratch", "big.bin"))).toBe(true);
   expect(ok(run(["search", "short initiative"], repo, home))).toContain(join(old, "tracker.md"));
 });
 
@@ -191,3 +241,13 @@ test("search and queue read the current store before anything was written there"
   expect(ok(run(["queue"], repo, home))).toContain("a261218-abcd");
   expect(existsSync(join(home, "maestro", "stores"))).toBe(false);
 });
+
+test.skipIf(process.platform !== "win32" || !process.env.CI)("on Windows without MAESTRO_TRASH an ended artifact goes to the Recycle Bin", () => {
+  const { home, repo } = fixture();
+  const p = ok(run(["new", "report", "recycle me", "--topic", "bin"], repo, home));
+  const system = Object.fromEntries(["SystemRoot", "windir", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "PSModulePath"].map((k) => [k, process.env[k]]));
+  const r = run(["done", idOf(p), "--nothing"], repo, home, { ...system, MAESTRO_TRASH: undefined });
+  expect(r.err).toBe("");
+  expect(r.out).toContain("Recycle Bin: ");
+  expect(existsSync(p)).toBe(false);
+}, 60000);

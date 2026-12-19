@@ -1,8 +1,9 @@
 import { test, expect } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
-import { fixture, migrate, ok, read, run, type Fixture } from "./helpers.ts";
+import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
+import { fixture, initRepo, migrate, ok, read, run, type Fixture, trashOf } from "./helpers.ts";
 
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
@@ -104,7 +105,7 @@ test("a dry run prints what it would write and writes nothing, not even beside s
   const f = fixture();
   const repo = repoStore(f);
   const before = snapshot(f.root);
-  const out = ok(migrate([repo], f.root, f.home));
+  const out = ok(migrate([], repo, f.home));
   expect(snapshot(f.root)).toEqual(before);
   expect(out).toContain("dry run");
   expect(out).toContain(join(repo, ".maestro", "old", "work.md"));
@@ -112,17 +113,17 @@ test("a dry run prints what it would write and writes nothing, not even beside s
   expect(out).not.toContain("w2 cold open job");
   expect(out).toContain("items exported 5, items carried 2, decisions exported 2");
   expect(out).toContain("topic rows written 2");
-  const older = ok(migrate([repo, "--since", ago(45).slice(0, 10)], f.root, f.home));
+  const older = ok(migrate(["--since", ago(45).slice(0, 10)], repo, f.home));
   expect(older).toContain("w2 cold open job");
   expect(older).toContain("items carried 3");
   expect(snapshot(f.root)).toEqual(before);
 });
 
-test("--apply exports every item and decision, carries fresh open items into common, lists topic folders, and refuses a second time", () => {
+test("--apply exports every item and decision, carries fresh open items into common, lists topic folders, and skips the data a second time", () => {
   const f = fixture();
   const repo = repoStore(f);
   const db = snapshot(join(repo, ".maestro"));
-  ok(migrate([repo, "--apply"], f.root, f.home));
+  ok(migrate(["--apply"], repo, f.home));
   const old = join(repo, ".maestro", "old");
   const workMd = read(join(old, "work.md"));
   for (const id of ["w1", "w2", "w3", "w4", "w5"]) expect(workMd).toContain(`## ${id} `);
@@ -152,16 +153,15 @@ test("--apply exports every item and decision, carries fresh open items into com
   for (const line of db) expect(snapshot(join(repo, ".maestro"))).toContain(line);
 
   const after = snapshot(f.root);
-  const again = migrate([repo, "--apply"], f.root, f.home);
-  expect(again.code).toBe(1);
-  expect(again.err).toContain("work.md already exists");
+  const again = ok(migrate(["--apply"], repo, f.home));
+  expect(again).toContain(`data already exported to ${old}; skipped`);
   expect(snapshot(f.root)).toEqual(after);
 });
 
 test("after migration the CLI shows the carried items and finds old records", () => {
   const f = fixture();
   const repo = repoStore(f);
-  ok(migrate([repo, "--apply"], f.root, f.home));
+  ok(migrate(["--apply"], repo, f.home));
   const common = ok(run(["show", "common"], repo, f.home));
   expect(common).toContain("w1 fresh open job");
   expect(common).toContain("w5 fresh open without checkpoint");
@@ -176,7 +176,7 @@ const fact = (slug: string, source: string, state: string, source_path: string, 
   content_hash: "h", state, created_at: ago(100), updated_at: ago(50), ...extra,
 });
 
-test("--hub turns own facts into machine refs, exports gone and retired ones, registers surviving sources once, and exports work and decisions", () => {
+test("the Hub run, outside a repository or with --home, turns own facts into machine refs, exports gone and retired ones, registers surviving sources once, and exports work and decisions", () => {
   const f = fixture();
   const hub = join(f.home, "maestro");
   const memA = join(f.root, "projects", "a", "memory");
@@ -200,11 +200,11 @@ test("--hub turns own facts into machine refs, exports gone and retired ones, re
   });
   writeFileSync(join(hub, "sources"), memB);
   const before = snapshot(f.root);
-  const dry = ok(migrate([hub, "--hub"], f.root, f.home));
+  const dry = ok(migrate([], f.root, f.home));
   expect(snapshot(f.root)).toEqual(before);
   expect(dry).toContain("facts turned into refs 2, facts with a missing source 1, source directories registered 1");
 
-  ok(migrate([hub, "--hub", "--apply"], f.root, f.home));
+  ok(migrate(["--home", "--apply"], f.repo, f.home));
   const machine = join(hub, "topic", "machine");
   const refs = readdirSync(machine).map((n) => read(join(machine, n)));
   expect(refs.length).toBe(2);
@@ -226,19 +226,281 @@ test("--hub turns own facts into machine refs, exports gone and retired ones, re
   expect(ok(run(["show", "machine", "--home"], f.root, f.home))).toContain("about pc-layout");
   expect(ok(run(["search", "otters"], f.root, f.home))).toContain("decisions.md");
   expect(ok(run(["search", "wombat"], f.root, f.home))).toContain("about pc-layout");
-  const again = migrate([hub, "--hub", "--apply"], f.root, f.home);
-  expect(again.code).toBe(1);
+  expect(ok(migrate(["--apply"], f.root, f.home))).toContain(`data already exported to ${join(hub, "old")}; skipped`);
   expect(readdirSync(machine).length).toBe(2);
 });
 
-test("it refuses a missing target, a target without store.db, and --hub on anything but HOME/maestro", () => {
+test("it takes no directory or bad date, fails on a store that predates store.db, and with no old store still cleans up", () => {
   const f = fixture();
-  expect(migrate([], f.root, f.home).code).toBe(2);
-  expect(migrate(["--apply"], f.root, f.home).code).toBe(2);
-  expect(migrate([f.repo], f.root, f.home).err).toContain("no old store");
-  oldStore(f.repo, {});
-  const wrong = migrate([f.repo, "--hub", "--apply"], f.root, f.home);
-  expect(wrong.code).toBe(1);
-  expect(wrong.err).toContain(join(f.home, "maestro"));
-  expect(existsSync(join(f.repo, ".maestro", "old"))).toBe(false);
+  expect(migrate([f.repo], f.repo, f.home).code).toBe(2);
+  expect(migrate(["--since", "last week"], f.repo, f.home).code).toBe(2);
+  const script = join(f.repo, ".claude", "hooks", "maestro-record.ts");
+  mkdirSync(dirname(script), { recursive: true });
+  writeFileSync(script, HOOK_SCRIPT);
+  const broken = join(f.repo, ".codex", "hooks.json");
+  mkdirSync(dirname(broken), { recursive: true });
+  writeFileSync(broken, "{ not json");
+  const none = ok(migrate(["--apply"], f.repo, f.home));
+  expect(none).toContain(`no old store at ${join(f.repo, ".maestro", "store.db")}; nothing to export`);
+  expect(none).toContain(`moved to Trash: ${script}`);
+  expect(none).toContain(`left alone: ${broken} does not parse as JSON`);
+  expect(read(broken)).toBe("{ not json");
+  expect(existsSync(script)).toBe(false);
+  mkdirSync(join(f.repo, ".maestro"), { recursive: true });
+  writeFileSync(join(f.repo, ".maestro", "maestro.db"), "");
+  const before = snapshot(f.root);
+  const older = migrate(["--apply"], f.repo, f.home);
+  expect(older.code).toBe(1);
+  expect(older.err).toContain("predates store.db");
+  expect(older.err).toContain("maestro migrate");
+  expect(snapshot(f.root)).toEqual(before);
+});
+
+/** What 0.131.0 wrote (install.ts hookSource and writeHarnessWiring; the Claude form is the settings.json the upgrade rehearsal printed). */
+const HOOK_SCRIPT = `#!/usr/bin/env bun
+const raw = await Bun.stdin.text();
+const input = raw.trim() ? JSON.parse(raw) : {};
+const event = typeof input.hook_event_name === "string" ? input.hook_event_name : "SessionStart";
+const child = Bun.spawn(["maestro", "hook", "record", "--event", event], {
+  cwd: typeof input.cwd === "string" ? input.cwd : process.cwd(),
+  stdin: new TextEncoder().encode(raw),
+  stdout: "pipe",
+  stderr: "pipe",
+});
+const [stdout, stderr, exitCode] = await Promise.all([
+  new Response(child.stdout).text(),
+  new Response(child.stderr).text(),
+  child.exited,
+]);
+if (stdout) process.stdout.write(stdout);
+if (stderr) process.stderr.write(stderr);
+process.exitCode = exitCode;
+`;
+const CLAUDE_HOOK = { type: "command", command: 'bun "${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/maestro-record.ts"', statusMessage: "Loading maestro state" };
+const CODEX_HOOK = { type: "command", command: "bun .codex/hooks/maestro-record.ts", statusMessage: "Loading maestro state" };
+const oldHooks = (h: object) => ({ SessionStart: [{ hooks: [h] }], UserPromptSubmit: [{ hooks: [h] }] });
+
+function writeJson(path: string, value: unknown): string {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(value, null, 2) + "\n");
+  return path;
+}
+
+/** The hook scripts and hook files an old install leaves in root; claude is the .claude/settings.json to write. */
+function oldWiring(root: string, claude: unknown): { scripts: string[]; settings: string; codex: string } {
+  const scripts = [join(root, ".claude", "hooks", "maestro-record.ts"), join(root, ".codex", "hooks", "maestro-record.ts")];
+  for (const s of scripts) {
+    mkdirSync(dirname(s), { recursive: true });
+    writeFileSync(s, HOOK_SCRIPT);
+  }
+  return { scripts, settings: writeJson(join(root, ".claude", "settings.json"), claude), codex: writeJson(join(root, ".codex", "hooks.json"), { hooks: oldHooks(CODEX_HOOK) }) };
+}
+
+/** The lines between the header and the counts line, with the dry run's verbs put in the past. */
+function acts(out: string): string[] {
+  const past: [RegExp, string][] = [[/^would move to Trash/, "moved to Trash"], [/^would move /, "moved "], [/^would remove /, "removed "], [/^would write /, "wrote "], [/^would carry /, "carried "], [/^would make /, "made "], [/^would add /, "added "]];
+  return out.split("\n").slice(1, -1).map((l) => past.reduce((s, [re, to]) => s.replace(re, to), l));
+}
+
+test("in a repository it moves the hook scripts to the Trash and takes the old hooks and the AGENTS.md block out, keeping every foreign hook and key", () => {
+  const f = fixture();
+  oldStore(f.repo, { work: [work("w1", "a job", "open", 1)] });
+  const claude = {
+    permissions: { allow: ["Bash(bun test)"] },
+    hooks: {
+      SessionStart: [{ hooks: [CLAUDE_HOOK, { type: "command", command: "echo mine" }] }],
+      UserPromptSubmit: [{ matcher: "", hooks: [{ type: "command", command: "say hi", timeout: 5 }] }, { hooks: [CLAUDE_HOOK] }],
+      Stop: [{ hooks: [{ type: "prompt", prompt: "check the work" }] }],
+    },
+    model: "opus",
+  };
+  const w = oldWiring(f.repo, claude);
+  const agents = join(f.repo, "AGENTS.md");
+  const claudeMd = join(f.repo, "CLAUDE.md");
+  writeFileSync(agents, "# Rules\n\nbe brief\n\n<!-- maestro:begin -->\nold mirror\n<!-- maestro:end -->\n");
+  writeFileSync(claudeMd, "<!-- maestro:begin -->\nonly maestro\n<!-- maestro:end -->\n");
+  const before = snapshot(f.root);
+  const dry = ok(migrate([], f.repo, f.home));
+  expect(snapshot(f.root)).toEqual(before);
+  for (const line of [
+    `would move to Trash: ${w.scripts[0]}`, `would move to Trash: ${w.scripts[1]}`,
+    `would remove 2 maestro hook handlers from ${w.settings}`,
+    `would move to Trash: ${w.codex}, which holds only maestro hooks`,
+    `would remove the maestro block from ${agents}`,
+    `would move to Trash: ${claudeMd}, which holds only the maestro block`,
+  ])
+    expect(dry.split("\n")).toContain(line);
+
+  const done = ok(migrate(["--apply"], f.repo, f.home));
+  expect(acts(done)).toEqual(acts(dry));
+  expect(done.split("\n").at(-1)).toContain("moved to Trash 4, hook handlers removed 4, blocks removed 2");
+  const kept = JSON.parse(read(w.settings));
+  expect(Object.keys(kept)).toEqual(["permissions", "hooks", "model"]);
+  expect(kept).toEqual({
+    permissions: { allow: ["Bash(bun test)"] },
+    hooks: {
+      SessionStart: [{ hooks: [{ type: "command", command: "echo mine" }] }],
+      UserPromptSubmit: [{ matcher: "", hooks: [{ type: "command", command: "say hi", timeout: 5 }] }],
+      Stop: [{ hooks: [{ type: "prompt", prompt: "check the work" }] }],
+    },
+    model: "opus",
+  });
+  for (const p of [...w.scripts, w.codex, claudeMd]) expect(existsSync(p)).toBe(false);
+  expect(readdirSync(trashOf(f.home)).sort()).toEqual(["CLAUDE.md", "hooks.json", "maestro-record.ts", "maestro-record.ts 2"]);
+  expect(read(join(trashOf(f.home), "maestro-record.ts"))).toBe(HOOK_SCRIPT);
+  expect(read(agents)).toBe("# Rules\n\nbe brief\n");
+  expect(existsSync(join(f.repo, ".maestro", "old", "work.md"))).toBe(true);
+
+  const after = snapshot(f.root);
+  const again = ok(migrate(["--apply"], f.repo, f.home));
+  expect(again).toContain("; skipped");
+  expect(again).not.toContain("Trash:");
+  expect(snapshot(f.root)).toEqual(after);
+});
+
+test("the Hub run clears the machine: maestro skill links, Hub files, runtime and legacy shim go to the Trash, OWNER.md to old/, the registry once every repository has moved", () => {
+  const f = fixture();
+  const hub = join(f.home, "maestro");
+  const names = ["maestro-topic", "maestro-coach", "maestro-council", "maestro-design", "maestro-questionnaire", "maestro-work", "maestro-verify"];
+  for (const n of names) {
+    mkdirSync(join(hub, "skills", n), { recursive: true });
+    writeFileSync(join(hub, "skills", n, "SKILL.md"), "x\n");
+    for (const tool of [".claude", ".codex"]) {
+      mkdirSync(join(f.home, tool, "skills"), { recursive: true });
+      symlinkSync(join(hub, "skills", n), join(f.home, tool, "skills", n));
+    }
+  }
+  mkdirSync(join(f.root, "mine"));
+  symlinkSync(join(f.root, "mine"), join(f.home, ".claude", "skills", "mine"));
+  mkdirSync(join(f.home, ".codex", "skills", "own"));
+  const hubFiles = ["AGENTS.md", "CLAUDE.md", "ANTI_PATTERN.md", "IDENTITY.md", "PRINCIPLES.md", "WORKFLOW.md"];
+  for (const n of [...hubFiles, "OWNER.md", "notes.md"]) writeFileSync(join(hub, n), `${n}\n`);
+  const gone = join(f.root, "deleted-repo");
+  writeFileSync(join(hub, "registry"), `${gone}\n${f.repo}\n`);
+  const w = oldWiring(hub, { hooks: oldHooks(CLAUDE_HOOK), permissions: { deny: ["Agent", "Task"] } });
+  chmodSync(w.settings, 0o600);
+  oldStore(hub, { work: [work("w1", "hub job", "open", 1)] });
+  oldStore(f.repo, { work: [work("w2", "repo job", "open", 1)] });
+  const dot = join(f.home, ".maestro");
+  mkdirSync(join(dot, "runtime", "bin"), { recursive: true });
+  mkdirSync(join(dot, "runtime", "src", "kernel"), { recursive: true });
+  mkdirSync(join(dot, "source"));
+  writeFileSync(join(dot, "source.json"), `{"path":"${join(dot, "source")}"}\n`);
+  writeFileSync(join(dot, "other"), "x\n");
+  const bin = join(f.home, ".local", "bin");
+  mkdirSync(bin, { recursive: true });
+  const shim = `#!/usr/bin/env bun\nawait import("${pathToFileURL(join(dot, "runtime", "bin", "maestro.ts")).href}");\n`;
+  writeFileSync(join(bin, "maestro"), shim);
+  writeFileSync(join(bin, "maestro-legacy"), shim);
+
+  const before = snapshot(f.root);
+  const dry = ok(migrate([], f.root, f.home));
+  expect(snapshot(f.root)).toEqual(before);
+  const done = ok(migrate(["--apply"], f.root, f.home));
+  expect(acts(done)).toEqual(acts(dry));
+  expect(readdirSync(join(f.home, ".claude", "skills"))).toEqual(["mine"]);
+  expect(readdirSync(join(f.home, ".codex", "skills"))).toEqual(["own"]);
+  expect(readdirSync(hub).sort()).toEqual([".claude", ".codex", ".maestro", "notes.md", "old", "registry", "topic"]);
+  expect(read(join(hub, "old", "OWNER.md"))).toBe("OWNER.md\n");
+  expect(existsSync(join(hub, "old", "work.md"))).toBe(true);
+  expect(JSON.parse(read(w.settings))).toEqual({ permissions: { deny: ["Agent", "Task"] } });
+  if (process.platform !== "win32") expect(statSync(w.settings).mode & 0o777).toBe(0o600);
+  expect(existsSync(w.codex)).toBe(false);
+  expect(readdirSync(dot).sort()).toEqual(["other", "runtime", "source", "source.json"]);
+  expect(readdirSync(bin).sort()).toEqual(["maestro", "maestro-legacy"]);
+  for (const p of [join(dot, "runtime"), join(dot, "source.json"), join(bin, "maestro-legacy")]) expect(done).toContain(`kept ${p}, which the old CLI needs until every repository above is migrated`);
+  expect(done).toContain(`still to migrate: ${f.repo}`);
+  expect(done).not.toContain(`still to migrate: ${gone}`);
+  expect(read(join(hub, "registry"))).toContain(f.repo);
+  const trash = readdirSync(trashOf(f.home));
+  for (const n of [...names, `${names[0]} 2`, "skills", ...hubFiles]) expect(trash).toContain(n);
+  for (const n of ["runtime", "source.json", "maestro-legacy"]) expect(trash).not.toContain(n);
+
+  ok(migrate(["--apply"], f.repo, f.home));
+  writeFileSync(join(hub, "OWNER.md"), "a new owner file\n");
+  const again = ok(migrate(["--apply"], f.root, f.home));
+  expect(again).toContain(`data already exported to ${join(hub, "old")}; skipped`);
+  expect(again).toContain(`moved to Trash: ${join(hub, "registry")}`);
+  for (const p of [join(dot, "runtime"), join(dot, "source.json"), join(bin, "maestro-legacy")]) expect(again).toContain(`moved to Trash: ${p}`);
+  expect(readdirSync(dot).sort()).toEqual(["other", "source"]);
+  expect(readdirSync(bin)).toEqual(["maestro"]);
+  expect(again).toContain(`left alone: ${join(hub, "OWNER.md")}, because ${join(hub, "old", "OWNER.md")} already exists`);
+  expect(read(join(hub, "OWNER.md"))).toBe("a new owner file\n");
+  expect(read(join(hub, "old", "OWNER.md"))).toBe("OWNER.md\n");
+});
+
+test("--all runs every listed repository, reports a gone one, goes on past a failing one, and runs the Hub last", () => {
+  const f = fixture();
+  const hub = join(f.home, "maestro");
+  const a = initRepo(join(f.root, "a"));
+  const b = initRepo(join(f.root, "b"));
+  const c = initRepo(join(f.root, "c"));
+  const gone = join(f.root, "gone");
+  oldStore(a, { work: [work("w1", "job in a", "open", 1)] });
+  oldStore(c, { work: [work("w1", "job in c", "open", 1)] });
+  mkdirSync(join(b, ".maestro"));
+  writeFileSync(join(b, ".maestro", "maestro.db"), "");
+  mkdirSync(hub);
+  writeFileSync(join(hub, "registry"), `${a}\n${gone}\n`);
+  writeFileSync(join(hub, "stores"), `${c}\n`);
+  mkdirSync(join(f.home, ".local", "bin"), { recursive: true });
+  writeFileSync(join(f.home, ".local", "bin", "maestro-legacy"), "#!/bin/sh\necho mine\n");
+  const runtime = join(f.home, ".maestro", "runtime");
+  mkdirSync(join(runtime, "src", "kernel"), { recursive: true });
+
+  const before = snapshot(f.root);
+  const dry = ok(migrate(["--all"], f.root, f.home));
+  expect(snapshot(f.root)).toEqual(before);
+  const at = (s: string, text: string) => text.indexOf(s);
+  expect(at(`dry run on ${a}`, dry)).toBeGreaterThanOrEqual(0);
+  expect(at(`gone, skipped: ${gone}`, dry)).toBeGreaterThan(at(`dry run on ${a}`, dry));
+  expect(at(`dry run on ${c}`, dry)).toBeGreaterThan(at(`gone, skipped: ${gone}`, dry));
+  expect(at(`dry run on ${hub}`, dry)).toBeGreaterThan(at(`dry run on ${c}`, dry));
+  expect(dry).toContain(`would move to Trash: ${join(hub, "registry")}`);
+  expect(dry).toContain(`would move to Trash: ${runtime}`);
+  expect(dry.split("\n").at(-1)).toContain("items exported 2, items carried 2");
+
+  writeFileSync(join(hub, "registry"), `${a}\n${gone}\n${b}\n`);
+  const r = migrate(["--all", "--apply"], f.root, f.home);
+  expect(r.code).toBe(1);
+  expect(r.err).toContain(b);
+  expect(r.err).toContain("predates store.db");
+  for (const repo of [a, c]) expect(read(join(repo, ".maestro", "old", "work.md"))).toContain("## w1 open");
+  expect(existsSync(join(b, ".maestro", "old"))).toBe(false);
+  expect(r.out).toContain(`migrating ${hub}`);
+  expect(r.out).toContain(`no old store at ${join(hub, ".maestro", "store.db")}; nothing to export`);
+  expect(r.out).toContain(`still to migrate: ${b}`);
+  expect(read(join(hub, "registry"))).toContain(b);
+  expect(read(join(f.home, ".local", "bin", "maestro-legacy"))).toBe("#!/bin/sh\necho mine\n");
+  expect(existsSync(runtime)).toBe(true);
+  expect(r.out).toContain(`kept ${runtime}, which the old CLI needs until every repository above is migrated`);
+});
+
+test("a runtime that holds this maestro stays while the shim runs it, and goes once the install line has replaced the shim", () => {
+  const f = fixture();
+  const dot = join(f.home, ".maestro");
+  const runtime = join(dot, "runtime");
+  mkdirSync(join(runtime, "src"), { recursive: true });
+  writeFileSync(join(runtime, "src", "cli.ts"), "// this maestro\n");
+  writeFileSync(join(dot, "source.json"), "{}\n");
+  const bin = join(f.home, ".local", "bin");
+  mkdirSync(bin, { recursive: true });
+  const shim = join(bin, "maestro");
+  writeFileSync(shim, `#!/usr/bin/env bun\nawait import("${pathToFileURL(join(runtime, "bin", "maestro.ts")).href}");\n`);
+  mkdirSync(join(f.home, "maestro"));
+  writeFileSync(join(f.home, "maestro", "registry"), `${f.repo}\n`);
+
+  const done = ok(migrate(["--apply"], f.root, f.home));
+  expect(existsSync(runtime)).toBe(true);
+  expect(done).toContain(`kept ${runtime}: it holds this maestro, which ${shim} still runs; the install line replaces that shim: curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.sh | sh`);
+  expect(done).not.toContain(`kept ${runtime}, which the old CLI needs`);
+  expect(done).toContain(`kept ${join(dot, "source.json")}, which the old CLI needs until every repository above is migrated`);
+
+  mkdirSync(join(f.repo, ".maestro", "old"), { recursive: true });
+  writeFileSync(join(f.repo, ".maestro", "old", "work.md"), "# exported\n");
+  expect(ok(migrate(["--apply"], f.root, f.home))).toContain(`moved to Trash: ${join(dot, "source.json")}`);
+  expect(existsSync(runtime)).toBe(true);
+  writeFileSync(shim, "#!/bin/sh\nexec bun '/x/.maestro/source/bin/maestro.ts' \"$@\"\n");
+  expect(ok(migrate(["--apply"], f.root, f.home))).toContain(`moved to Trash: ${runtime}`);
+  expect(existsSync(runtime)).toBe(false);
 });

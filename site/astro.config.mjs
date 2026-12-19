@@ -1,58 +1,9 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
-import rehypeMermaid from 'rehype-mermaid';
 
 export default defineConfig({
   site: 'https://maestro.maccredyreina.me',
   base: '/',
-  markdown: {
-    rehypePlugins: [
-      [
-        rehypeMermaid,
-        {
-          strategy: 'inline-svg',
-          mermaidConfig: {
-            theme: 'base',
-            themeVariables: {
-              background: '#ffffff',
-              primaryColor: '#ffffff',
-              primaryTextColor: '#000000',
-              primaryBorderColor: '#000000',
-              secondaryColor: '#ffffff',
-              secondaryTextColor: '#000000',
-              secondaryBorderColor: '#000000',
-              tertiaryColor: '#ffffff',
-              tertiaryTextColor: '#000000',
-              tertiaryBorderColor: '#000000',
-              lineColor: '#000000',
-              textColor: '#000000',
-            },
-            themeCSS: `
-              .node rect, .node circle, .node ellipse, .node polygon, .node path {
-                fill: #ffffff !important;
-                stroke: #000000 !important;
-              }
-              .nodeLabel, .label text, .cluster-label text {
-                color: #000000 !important;
-                fill: #000000 !important;
-              }
-              .edgePath .path, .flowchart-link {
-                stroke: #000000 !important;
-              }
-              .arrowheadPath, marker path {
-                fill: #000000 !important;
-                stroke: #000000 !important;
-              }
-              .edgeLabel {
-                background-color: #ffffff !important;
-                color: #000000 !important;
-              }
-            `,
-          },
-        },
-      ],
-    ],
-  },
   integrations: [
     starlight({
       title: 'maestro',
@@ -79,31 +30,21 @@ export default defineConfig({
         {
           label: 'Concepts',
           items: [
-            { label: 'Three layers', slug: 'concepts/three-layers' },
-            {
-              label: 'Work, decisions, and evidence',
-              slug: 'concepts/work-decisions-evidence',
-            },
+            { label: 'Artifacts and trackers', slug: 'concepts/artifacts-and-trackers' },
           ],
         },
         {
           label: 'Guides',
           items: [
-            {
-              label: 'Recipes, skills, and plugins',
-              slug: 'guides/recipes-skills-plugins',
-            },
-            { label: 'Attention and brief', slug: 'guides/attention-and-brief' },
-            { label: 'Read-only mode', slug: 'guides/read-only-mode' },
-            { label: 'Harness integration', slug: 'guides/harness-integration' },
+            { label: 'Tell your agent', slug: 'guides/tell-your-agent' },
+            { label: 'Work on another machine', slug: 'guides/another-machine' },
+            { label: 'Coming from 0.131', slug: 'guides/migrate' },
           ],
         },
+        { label: 'Why 1.0 and what was measured', slug: 'why-1-0' },
         {
           label: 'Reference',
-          items: [
-            { label: 'CLI', slug: 'reference/cli' },
-            { label: 'Configuration', slug: 'reference/configuration' },
-          ],
+          items: [{ label: 'CLI', slug: 'reference/cli' }],
         },
         { label: 'Troubleshooting', slug: 'troubleshooting' },
       ],

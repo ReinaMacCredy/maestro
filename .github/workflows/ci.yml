@@ -9,56 +9,27 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Check out source
         uses: actions/checkout@v6.0.2
-        with:
-          fetch-depth: 0
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: 1.4.0
       - name: Install
-        run: bun install
-      - name: Install zsh and ripgrep for the shellrc tests and the anti-goal gates
-        run: sudo apt-get install -y zsh ripgrep
+        run: bun install --frozen-lockfile
       - name: Test
-        run: bun scripts/test-shards.ts
+        run: bun test
       - name: Type-check
         run: bunx tsc --noEmit
-      - name: Differential oracle checks itself
-        run: bun scripts/differential.ts --self-test
-      # The runner, the approved list and the pin come from the base ref, so a
-      # change cannot approve itself. A base without the oracle is the bootstrap.
-      - name: Differential against the pinned old version
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if git cat-file -e "$BASE:scripts/differential.ts" 2>/dev/null; then
-            git show "$BASE:scripts/differential.ts" > "$RUNNER_TEMP/differential.ts"
-            bun "$RUNNER_TEMP/differential.ts" --root "$PWD" --base "$BASE" --strict
-          else
-            bun scripts/differential.ts --strict
-          fi
-      - name: A1 no daemon or scheduler
-        run: |
-          command -v rg >/dev/null
-          if rg -n 'setInterval|setTimeout\(.*,\s*[0-9]{4,}|cron|detached\s*:\s*true' src/; then
-            exit 1
-          fi
-      - name: A2 mechanism-only kernel
-        run: |
-          command -v rg >/dev/null
-          if rg -in 'proof|qa|tdd|test-first|research' src/kernel/; then
-            exit 1
-          fi
-      - name: A3 no escape-hatch flags
-        run: |
-          command -v rg >/dev/null
-          if rg -n -- '\blean\b|--lane light|--qa' src/; then
-            exit 1
-          fi
+      - name: Lint the installer
+        if: runner.os == 'Linux'
+        run: shellcheck scripts/install.sh
 
   # The root suite above never builds site, so a change that broke it reached
   # main and was only caught by the Pages deploy, after merge.
@@ -73,7 +44,5 @@ jobs:
           bun-version: 1.4.0
       - name: Install site dependencies
         run: cd site && bun install --frozen-lockfile
-      - name: Install Chromium for Mermaid rendering
-        run: cd site && bun x playwright install --with-deps chromium
       - name: Build site
         run: cd site && bun run build

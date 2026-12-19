@@ -1,10 +1,9 @@
 import { afterAll } from "bun:test";
-import { existsSync, mkdtempSync, realpathSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 
 const BIN = join(import.meta.dir, "..", "bin", "maestro.ts");
-const MIGRATE = join(import.meta.dir, "..", "scripts", "migrate.ts");
 const TMP = realpathSync(tmpdir());
 const made: string[] = [];
 
@@ -18,6 +17,11 @@ function underTmp(path: string): boolean {
 }
 
 export type Run = { code: number; out: string; err: string };
+
+/** Where the CLI's Trash is for a test HOME: the system's own place on macOS and Linux, a folder through MAESTRO_TRASH on Windows. */
+export function trashOf(home: string): string {
+  return process.platform === "linux" ? join(home, ".local", "share", "Trash", "files") : join(home, ".Trash");
+}
 
 /** Check commands that mean the same under sh and cmd.exe. */
 export const PRINT_CWD = 'bun -e "console.log(process.cwd())"';
@@ -35,6 +39,8 @@ export function git(cwd: string, ...args: string[]): string {
 export function initRepo(dir: string): string {
   mkdirSync(dir, { recursive: true });
   git(dir, "init", "-q", "-b", "main");
+  git(dir, "config", "user.name", "t");
+  git(dir, "config", "user.email", "t@t");
   writeFileSync(join(dir, ".gitignore"), ".maestro/\n");
   git(dir, "add", ".gitignore");
   git(dir, "commit", "-q", "-m", "init");
@@ -56,23 +62,22 @@ export function spawnArgs(args: string[], cwd: string, home: string, by = "teste
   return {
     cmd: ["bun", BIN, ...args],
     cwd,
-    env: { PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, TMPDIR: process.env.TMPDIR ?? TMP, MAESTRO_BY: by },
+    env: { PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, TMPDIR: process.env.TMPDIR ?? TMP, MAESTRO_BY: by, MAESTRO_OWNER: "Reina", ...(process.platform === "win32" ? { MAESTRO_TRASH: trashOf(home) } : {}) } as Record<string, string>,
   };
 }
 
-export function run(args: string[], cwd: string, home: string): Run {
+/** extra env entries replace the defaults; an undefined value removes one. */
+export function run(args: string[], cwd: string, home: string, extra: Record<string, string | undefined> = {}): Run {
   const s = spawnArgs(args, cwd, home);
-  const r = Bun.spawnSync(s.cmd, { cwd: s.cwd, env: s.env });
+  const env = { ...s.env };
+  for (const [k, v] of Object.entries(extra)) if (v === undefined) delete env[k];
+  else env[k] = v;
+  const r = Bun.spawnSync(s.cmd, { cwd: s.cwd, env });
   return { code: r.exitCode ?? -1, out: r.stdout.toString(), err: r.stderr.toString() };
 }
 
-/** Runs scripts/migrate.ts under the same guard; a store directory, given first, must be under the temp dir too. */
 export function migrate(args: string[], cwd: string, home: string): Run {
-  const target = args.find((a, i) => !a.startsWith("-") && args[i - 1] !== "--since");
-  if (target && (!existsSync(target) || !underTmp(target))) throw new Error(`refusing to migrate outside the temp dir: ${target}`);
-  const s = spawnArgs(args, cwd, home);
-  const r = Bun.spawnSync(["bun", MIGRATE, ...args], { cwd: s.cwd, env: s.env });
-  return { code: r.exitCode ?? -1, out: r.stdout.toString(), err: r.stderr.toString() };
+  return run(["migrate", ...args], cwd, home);
 }
 
 export function ok(r: Run): string {

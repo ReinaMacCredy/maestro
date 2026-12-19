@@ -1,9 +1,9 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, relative, isAbsolute, resolve } from "node:path";
-import { Fail, KINDS, ensureTopic, formatHeader, newId, parseHeader, slug, storeForTopic, titleOf, today, type Fields, type Store } from "./store.ts";
+import { Fail, KINDS, ensureTopic, formatHeader, newId, ownerName, parseHeader, slug, storeForTopic, titleOf, today, type Fields, type Store } from "./store.ts";
 import { hasTracker, replay, readLog, update } from "./tracker.ts";
 
-const DEFAULT_READER: Record<string, string> = { report: "Reina", decision: "Reina", prototype: "Reina", brief: "agent", investigation: "agent", tracker: "all", ref: "all" };
+const DEFAULT_READER: Record<string, string> = { report: "owner", decision: "owner", prototype: "owner", brief: "agent", investigation: "agent", tracker: "all", ref: "all" };
 
 export type NewArgs = {
   kind: string;
@@ -54,11 +54,11 @@ export function newFields(id: string, kind: string, topic: string, n: number | u
     id,
     kind,
     life: living ? "living" : "ephemeral",
-    reader: reader ?? DEFAULT_READER[kind]!,
+    reader: reader ?? (DEFAULT_READER[kind] === "owner" ? ownerName() : DEFAULT_READER[kind]!),
     serves: n === undefined ? topic : `${topic}#${n}`,
     status: living ? "open" : "waiting",
     created: today(),
-    ...(living ? { owner: owner ?? "Reina", refreshed: today() } : {}),
+    ...(living ? { owner: owner ?? ownerName(), refreshed: today() } : {}),
   };
 }
 
@@ -71,7 +71,7 @@ export function cmdNew(base: Store, a: NewArgs, by: string, cwd: string): string
     const id = newId(store);
     update(store, a.topic, by, (s) => {
       if (s) throw new Fail(`topic ${a.topic} already has a tracker`, `maestro show ${a.topic}`);
-      return [{ op: "open", id, title: a.title, goals: a.goal ?? [], owner: a.owner ?? "Reina" }];
+      return [{ op: "open", id, title: a.title, goals: a.goal ?? [], owner: a.owner ?? ownerName() }];
     }, true);
     return join(store.dir, "topic", a.topic, "tracker.md");
   }

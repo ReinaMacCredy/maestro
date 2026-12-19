@@ -11,42 +11,73 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-19
+
+A different tool under the same name. The SQLite maestro (0.131 and before)
+was built for agents that needed a method handed to them: work items, a
+review gate, session hooks, skills, recipes. This one keeps only the record:
+artifacts of work as plain files, and a tracker for work that spans
+sessions. There is no database, daemon, hook, skill or plugin. The README
+gives the measurement behind the change.
+
+Releases of this line are tagged without a `v` (`1.0.0`). The old
+`maestro update` follows `v*` tags and never crosses over; moving is the
+install line in the README, then `maestro migrate`.
+
+### Added
+
+- Artifacts: a markdown file, or a folder with `index.md`, whose header says
+  what it is (`tracker`, `ref`, `brief`, `report`, `decision`,
+  `prototype`, `investigation`), who reads it and what it serves.
+  `maestro new` creates one; `done`, `promote` and `refresh` end it or
+  keep it alive; `queue`, `show`, `search` and `sweep` are computed by
+  scanning the files.
+- Trackers: goals, rules, numbered items and a change log in an append-only
+  `tracker.log`, rendered to `tracker.md`. `maestro check` runs a command at
+  the checkout root and records its exit, commit and output; an item closes
+  with a check that passed at the current commit, or with a statement.
+- Two signals under an item: its check was never seen failing, or it failed
+  and then passed at the same commit with nothing changed in the tree.
+- `maestro overview`: one page of every store, built from the files.
+- `maestro pack` and `unpack`: a tracker's items carried to a machine that
+  does not have the store, and the answers applied back. `pack --to <name>`
+  encrypts for a machine's key; `maestro key`, `open` and `seal` are the
+  other half. `key new <name>` makes the one line a cloud environment needs.
+- `maestro migrate`: an old store written out as read-only markdown under
+  `.maestro/old/`, its open items of the last 30 days carried into a tracker,
+  and what the old install wired in moved to the Trash. It prints what it
+  would do unless `--apply`; the SQLite files are never touched.
+- The owner's name: `MAESTRO_OWNER`, then one line in `~/maestro/owner`, then
+  the login name.
+- Windows and Linux: `scripts/install.ps1`, the suite on all three systems
+  in CI, and ended artifacts in each system's own Trash (`~/.Trash`, the XDG
+  home trash, the Recycle Bin; `MAESTRO_TRASH` names a folder instead).
+
 ### Changed
 
-- `maestro work verdict` and `maestro work review` are retired (owner ruling
-  d937) and answer `RETIRED`. A verdict already recorded stays readable: the
-  `; reviewed PASS|FAIL|PARTIAL` label, the `verdict:` line of `maestro work
-  show` and the JSON fields are unchanged, and the store keeps its columns. A
-  parent held by a closed child that carries FAIL names `maestro work show`
-  instead of the retired verb.
-- `maestro install` wires no hooks and links no skills unless asked (owner
-  ruling d936: nothing of maestro loads into a session by default).
-  `maestro install --hooks` writes the `SessionStart` and `UserPromptSubmit`
-  hooks into the current repository, and `maestro install --skills` links
-  the skills into `~/.claude/skills` and `~/.codex/skills`. An install
-  without a flag leaves hooks and links an earlier install made.
-- No install writes hooks into the Hub any more, and `maestro doctor` there
-  no longer asks for them.
-- `maestro update` links no skill. It still refreshes the skill files in
-  `~/maestro/skills`, keeps existing links, and removes the link to a
-  retired skill.
-- `maestro doctor` reports a repository without hooks as healthy
-  (`hooks: off`). The one hook issue left is a settings file that runs a
-  hook script that is missing.
-- `maestro uninstall` removes the hook wiring only. `.maestro/config`, the
-  `.maestro/.gitignore` block and the repository's line in the Hub registry
-  stay; `maestro hub forget <path>` drops the registry line.
-- `maestro work done` takes `--check` several times and `--proof` beside it
-  (owner ruling d934). The checks run in order in the repository root; the
-  first that fails leaves the work open and records one failed note for the
-  attempt. When all pass, each is recorded with its command, exit code,
-  duration, commit and tree state, and the text is kept as the closer's
-  statement. `maestro work show` prints them under `checks (run by
-  maestro):` and `statement (the closer's own words):`, and `--json`
-  carries `checks` and `statement`. The label is still the check grade: a
-  stated check among the checks grades the close, another command reads
-  `check: not the stated one`. Closes recorded by earlier releases read as
-  before.
+- `scripts/install.sh` is rewritten and is the whole install and update
+  path: a checkout of the newest release in `~/.maestro/source` and a
+  `maestro` command in `~/.local/bin`. An old install found there stays
+  available as `maestro-legacy`.
+- A checkout that still follows `main` with the old updater gets a notice
+  and the install line instead of the old commands.
+
+### Removed
+
+- Everything of the SQLite maestro: `work`, `decision`, `topic`, `memory`,
+  `hub`, `install`, `update`, `doctor`, the session hooks, the MCP server,
+  the skills, the recipes, the plugin host. The changes made to it on
+  `main` after 0.131.0 were never released and are not part of any version.
+
+## [0.131.1] - 2026-12-19
+
+The last release of the old line, on the branch `legacy-0.131`.
+
+### Changed
+
+- `maestro update` ends with a notice that maestro 1.0 exists and how to
+  move to it. Nothing else changes, and nothing moves unless you run the
+  install line yourself.
 
 ## [0.131.0] - 2026-12-01
 

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { allStores, home, scanTopic, sizeOf, stamp, topicDir, topics, writeAtomic, type Store } from "./store.ts";
+import { allStores, home, ownerName, scanTopic, sizeOf, stamp, topicDir, topics, writeAtomic, type Store } from "./store.ts";
 import { readLog, replay } from "./tracker.ts";
 import { queueEntries, type QueueEntry } from "./read.ts";
 
@@ -82,7 +82,7 @@ export function overviewData(current: Store): Overview {
   const data: Overview = {
     computed: stamp(),
     stores: stores.length,
-    queue: queueEntries(stores, "Reina").map(queueRow),
+    queue: queueEntries(stores, ownerName()).map(queueRow),
     initiatives: [],
     references: [],
     storage: { scratch: { topics: 0, bytes: 0 }, unregistered: { topics: 0, bytes: 0 }, artifacts: { count: 0, bytes: 0 }, total: 0 },

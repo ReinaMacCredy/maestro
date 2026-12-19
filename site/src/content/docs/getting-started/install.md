@@ -1,76 +1,99 @@
 ---
 title: Install
-description: Install Maestro from source, verify it, update it, or remove repository wiring.
+description: Install and update maestro on macOS, Linux and Windows.
 ---
 
-## Install with one command
+Both installers need `git` and Bun 1.4 or newer, and both install the newest
+release. Run the same line again to update.
 
-Run this on a machine with Git and Bun:
-
-```sh
-curl -fsSL https://maestro.maccredyreina.me/install.sh | sh
-```
-
-The script clones the `main` branch into `~/.maestro/source`, runs the installer
-from that checkout, and leaves the source record that future updates follow.
-
-### Choose a source directory or branch
-
-Set `MAESTRO_SOURCE_DIR` to replace the default source checkout and
-`MAESTRO_REF` to replace the default `main` branch. The installer refuses an
-existing source directory that is not a Git checkout.
-
-## Install from a checkout
-
-From a Maestro checkout, run:
+## macOS and Linux
 
 ```sh
-bun bin/maestro.ts install
+curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.sh | sh
 ```
 
-Installation copies the runtime into `~/.maestro/runtime`, writes the shim at
-`~/.local/bin/maestro`, records the source in `~/.maestro/source.json`, and
-sets up the current repository's store. It also creates the Hub at `~/maestro`: a
-folder with the shared method `WORKFLOW.md`, the registry of repositories that
-`maestro brief` reads, and the seven managed skills under `~/maestro/skills`.
+The script keeps a checkout in `~/.maestro/source` and puts a `maestro`
+command in `~/.local/bin`. It ends with one line, in one of these forms:
 
-Nothing loads into an agent session by default. Two flags opt in:
+- a first install: `maestro <release> (<commit>) installed at <checkout>`
+- nothing new: `maestro <release> (<commit>) is up to date`
+- an update: `maestro <release>: <old commit> -> <new commit>`
+
+If `~/.local/bin` is not on your `PATH`, it also prints
+`maestro install: add <dir> to PATH to run maestro`.
+
+`install.sh --help` lists its options:
+
+```text
+usage: install.sh
+  Put a maestro checkout at the newest release and a maestro command on PATH.
+  Run it again to update. An older maestro (0.131 and before) stays as maestro-legacy.
+  MAESTRO_REPO        git URL to clone (default: the GitHub repository)
+  MAESTRO_REF         branch or tag to install instead of the newest release
+  MAESTRO_SOURCE_DIR  where the checkout lives (default: ~/.maestro/source)
+```
+
+## Windows
+
+In PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.ps1 | iex
+```
+
+This script installs with `bun add -g`. It reads `MAESTRO_REF` (a branch or
+tag instead of the newest release) and `MAESTRO_REPO`; `MAESTRO_SOURCE_DIR`
+applies only to the shell script. If Bun's global bin folder is not on your
+`PATH`, the script says so.
+
+## Tell maestro who you are
+
+Without this, maestro uses your login name as the owner, the person whose
+queue it shows. On macOS and Linux:
 
 ```sh
-maestro install --hooks    # session hooks in the current repository
-maestro install --skills   # skill links in ~/.claude/skills and ~/.codex/skills
+mkdir -p ~/maestro && echo "Ada" > ~/maestro/owner
 ```
 
-## Verify
+On Windows, the PowerShell installer prints the same step:
 
-Read the installed version and run the read-only diagnostic:
+```powershell
+New-Item -ItemType Directory -Force "$HOME\maestro" | Out-Null; Set-Content "$HOME\maestro\owner" "Ada"
+```
+
+`MAESTRO_OWNER`, when set, takes precedence over the file. See the
+[CLI reference](/reference/cli/#environment-variables).
+
+## Check it
 
 ```sh
-maestro version
-maestro doctor
+maestro help
 ```
 
-`maestro doctor` checks the shim, runtime stamp, recorded source, repository
-wiring, permissions, and store access. It exits zero when the report is
-healthy and names the repair command when the fix is mechanical.
+prints the whole reference, on one page. It is reproduced in the
+[CLI reference](/reference/cli/).
 
-## Update
+## Updating
 
-```sh
-maestro update
+Run the install line again. Maestro does not update itself:
+
+```text
+$ maestro update
+maestro: maestro does not update itself; run the install line again: curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.sh | sh
 ```
 
-Update fast-forwards the recorded source checkout and resynchronizes the
-runtime. It refuses a dirty, diverged, missing, detached, or unreachable source
-without partially updating the runtime.
+## If an older maestro is installed
 
-## Remove repository wiring
+The old `maestro update` of 0.131 and before does not bring you to 1.0; you
+stay on 0.131 until you run the install line. When the shell script finds the
+old install, it keeps it as `maestro-legacy`, leaves its stores untouched and
+prints:
 
-```sh
-maestro uninstall
+```text
+An older maestro was found. It still runs as maestro-legacy, and its stores are untouched.
+This maestro keeps plain files instead: work, decision, hooks and skills are gone.
+See what moving would do:  maestro migrate --all
+Then move:                 maestro migrate --all --apply
 ```
 
-Uninstall removes Maestro's hooks and their settings keys from the current
-repository. It does not delete repository data, `.maestro/config`, the
-machine runtime, the shim, the Hub, or the repository's line in the Hub
-registry. To drop that line, run `maestro hub forget <path>`.
+[Coming from 0.131](/guides/migrate/) says what `migrate` does.

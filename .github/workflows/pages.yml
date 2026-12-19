@@ -40,9 +40,6 @@ jobs:
       - name: Install site dependencies
         run: cd site && bun install --frozen-lockfile
 
-      - name: Install Chromium for Mermaid rendering
-        run: cd site && bun x playwright install --with-deps chromium
-
       - name: Build site
         run: cd site && bun run build
 

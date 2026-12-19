@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { Fail, RESERVED, ensureTopic, findArtifact, freeName, moveToTrash, newId, scanTopic, sizeOf, storeForTopic, titleOf, today, topicDir, writeArtifact, type Artifact, type Store } from "./store.ts";
+import { Fail, RESERVED, ensureTopic, findArtifact, freeName, moveToTrash, newId, ownerName, scanTopic, sizeOf, storeForTopic, titleOf, today, topicDir, writeArtifact, type Artifact, type Store } from "./store.ts";
 import { adopt, inside } from "./new.ts";
 import { head } from "./items.ts";
 import { hasTracker, update, type Body } from "./tracker.ts";
@@ -19,7 +19,7 @@ function keepAsRef(store: Store, src: string, destTopic: string, serves: string)
   const id = newId(store);
   const text = src.endsWith(".md") || src.endsWith(".txt") ? readFileSync(src, "utf8") : "";
   const title = titleOf(text) || basename(src);
-  adopt(src, ensureTopic(store, destTopic), { id, kind: "ref", life: "living", reader: "all", serves, status: "open", created: today(), owner: "Reina", refreshed: today() }, title);
+  adopt(src, ensureTopic(store, destTopic), { id, kind: "ref", life: "living", reader: "all", serves, status: "open", created: today(), owner: ownerName(), refreshed: today() }, title);
   return id;
 }
 
@@ -83,7 +83,7 @@ export function cmdClose(base: Store, topic: string, keep: string[], nothing: bo
 export function cmdPromote(store: Store, id: string, owner: string | undefined, by: string): string {
   const a = findArtifact(store, id);
   if (a.fields.life === "living") throw new Fail(`${id} is already living`, `maestro refresh ${id} "<what changed>"`);
-  Object.assign(a.fields, { life: "living", status: "open", owner: owner ?? "Reina", refreshed: today() });
+  Object.assign(a.fields, { life: "living", status: "open", owner: owner ?? ownerName(), refreshed: today() });
   writeArtifact(a);
   log(store, a.topic, by, { op: "artifact.promote", id });
   return a.file;

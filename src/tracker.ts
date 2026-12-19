@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { Fail, RESERVED, ensureTopic, formatHeader, newId, stamp, topicDir, writeAtomic, type Store } from "./store.ts";
+import { Fail, RESERVED, ensureTopic, formatHeader, newId, ownerName, stamp, topicDir, writeAtomic, type Store } from "./store.ts";
 
 export type Op = { t: string; by: string; op: string; [k: string]: unknown };
 export type Body = { op: string; [k: string]: unknown };
@@ -50,7 +50,7 @@ export function replay(topic: string, ops: Op[]): State | null {
     id: String(open.id),
     title: String(open.title),
     goals: (open.goals as string[]) ?? [],
-    owner: String(open.owner ?? "Reina"),
+    owner: String(open.owner ?? ownerName()),
     created: open.t.slice(0, 10),
     updated: ops.at(-1)!.t,
     rules: [],
@@ -108,7 +108,7 @@ export function update(store: Store, topic: string, by: string, build: (s: State
       appendFileSync(join(dir, "tracker.log"), JSON.stringify(op) + "\n");
       fresh.push(op);
     };
-    if (!ops.length && !opening) add({ op: "open", id: newId(store), title: topic, goals: [], owner: "Reina" });
+    if (!ops.length && !opening) add({ op: "open", id: newId(store), title: topic, goals: [], owner: ownerName() });
     for (const b of build(replay(topic, [...ops, ...fresh]))) add(b);
     const all = [...ops, ...fresh];
     const state = replay(topic, all)!;
@@ -154,9 +154,23 @@ function summary(o: Op): string {
       return `close${o.topic ? ` ${o.topic}` : ""}`;
     case "note":
       return `note: ${o.text}`;
+    case "pack":
+      return `pack ${o.id} of ${(o.items as number[]).map((n) => "#" + n).join(", ")}${o.to ? `, sealed for ${(o.to as string[]).join(", ")}` : ""}`;
     default:
       return o.op;
   }
+}
+
+/** What the log says about how far an item's check can be trusted; display only. */
+function signalOf(it: Item, ops: Op[]): string | null {
+  const checks = ops.filter((o) => o.op === "check" && Number(o.n) === it.n) as unknown as Check[];
+  const last = checks.at(-1);
+  const prev = checks.at(-2);
+  if (last && prev && last.exit === 0 && prev.exit !== 0 && last.commit && last.commit === prev.commit && last.dirty === false && prev.dirty === false)
+    return `failed, then passed at ${short(last.commit)} with nothing changed in the tree`;
+  const closed = ops.findLast((o) => o.op === "item.state" && Number(o.n) === it.n);
+  if (it.state === "done" && closed?.check && checks.every((c) => c.exit === 0)) return "closed on a check never seen failing";
+  return null;
 }
 
 export function render(s: State, ops: Op[]): string {
@@ -180,6 +194,8 @@ export function render(s: State, ops: Op[]): string {
     if (it.ask) out.push(`    ask: ${it.ask}`);
     if (it.notes.length) out.push(`    note: ${it.notes.at(-1)}`);
     if (it.check) out.push(`    check: ${checkLine(it.check)}`);
+    const signal = signalOf(it, ops);
+    if (signal) out.push(`    signal: ${signal}`);
   }
   out.push("", "## Log", "");
   for (const o of [...ops].reverse()) out.push(`- ${o.t} ${o.by}: ${summary(o)}`);

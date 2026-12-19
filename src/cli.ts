@@ -1,13 +1,14 @@
 import { parseArgs } from "node:util";
-import { Fail, realCwd, resolveStore, topicAt, topicSlug, who, type Store } from "./store.ts";
+import { Fail, INSTALL_LINE, ownerName, realCwd, resolveStore, topicAt, topicSlug, who, type Store } from "./store.ts";
 import { cmdNew } from "./new.ts";
 import { cmdCheck, cmdItem, cmdRule } from "./items.ts";
 import { cmdClose, cmdDone, cmdPromote, cmdRefresh } from "./end.ts";
 import { cmdQueue, cmdSearch, cmdShow, cmdSweep } from "./read.ts";
-import { cmdPack, cmdUnpack } from "./pack.ts";
+import { cmdOpen, cmdPack, cmdSeal, cmdUnpack } from "./pack.ts";
+import { cmdKey } from "./seal.ts";
 import { cmdOverview } from "./overview.ts";
 
-export const HELP = `maestro: artifacts of work done with agents, kept as plain files.
+export const help = (owner = ownerName()) => `maestro: artifacts of work done with agents, kept as plain files.
 
 An artifact is a markdown file (or a folder with index.md) whose header says
 what it is: id, kind, life, reader, serves, status. Lists are computed by
@@ -17,11 +18,11 @@ scanning; nothing else is a source.
   ephemeral: waiting until its reader has acted, then ended with done.
   living: has an owner and a refreshed date; tracker and ref always are.
 A tracker is one initiative: goals, rules, numbered items, a change log.
-An artifact whose reader is Reina is ended only on her word.
+An artifact whose reader is ${owner} is ended only on ${owner}'s word.
 
 Store: .maestro/ of the main checkout (worktrees share it); outside a
 repository, or with --home, ~/maestro. Topics live in <store>/topic/<slug>/;
-scratch/ in a topic is never read. Ended artifacts go to ~/.Trash.
+scratch/ in a topic is never read. Ended artifacts go to the Trash.
 
 Commands:
   maestro new <kind> "<title>" --topic <slug> [--for <n>] [--living]
@@ -42,21 +43,38 @@ Commands:
   maestro done <topic> --close (--keep <file>... | --nothing)
   maestro promote <id> [--owner <who>]
   maestro refresh <id> "<what changed>"
-  maestro queue [--reader <who>]      what waits on Reina (or <who>)
+  maestro queue [--reader <who>]      what waits on ${owner} (or <who>)
   maestro overview                    one page of every store: the queue,
                           initiatives, reference pages, storage; written to
                           ~/maestro/overview.html, opened from a terminal
   maestro show [<id>|<topic>]
   maestro search "<words>" [--limit <n>]
   maestro sweep [<topic>] [--all]     list what could go; moves nothing
-  maestro pack <topic> [--item <n>]... [--artifact <id>]... [--branch]
-                          one file carrying items to a machine without the
-                          store; --branch also commits it to .maestro-pack/
+  maestro pack <topic> [--item <n>]... [--artifact <id>]... [--to <name>]...
+      [--branch] [--plain]
+                          items carried to a machine without the store; --to
+                          encrypts them for that machine (.md.enc); --branch
+                          commits them to .maestro-pack/, with --to or --plain
   maestro unpack <file> | maestro unpack --branch [<ref>]
                           apply the Return block of a pack that came back
+  maestro key [add <name> <public key> | new <name>]   keys and recipients
+  maestro open <file.md.enc> | maestro seal <file.open.md>
+                          read a sealed pack; encrypt it back for its sender
+  maestro migrate [--apply] [--all] [--since YYYY-MM-DD]
+                          from an old install: its SQLite store into files,
+                          its hooks, skills and runtime to the Trash; prints
+                          what it would do unless --apply
 
 --topic may be left out inside a topic folder. Every command takes --home
 and --by <who> (default $MAESTRO_BY, else user@host).`;
+
+const AFTER_SWAP = `This is a different maestro now: it keeps plain files instead of a database.
+The commands work, decision and topic are gone, and so are hooks, skills and recipes.
+Your old stores are untouched.
+See what moving them would do:  maestro migrate --all
+Move them:                      maestro migrate --all --apply
+Later updates come from running the install line again:
+  ${INSTALL_LINE}`;
 
 type Opt = { type: "string" | "boolean"; multiple?: boolean };
 const S: Opt = { type: "string" };
@@ -75,8 +93,12 @@ const OPTIONS: Record<string, Record<string, Opt>> = {
   show: {},
   search: { limit: S },
   sweep: { all: B },
-  pack: { item: { type: "string", multiple: true }, artifact: { type: "string", multiple: true }, branch: B },
+  pack: { item: { type: "string", multiple: true }, artifact: { type: "string", multiple: true }, branch: B, to: { type: "string", multiple: true }, plain: B },
+  key: {},
+  open: {},
+  seal: {},
   unpack: { branch: B },
+  migrate: { apply: B, all: B, since: S },
 };
 
 export async function main(argv: string[]): Promise<number> {
@@ -87,7 +109,14 @@ export async function main(argv: string[]): Promise<number> {
     while (args[0] === "--home" || args[0] === "--by") lead.push(...args.splice(0, args[0] === "--by" ? 2 : 1));
     const [cmd, ...rest0] = args;
     const rest = [...rest0, ...lead];
-    if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") return out(HELP), 0;
+    if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") return out(help()), 0;
+    // hooks an old install left call `maestro hook record` on every prompt until migrate removes them, and a hook exit 2 blocks the prompt
+    if (cmd === "hook") return 0;
+    // an old install's `maestro update` swaps this code into its runtime, runs `update --after-swap` and shows its stdout only on exit 0
+    if (cmd === "update") {
+      if (rest0.length === 1 && rest0[0] === "--after-swap") return out(AFTER_SWAP), 0;
+      throw new Fail("maestro does not update itself", `run the install line again: ${INSTALL_LINE}`, 2);
+    }
     const spec = OPTIONS[cmd];
     if (!spec) throw new Fail(`unknown command "${cmd}"`, "maestro help", 2);
     let parsed;
@@ -98,7 +127,7 @@ export async function main(argv: string[]): Promise<number> {
     }
     const v = parsed.values as Record<string, string | boolean | string[] | undefined>;
     const p = parsed.positionals;
-    if (v.help) return out(HELP), 0;
+    if (v.help) return out(help()), 0;
     const cwd = realCwd();
     const store: Store = resolveStore(cwd, !!v.home);
     const by = who(v.by as string | undefined);
@@ -142,7 +171,7 @@ export async function main(argv: string[]): Promise<number> {
         out(cmdRefresh(store, p[0], p[1], by));
         return 0;
       case "queue":
-        out(cmdQueue(store, str("reader") ?? "Reina"));
+        out(cmdQueue(store, str("reader") ?? ownerName()));
         return 0;
       case "overview":
         out(cmdOverview(store));
@@ -161,9 +190,24 @@ export async function main(argv: string[]): Promise<number> {
         return 0;
       case "pack": {
         const raw = p[0] ?? topicAt(store, cwd);
-        if (!raw || p.length > 1) throw new Fail("pack takes one topic", "maestro pack <topic> [--item <n>]... [--artifact <id>]... [--branch]", 2);
-        out(cmdPack(store, topicSlug(raw), (v.item as string[] | undefined) ?? [], (v.artifact as string[] | undefined) ?? [], !!v.branch, by, cwd));
+        if (!raw || p.length > 1) throw new Fail("pack takes one topic", "maestro pack <topic> [--item <n>]... [--artifact <id>]... [--to <name>]... [--branch] [--plain]", 2);
+        const list = (k: string) => (v[k] as string[] | undefined) ?? [];
+        out(cmdPack(store, topicSlug(raw), { items: list("item"), artifacts: list("artifact"), branch: !!v.branch, to: list("to"), plain: !!v.plain }, by, cwd));
         return 0;
+      }
+      case "key":
+        out(cmdKey(p));
+        return 0;
+      case "open":
+      case "seal":
+        if (p.length !== 1) throw new Fail(`${cmd} takes one file`, cmd === "open" ? "maestro open <file.md.enc>" : "maestro seal <file.open.md>", 2);
+        out(cmd === "open" ? cmdOpen(p[0]!, cwd) : cmdSeal(p[0]!, cwd));
+        return 0;
+      case "migrate": {
+        if (p.length) throw new Fail("migrate takes no directory", "run maestro migrate inside the repository, with --home for ~/maestro, or with --all", 2);
+        // loaded here so that no other command loads bun:sqlite
+        const { cmdMigrate } = await import("./migrate.ts");
+        return cmdMigrate(store, { apply: !!v.apply, all: !!v.all, since: str("since") }, by, out);
       }
       case "unpack":
         if (p.length > 1) throw new Fail("unpack takes one pack file, or one ref with --branch", "maestro unpack <file> or maestro unpack --branch [<ref>]", 2);

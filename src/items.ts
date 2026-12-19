@@ -1,4 +1,4 @@
-import { Fail, git, storeForTopic, type Store } from "./store.ts";
+import { Fail, git, ownerName, storeForTopic, type Store } from "./store.ts";
 import { STATES, checkLine, readLog, replay, update, type Body, type Check, type State } from "./tracker.ts";
 import { join } from "node:path";
 
@@ -26,7 +26,7 @@ export function cmdItem(base: Store, topic: string, sub: string | undefined, res
     let n = 0;
     update(store, topic, by, (s) => {
       n = Math.max(0, ...s!.items.keys()) + 1;
-      return [{ op: "item.add", n, title, owner: o.owner ?? "Reina" }];
+      return [{ op: "item.add", n, title, owner: o.owner ?? ownerName() }];
     });
     return String(n);
   }
@@ -100,7 +100,10 @@ export async function cmdCheck(base: Store, topic: string, rawN: string | undefi
   const win = process.platform === "win32";
   const shell = win ? [process.env.ComSpec || "cmd.exe", "/d", "/s", "/c", `"${cmd}"`] : ["sh", "-c", cmd];
   const t0 = performance.now();
-  const proc = Bun.spawn(shell, { cwd: root, stdin: "inherit", stdout: "pipe", stderr: "pipe", windowsVerbatimArguments: win });
+  // this machine's private key stays with maestro: the command's output lands in tracker.log
+  const env = { ...process.env };
+  delete env.MAESTRO_KEY;
+  const proc = Bun.spawn(shell, { cwd: root, env, stdin: "inherit", stdout: "pipe", stderr: "pipe", windowsVerbatimArguments: win });
   const output: string[] = [];
   await Promise.all([pump(proc.stdout, process.stdout, output), pump(proc.stderr, process.stderr, output)]);
   const exit = await proc.exited;

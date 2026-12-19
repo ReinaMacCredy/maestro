@@ -1,15 +1,16 @@
 #!/bin/sh
 #   curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/install.sh | sh
-# Options and environment: install.sh --help
+# Installs maestro, and updates it when run again. Options and environment: install.sh --help
 set -eu
 
 case "${1:-}" in
   -h|--help)
     printf '%s\n' \
       'usage: install.sh' \
-      '  Clone the maestro source checkout and run its installer for the current repository.' \
+      '  Put a maestro checkout at the newest release and a maestro command on PATH.' \
+      '  Run it again to update. An older maestro (0.131 and before) stays as maestro-legacy.' \
       '  MAESTRO_REPO        git URL to clone (default: the GitHub repository)' \
-      '  MAESTRO_REF         branch to install and follow (default: main)' \
+      '  MAESTRO_REF         branch or tag to install instead of the newest release' \
       '  MAESTRO_SOURCE_DIR  where the checkout lives (default: ~/.maestro/source)'
     exit 0
     ;;
@@ -22,7 +23,8 @@ esac
 
 REPO="${MAESTRO_REPO:-https://github.com/ReinaMacCredy/maestro.git}"
 SOURCE="${MAESTRO_SOURCE_DIR:-$HOME/.maestro/source}"
-PINNED_BRANCH="maestro-release"
+BIN="$HOME/.local/bin"
+BRANCH="maestro-release"
 
 fail() {
   printf 'maestro install: %s\n' "$1" >&2
@@ -33,70 +35,93 @@ command -v git >/dev/null 2>&1 || fail "git is required."
 command -v bun >/dev/null 2>&1 || fail "bun is required: curl -fsSL https://bun.sh/install | bash"
 MIN_BUN="1.4.0"
 BUN_VERSION="$(bun --version 2>/dev/null | tr -d '[:space:]')"
-bun_at_least() {
-  printf '%s\n%s\n' "$1" "$2" | awk -F. 'NR==1{a=$1*1000000+$2*1000+$3} NR==2{b=$1*1000000+$2*1000+$3} END{exit !(b>=a)}'
-}
-bun_at_least "$MIN_BUN" "$BUN_VERSION" || fail "bun $BUN_VERSION is too old; maestro needs bun >= $MIN_BUN: curl -fsSL https://bun.sh/install | bash"
+printf '%s\n%s\n' "$MIN_BUN" "$BUN_VERSION" |
+  awk -F. 'NR==1{a=$1*1000000+$2*1000+$3} NR==2{b=$1*1000000+$2*1000+$3} END{exit !(b>=a)}' ||
+  fail "bun $BUN_VERSION is too old; maestro needs bun >= $MIN_BUN: curl -fsSL https://bun.sh/install | bash"
 
-# Pick the newest release by version, not by string order: v0.9.0 sorts above
-# v0.10.0 lexicographically, and sort -V is not portable to every /bin/sh host.
-newest_release_tag() {
-  git ls-remote --tags --refs "$REPO" 2>/dev/null |
-    sed 's#.*refs/tags/##' |
-    awk -F. '/^v[0-9]+\.[0-9]+\.[0-9]+$/ {
-      value = substr($1, 2) * 1000000 + $2 * 1000 + $3
+# Releases of this maestro are tagged 1.2.3. The v0.x tags belong to the old
+# SQLite maestro, whose updater follows only those, so its users stay where
+# they are until they run this script. Version order, not string order.
+newest_release() {
+  git -C "$SOURCE" tag --list |
+    awk -F. '/^[0-9]+\.[0-9]+\.[0-9]+$/ {
+      value = $1 * 1000000 + $2 * 1000 + $3
       if (value > best) { best = value; tag = $0 }
     } END { if (tag != "") print tag }'
 }
 
-# An adopter gets a release, not whatever landed on main minutes ago. An
-# explicit MAESTRO_REF is the development escape hatch and takes the ordinary
-# branch path; a repository with no release tags falls back to main so a fork or
-# a fresh mirror still installs.
-REF="${MAESTRO_REF:-}"
-PINNED=""
-if [ -z "$REF" ]; then
-  REF="$(newest_release_tag)"
-  if [ -n "$REF" ]; then
-    PINNED=1
-  else
-    REF="main"
-    printf 'maestro install: %s publishes no release tags; installing %s\n' "$REPO" "$REF"
-  fi
-fi
-
+FRESH=""
 if [ -d "$SOURCE/.git" ]; then
-  printf 'maestro install: fast-forwarding the source checkout at %s\n' "$SOURCE"
-  if [ "$(git -C "$SOURCE" symbolic-ref --quiet --short HEAD 2>/dev/null)" = "$PINNED_BRANCH" ]; then
-    # A pinned checkout follows the tag line, not a branch tip, and it has no
-    # upstream to pull from.
-    NEXT="${MAESTRO_REF:-$(newest_release_tag)}"
-    [ -n "$NEXT" ] || fail "$REPO publishes no release tags; set MAESTRO_REF to install anyway."
-    git -C "$SOURCE" fetch --quiet --tags origin ||
-      fail "cannot fetch tags for the checkout at $SOURCE; fix remote connectivity and retry."
-    git -C "$SOURCE" merge --ff-only --quiet "$NEXT" ||
-      fail "the pinned checkout at $SOURCE cannot fast-forward to $NEXT; resolve it or set MAESTRO_SOURCE_DIR."
-  else
-    git -C "$SOURCE" pull --ff-only --quiet || fail "the checkout at $SOURCE cannot fast-forward; resolve it or set MAESTRO_SOURCE_DIR."
-  fi
+  git -C "$SOURCE" fetch --quiet --tags origin || fail "cannot fetch $REPO into $SOURCE; fix the network or the remote and retry."
 elif [ -e "$SOURCE" ]; then
   fail "$SOURCE exists and is not a git checkout; set MAESTRO_SOURCE_DIR."
 else
   mkdir -p "$(dirname "$SOURCE")"
-  printf 'maestro install: cloning %s (%s) into %s\n' "$REPO" "$REF" "$SOURCE"
-  if [ -n "$PINNED" ]; then
-    # Land the tag on a branch rather than a detached HEAD: maestro update
-    # refuses a detached source, so pinning must not cost the update path.
-    git clone --quiet "$REPO" "$SOURCE"
-    git -C "$SOURCE" checkout --quiet -b "$PINNED_BRANCH" "$REF"
-  else
-    git clone --quiet --branch "$REF" "$REPO" "$SOURCE"
-  fi
+  git clone --quiet --no-checkout "$REPO" "$SOURCE" || fail "cannot clone $REPO."
+  FRESH=1
 fi
 
-bun "$SOURCE/bin/maestro.ts" install
+REF="${MAESTRO_REF:-$(newest_release)}"
+if [ -z "$REF" ]; then
+  REF="main"
+  printf 'maestro install: %s publishes no release yet; installing %s\n' "$REPO" "$REF"
+fi
+if git -C "$SOURCE" rev-parse --verify --quiet "refs/remotes/origin/$REF" >/dev/null; then
+  TARGET="origin/$REF"
+else
+  TARGET="$REF"
+fi
+git -C "$SOURCE" rev-parse --verify --quiet "$TARGET^{commit}" >/dev/null || fail "$REPO has no branch or tag named $REF."
+
+if [ -n "$FRESH" ]; then
+  git -C "$SOURCE" checkout --quiet -B "$BRANCH" "$TARGET"
+else
+  OLD="$(git -C "$SOURCE" rev-parse --short=8 HEAD)"
+  if ! git -C "$SOURCE" merge --ff-only --quiet "$TARGET" 2>/dev/null; then
+    # A checkout the old updater left on a v0.x release is not an ancestor of
+    # this line. Moving the branch loses nothing when the tree is clean and its
+    # commit is one the remote publishes under a tag or a branch.
+    [ -z "$(git -C "$SOURCE" status --porcelain)" ] &&
+      [ -n "$(git -C "$SOURCE" tag --contains HEAD; git -C "$SOURCE" branch -r --contains HEAD)" ] ||
+      fail "the checkout at $SOURCE has changes of its own and cannot move to $REF; resolve it or set MAESTRO_SOURCE_DIR."
+    git -C "$SOURCE" checkout --quiet -B "$BRANCH" "$TARGET" || fail "cannot check out $REF in $SOURCE."
+  fi
+fi
+NEW="$(git -C "$SOURCE" rev-parse --short=8 HEAD)"
+[ "$NEW" = "$(git -C "$SOURCE" rev-parse --short=8 "$TARGET^{commit}")" ] || REF="$REF, with the checkout ahead of it"
+
+mkdir -p "$BIN"
+SHIM="$BIN/maestro"
+LEGACY=""
+if [ -f "$SHIM" ] && [ -d "$HOME/.maestro/runtime/src/kernel" ] && grep -q '\.maestro/runtime' "$SHIM"; then
+  # The shim of 0.131 and before runs the copy in ~/.maestro/runtime (src/kernel
+  # is the old code; an old update from a branch checkout leaves this maestro
+  # there instead). Keep the old one reachable: its stores are still in SQLite
+  # until maestro migrate has run.
+  [ -e "$BIN/maestro-legacy" ] || cp "$SHIM" "$BIN/maestro-legacy"
+  LEGACY=1
+fi
+quoted="$(printf '%s' "$SOURCE/bin/maestro.ts" | sed "s/'/'\\\\''/g")"
+printf '#!/bin/sh\nexec bun '"'"'%s'"'"' "$@"\n' "$quoted" > "$SHIM.tmp"
+chmod +x "$SHIM.tmp"
+mv "$SHIM.tmp" "$SHIM"
+
+if [ -n "$FRESH" ] || [ -n "$LEGACY" ]; then
+  printf 'maestro %s (%s) installed at %s\n' "$REF" "$NEW" "$SOURCE"
+elif [ "$OLD" = "$NEW" ]; then
+  printf 'maestro %s (%s) is up to date\n' "$REF" "$NEW"
+else
+  printf 'maestro %s: %s -> %s\n' "$REF" "$OLD" "$NEW"
+fi
+if [ -n "$LEGACY" ]; then
+  printf '%s\n' \
+    'An older maestro was found. It still runs as maestro-legacy, and its stores are untouched.' \
+    'This maestro keeps plain files instead: work, decision, hooks and skills are gone.' \
+    'See what moving would do:  maestro migrate --all' \
+    'Then move:                 maestro migrate --all --apply'
+fi
 
 case ":$PATH:" in
-  *":$HOME/.local/bin:"*) ;;
-  *) printf 'maestro install: add %s to PATH to run maestro\n' "$HOME/.local/bin" ;;
+  *":$BIN:"*) ;;
+  *) printf 'maestro install: add %s to PATH to run maestro\n' "$BIN" ;;
 esac
