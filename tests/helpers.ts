@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 
 const BIN = join(import.meta.dir, "..", "bin", "maestro.ts");
-const TMP = realpathSync(tmpdir());
+// .native expands a Windows 8.3 name (RUNNER~1) to the long path the CLI prints; the plain call keeps it
+const TMP = realpathSync.native(tmpdir());
 const made: string[] = [];
 
 afterAll(() => {
@@ -12,7 +13,7 @@ afterAll(() => {
 });
 
 function underTmp(path: string): boolean {
-  const real = realpathSync(path);
+  const real = realpathSync.native(path);
   return real.startsWith(TMP + sep) && !real.includes(sep + "Code" + sep + "maestro");
 }
 
@@ -44,12 +45,12 @@ export function initRepo(dir: string): string {
   writeFileSync(join(dir, ".gitignore"), ".maestro/\n");
   git(dir, "add", ".gitignore");
   git(dir, "commit", "-q", "-m", "init");
-  return realpathSync(dir);
+  return realpathSync.native(dir);
 }
 
 /** A temp root holding a HOME and one git repository with a commit. */
 export function fixture(): Fixture {
-  const root = realpathSync(mkdtempSync(join(TMP, "maestro-test-")));
+  const root = realpathSync.native(mkdtempSync(join(TMP, "maestro-test-")));
   made.push(root);
   const home = join(root, "home");
   mkdirSync(home);
