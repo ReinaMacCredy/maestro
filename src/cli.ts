@@ -85,7 +85,7 @@ const OPTIONS: Record<string, Record<string, Opt>> = {
   item: { topic: S, owner: S, statement: S, ask: S, answer: S },
   rule: { topic: S },
   check: { topic: S },
-  done: { keep: { type: "string", multiple: true }, nothing: B, close: B },
+  done: { keep: { type: "string", multiple: true }, nothing: B, close: B, said: S },
   promote: { owner: S },
   refresh: {},
   queue: { reader: S },
@@ -179,7 +179,7 @@ export async function main(argv: string[]): Promise<number> {
         if (keep.length && v.nothing) throw new Fail("--keep and --nothing exclude each other", `maestro done ${target} --keep <file>... or --nothing`, 2);
         if (v.close) out(cmdClose(store, topicSlug(target), keep, !!v.nothing, by, cwd));
         else if (!/^a\d{6}-/.test(target)) throw new Fail(`${target} is not an artifact id`, `maestro done ${target} --close --nothing ends the topic`, 2);
-        else out(cmdDone(store, target, keep, !!v.nothing, by, cwd));
+        else out(cmdDone(store, target, keep, !!v.nothing, by, cwd, str("said")));
         return 0;
       }
       case "promote":

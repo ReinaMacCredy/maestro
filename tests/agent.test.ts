@@ -67,3 +67,23 @@ test("close protects unfinished work and every live ephemeral artifact", () => {
   expect(close().code).toBe(1);
   expect(existsSync(file) && existsSync(tracker)).toBe(true);
 }, 30000);
+
+test("owner consent is required case-insensitively and recorded verbatim", () => {
+  const { cli, topic, log } = setup();
+  const file = ok(topic("new", "report", "Review", "--reader", "REINA"));
+  const id = idOf(file);
+  const before = read(log);
+  for (const flags of [[], ["--said", " "]]) {
+    const r = cli("done", id, "--nothing", ...flags);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("ask Reina");
+    expect(read(log)).toBe(before);
+    expect(existsSync(file)).toBe(true);
+  }
+  ok(cli("done", id, "--nothing", "--said", "read it"));
+  expect(logLines(log).at(-1)).toMatchObject({ op: "artifact.done", said: "read it" });
+});
+
+test("generated tracker warns about overwrites below the title", () => {
+  expect(read(setup().tracker)).toMatch(/# Trial\nGenerated from tracker.log.*overwritten.*maestro item, rule and check/);
+});

@@ -42,7 +42,7 @@ test("walk 1: loose work, a report with captures and a sub-agent report end in c
   expect(refused.err).toMatch(/^maestro: .*--nothing/);
   expect(existsSync(report)).toBe(true);
 
-  expect(run(["done", id, "--nothing"], repo, home).code).toBe(0);
+  expect(run(["done", id, "--nothing", "--said", "read"], repo, home).code).toBe(0);
   expect(run(["done", subId, "--nothing"], repo, home).code).toBe(0);
   expect(existsSync(dirname(report))).toBe(false);
   expect(existsSync(sub)).toBe(false);

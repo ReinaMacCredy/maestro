@@ -30,11 +30,14 @@ function resolveKeep(raw: string, within: string, cwd: string): string {
   return realpathSync(found);
 }
 
-export function cmdDone(store: Store, id: string, keep: string[], nothing: boolean, by: string, cwd: string): string {
+export function cmdDone(store: Store, id: string, keep: string[], nothing: boolean, by: string, cwd: string, said?: string): string {
   const a = findArtifact(store, id);
   if (a.fields.life !== "ephemeral")
     throw new Fail(`${id} is living; done ends ephemeral artifacts`, `a living artifact goes when its topic closes: maestro done ${a.topic} --close --nothing`);
   if (!keep.length && !nothing) throw new Fail(`say what to keep from ${id}`, `maestro done ${id} --keep <file>... or maestro done ${id} --nothing`);
+  const owner = ownerName();
+  if (a.fields.reader?.toLowerCase() === owner.toLowerCase() && !said?.trim())
+    throw new Fail(`ask ${owner} first`, `maestro done ${id} --nothing --said "<their words>"`);
   const promote = `maestro promote ${id} keeps the whole artifact as a living one`;
   const sources = keep.map((k) => {
     const p = resolveKeep(k, a.folder ? a.root : dirname(a.root), cwd);
@@ -45,7 +48,7 @@ export function cmdDone(store: Store, id: string, keep: string[], nothing: boole
   });
   const size = sizeOf(a.root);
   const kept = sources.map((p) => keepAsRef(store, p, a.topic, a.fields.serves ?? a.topic));
-  log(store, a.topic, by, { op: "artifact.done", id, kind: a.fields.kind, title: a.title, topic: a.topic, files: size.files, bytes: size.bytes, commit: head(store.checkout), kept });
+  log(store, a.topic, by, { op: "artifact.done", id, kind: a.fields.kind, title: a.title, topic: a.topic, files: size.files, bytes: size.bytes, commit: head(store.checkout), kept, said });
   return [moveToTrash(a.root), ...kept].join("\n");
 }
 

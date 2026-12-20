@@ -147,7 +147,7 @@ test("done --keep turns a file of a folder artifact into a living ref; keeping a
   writeFileSync(join(dirname(p), "demo.html"), "<html>");
   writeFileSync(join(dirname(p), "notes.md"), "# keep me\nfacts\n");
   expect(run(["done", id, "--keep", "demo.html", "--nothing"], repo, home).code).toBe(2);
-  ok(run(["done", id, "--keep", "demo.html", "--keep", "notes.md"], repo, home));
+  ok(run(["done", id, "--keep", "demo.html", "--keep", "notes.md", "--said", "keep these"], repo, home));
   expect(existsSync(dirname(p))).toBe(false);
   const log = logLines(join(repo, ".maestro", "topic", "common", "tracker.log"));
   const done = log.find((l) => l.op === "artifact.done")!;
@@ -166,7 +166,7 @@ test("done --keep turns a file of a folder artifact into a living ref; keeping a
   expect(read(join(topic, `${kept[0]}-demo-html`, "demo.html"))).toBe("<html>");
 
   const single = ok(run(["new", "report", "one file", "--topic", "tabs"], repo, home));
-  const r = run(["done", idOf(single), "--keep", single], repo, home);
+  const r = run(["done", idOf(single), "--keep", single, "--said", "keep it"], repo, home);
   expect(r.code).toBe(1);
   expect(r.err).toContain(`maestro promote ${idOf(single)}`);
 });
@@ -180,7 +180,7 @@ test("done --close refuses while artifacts wait, then archives the tracker to ol
   const refused = run(["done", "short", "--close", "--nothing"], repo, home);
   expect(refused.code).toBe(1);
   expect(refused.err).toContain(idOf(p));
-  ok(run(["done", idOf(p), "--nothing"], repo, home));
+  ok(run(["done", idOf(p), "--nothing", "--said", "read"], repo, home));
   ok(run(["done", "short", "--close", "--nothing"], repo, home));
   const old = join(repo, ".maestro", "old", "short");
   expect(logLines(join(old, "tracker.log")).at(-1)).toMatchObject({ op: "close" });
@@ -246,7 +246,7 @@ test.skipIf(process.platform !== "win32" || !process.env.CI)("on Windows without
   const { home, repo } = fixture();
   const p = ok(run(["new", "report", "recycle me", "--topic", "bin"], repo, home));
   const system = Object.fromEntries(["SystemRoot", "windir", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "PSModulePath"].map((k) => [k, process.env[k]]));
-  const r = run(["done", idOf(p), "--nothing"], repo, home, { ...system, MAESTRO_TRASH: undefined });
+  const r = run(["done", idOf(p), "--nothing", "--said", "read"], repo, home, { ...system, MAESTRO_TRASH: undefined });
   expect(r.err).toBe("");
   expect(r.out).toContain("Recycle Bin: ");
   expect(existsSync(p)).toBe(false);

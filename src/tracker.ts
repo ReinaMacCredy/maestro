@@ -145,7 +145,7 @@ function summary(o: Op): string {
     case "artifact.new":
       return `artifact.new ${o.id} ${o.kind} ${q(o.title)}${o.for ? ` for #${o.for}` : ""}`;
     case "artifact.done":
-      return `artifact.done ${o.id} ${o.kind} ${q(o.title)} from ${o.topic}, ${o.files} file${o.files === 1 ? "" : "s"}${(o.kept as string[]).length ? `, kept ${(o.kept as string[]).join(" ")}` : ""}`;
+      return `artifact.done ${o.id} ${o.kind} ${q(o.title)} from ${o.topic}, ${o.files} file${o.files === 1 ? "" : "s"}${(o.kept as string[]).length ? `, kept ${(o.kept as string[]).join(" ")}` : ""}${o.said ? `, said ${q(o.said)}` : ""}`;
     case "artifact.promote":
       return `artifact.promote ${o.id}`;
     case "refresh":
@@ -185,7 +185,7 @@ export function render(s: State, ops: Op[]): string {
     owner: s.owner,
     refreshed: s.updated.slice(0, 10),
   });
-  const out = [header + `# ${s.title}`, "", "## Goals", ""];
+  const out = [header + `# ${s.title}`, "Generated from tracker.log. Edits here are overwritten. Change it with maestro item, rule and check.", "", "## Goals", ""];
   out.push(...(s.goals.length ? s.goals.map((g) => `- ${g}`) : ["(none)"]), "", "## Rules", "");
   out.push(...(s.rules.length ? s.rules.map((r, i) => `R${i + 1}. ${r}`) : ["(none)"]), "", "## Items", "");
   if (!s.items.size) out.push("(none)");

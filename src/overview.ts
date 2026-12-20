@@ -46,7 +46,7 @@ function quote(s: string): string {
 function command(e: QueueEntry): string {
   const home = e.store.owner ? "" : " --home";
   const args =
-    e.artifact ? `done ${e.artifact.id} --nothing${home}`
+    e.artifact ? `done ${e.artifact.id} --nothing${home} --said ${quote("read on the overview page")}`
     : e.type === "answer" ? `item state ${e.item} ${e.resume} --topic ${e.topic}${home} --answer ""`
     : `show ${e.topic}${home}`;
   return `${e.store.owner ? `cd ${quote(e.store.owner)} && ` : ""}maestro ${args}`;

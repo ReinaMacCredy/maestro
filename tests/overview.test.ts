@@ -67,9 +67,10 @@ test("overview writes ~/maestro/overview.html with every section computed from t
   for (const e of data.queue) expect(e.since).toMatch(ISO);
   const tracker = join(repo, ".maestro", "topic", "rebuild", "tracker.md");
 
-  expect(by("decide")).toEqual({ type: "decide", title: TRICKY, store: "repo", topic: "rebuild", item: 4, id: idOf(decide), since: expect.any(String), path: decide, command: `cd ${repo} && maestro done ${idOf(decide)} --nothing` });
+  const said = process.platform === "win32" ? '"read on the overview page"' : "'read on the overview page'";
+  expect(by("decide")).toEqual({ type: "decide", title: TRICKY, store: "repo", topic: "rebuild", item: 4, id: idOf(decide), since: expect.any(String), path: decide, command: `cd ${repo} && maestro done ${idOf(decide)} --nothing --said ${said}` });
   expect(by("try")).toMatchObject({ title: "faux tabs", store: "repo", topic: "ui", id: idOf(tryIt), path: tryIt, attachments: { files: 1, bytes: 11 } });
-  expect(by("read")).toEqual({ type: "read", title: "tab flicker trên Windows", store: "home", topic: "misc", id: idOf(readIt), since: expect.any(String), path: readIt, attachments: { files: 1, bytes: 4 }, command: `maestro done ${idOf(readIt)} --nothing --home` });
+  expect(by("read")).toEqual({ type: "read", title: "tab flicker trên Windows", store: "home", topic: "misc", id: idOf(readIt), since: expect.any(String), path: readIt, attachments: { files: 1, bytes: 4 }, command: `maestro done ${idOf(readIt)} --nothing --home --said ${said}` });
   expect(by("answer")).toEqual({ type: "answer", title: "PC or cloud first?", store: "repo", topic: "rebuild", item: 2, since: expect.any(String), path: tracker, askedBy: "tester", command: `cd ${repo} && maestro item state 2 doing --topic rebuild --answer ""` });
   expect(by("red")).toEqual({ type: "red", title: "core slice", store: "repo", topic: "rebuild", item: 1, since: expect.any(String), path: tracker, exit: 3, commit: git(repo, "rev-parse", "HEAD"), dirty: false, tail: ["</script> $& tail"], command: `cd ${repo} && maestro show rebuild` });
   const log = read(join(repo, ".maestro", "topic", "rebuild", "tracker.log")).trim().split("\n").map((l) => JSON.parse(l));
