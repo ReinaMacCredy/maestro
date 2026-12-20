@@ -85,6 +85,22 @@ async function pump(stream: ReadableStream<Uint8Array>, out: NodeJS.WriteStream,
   }
 }
 
+function hasPipe(cmd: string, win: boolean): boolean {
+  let quote = "";
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i]!;
+    if (win ? !quote && c === "^" : quote !== "'" && c === "\\") i++;
+    else if (quote) {
+      if (c === quote) quote = "";
+    } else if (c === '"' || (!win && c === "'")) quote = c;
+    else if (c === "|") {
+      if (cmd[i + 1] !== "|") return true;
+      i++;
+    }
+  }
+  return false;
+}
+
 export async function cmdCheck(base: Store, topic: string, rawN: string | undefined, cmd: string | undefined, by: string, cwd: string): Promise<number> {
   const store = storeForTopic(base, topic);
   const n = itemNumber(rawN, `maestro check <n> "<command>" --topic ${topic}`);
@@ -98,7 +114,10 @@ export async function cmdCheck(base: Store, topic: string, rawN: string | undefi
   const dirty = store.checkout ? (git(root, "status", "--porcelain") ?? "") !== "" : null;
   // the way Node runs shell: true on Windows: cmd.exe strips the outer quotes itself, so Bun must not escape inner ones
   const win = process.platform === "win32";
-  const shell = win ? [process.env.ComSpec || "cmd.exe", "/d", "/s", "/c", `"${cmd}"`] : ["sh", "-c", cmd];
+  const bash = !win && Bun.which("bash");
+  if (!bash && hasPipe(cmd, win))
+    process.stderr.write("maestro: no pipefail available. The recorded exit code is that of the last command only.\n");
+  const shell = win ? [process.env.ComSpec || "cmd.exe", "/d", "/s", "/c", `"${cmd}"`] : bash ? [bash, "-o", "pipefail", "-c", cmd] : ["sh", "-c", cmd];
   const t0 = performance.now();
   // this machine's private key stays with maestro: the command's output lands in tracker.log
   const env = { ...process.env };

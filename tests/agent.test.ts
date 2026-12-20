@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync, utimesSync } from "node:fs";
+import { existsSync, symlinkSync, mkdirSync, writeFileSync, utimesSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fixture, run, ok, read, idOf, logLines, FAIL_3 } from "./helpers.ts";
 
@@ -28,4 +28,23 @@ test("surplus words fail before a command runs or writes", () => {
     expect(cli(...args).code).toBe(2);
   expect(read(log)).toBe(before);
   expect(existsSync(file)).toBe(true);
+});
+
+test("check records pipeline failures and warns only for a real pipeline without bash", () => {
+  const { topic, log, repo, home } = setup();
+  const win = process.platform === "win32";
+  const command = win ? 'bun -e "process.exit(3)" | bun --version' : "false | tail -5";
+  const r = topic("check", "1", command);
+  if (!win && Bun.which("bash")) {
+    expect(r.code).toBe(1);
+    expect(logLines(log).at(-1)!.exit).toBe(1);
+    expect(r.err).not.toContain("last command");
+  } else expect(r.err).toContain("last command");
+  if (!win) {
+    for (const tool of ["sh", "git", "bun"]) symlinkSync(Bun.which(tool)!, join(home, tool));
+    const check = (cmd: string) => run(["check", "1", cmd, "--topic", "t"], repo, home, { PATH: home });
+    expect(check("false | true").err.match(/last command/g)).toHaveLength(1);
+    expect(ok(check('echo "|" || echo foo'))).toBe("|");
+    expect(check("echo '|' || echo foo").err).not.toContain("last command");
+  }
 });
