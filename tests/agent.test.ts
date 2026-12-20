@@ -48,3 +48,22 @@ test("check records pipeline failures and warns only for a real pipeline without
     expect(check("echo '|' || echo foo").err).not.toContain("last command");
   }
 });
+
+test("close protects unfinished work and every live ephemeral artifact", () => {
+  const { topic, cli, log, tracker } = setup();
+  const close = () => cli("done", "t", "--close", "--nothing");
+  for (let n = 2; n <= 6; n++) ok(topic("item", "add", "Task " + n));
+  ok(topic("item", "state", "2", "doing"));
+  ok(topic("item", "state", "3", "waiting"));
+  const before = read(log);
+  const r = close();
+  expect(r.code).toBe(1);
+  for (const word of ["6", "First", "Task 2", "Task 3", "Task 5", "item state", "done", "dropped"]) expect(r.err).toContain(word);
+  expect(r.err).not.toContain("Task 6");
+  expect(read(log)).toBe(before);
+  for (let n = 1; n <= 6; n++) ok(topic("item", "state", String(n), "dropped"));
+  const file = ok(topic("new", "report", "Pending"));
+  writeFileSync(file, read(file).replace("status: waiting", "status: ready"));
+  expect(close().code).toBe(1);
+  expect(existsSync(file) && existsSync(tracker)).toBe(true);
+}, 30000);

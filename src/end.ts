@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { Fail, RESERVED, ensureTopic, findArtifact, freeName, moveToTrash, newId, ownerName, scanTopic, sizeOf, storeForTopic, titleOf, today, topicDir, writeArtifact, type Artifact, type Store } from "./store.ts";
 import { adopt, inside } from "./new.ts";
 import { head } from "./items.ts";
-import { hasTracker, update, type Body } from "./tracker.ts";
+import { hasTracker, readLog, replay, update, type Body } from "./tracker.ts";
 
 /** The topic's own log, else the store's catch-all: common in a repository, machine in the home store. */
 function logTopic(store: Store, topic: string): string {
@@ -54,9 +54,14 @@ export function cmdClose(base: Store, topic: string, keep: string[], nothing: bo
   const dir = topicDir(store, topic);
   if (!existsSync(dir)) throw new Fail(`no topic ${topic} in ${store.dir}`, "maestro show");
   if (!keep.length && !nothing) throw new Fail(`say what to keep from ${topic}`, `maestro done ${topic} --close --keep <file>... or --nothing`);
-  const waiting = scanTopic(store, topic).artifacts.filter((a) => a.fields.status === "waiting");
+  const tracker = replay(topic, readLog(dir));
+  const active = [...(tracker?.items.values() ?? [])].filter((it) => it.state !== "done" && it.state !== "dropped");
+  if (active.length)
+    throw new Fail(`topic ${topic} has ${active.length} unfinished items: ${active.slice(0, 5).map((it) => `#${it.n} ${it.state} ${it.title}`).join(", ")}`,
+      `maestro item state <n> done --topic ${topic} or maestro item state <n> dropped --topic ${topic}`);
+  const waiting = scanTopic(store, topic).artifacts.filter((a) => a.fields.life === "ephemeral");
   if (waiting.length)
-    throw new Fail(`topic ${topic} still has waiting artifacts: ${waiting.map((a) => `${a.id} ${a.title}`).join(", ")}`, `maestro done <id> --nothing for each once read, then close again`);
+    throw new Fail(`topic ${topic} still has live ephemeral artifacts: ${waiting.map((a) => `${a.id} ${a.title}`).join(", ")}`, `maestro done <id> --nothing for each once read, then close again`);
   const real = realpathSync(dir);
   const sources = keep.map((k) => {
     const p = resolveKeep(k, dir, cwd);
