@@ -11,6 +11,17 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 ## [Unreleased]
 
+- Reject extra arguments before writing. Checks use Bash pipefail when
+  available and warn about pipelines on other shells.
+- Require the owner's words with `--said` for artifacts they read. Block
+  topic closure while unfinished items or ephemeral artifacts remain.
+- Keep all live ephemeral artifacts in the queue. Confirm item notes and
+  state changes with one line.
+- Show active work by default. Use `show --all`, `show <topic> <n>` and
+  `show <topic> --log` for detail. Generated tracker pages omit the log.
+- Find topic names and superseded notes in search. Show loose entries
+  and list the largest topics or entries first with `sweep --limit <n>`.
+
 ## [1.0.0] - 2026-12-19
 
 A different tool under the same name. The SQLite maestro (0.131 and before)

@@ -37,7 +37,7 @@ a statement. Without either, maestro refuses and says how:
 
 ```text
 $ maestro item state 1 done --topic parser
-maestro: item 1 has no passing check at HEAD d12ccd135; maestro check 1 "<command>" --topic parser, or maestro item state 1 done --statement "<what shows it is done>" --topic parser
+maestro: item 1 has no passing check at HEAD 53a734ae8; maestro check 1 "<command>" --topic parser, or maestro item state 1 done --statement "<what shows it is done>" --topic parser
 ```
 
 `maestro check` runs the command at the checkout root and records its exit
@@ -47,20 +47,24 @@ code, the commit and the end of its output:
 $ maestro check 1 "bun test tests/tokenizer.test.ts" --topic parser
 bun test v1.4.0 (34cbb9a40)
 
+tests/tokenizer.test.ts:
+(pass) tokenizer [0.01ms]
+
  1 pass
  0 fail
-Ran 1 test across 1 file. [7.00ms]
-maestro: check 1 passed, exit 0 at d12ccd135, 0.0 s: bun test tests/tokenizer.test.ts
+Ran 1 test across 1 file. [9.00ms]
+maestro: check 1 passed, exit 0 at 53a734ae8, 0.0 s: bun test tests/tokenizer.test.ts
 $ maestro item state 1 done --topic parser
+#1 done tokenizer
 ```
 
-The second command prints nothing: the item is done.
+The second command confirms the item number, new state and title.
 
 ## Write something for a person to read
 
 ```text
 $ maestro new report "Tokenizer benchmark" --topic parser
-.../invoice/.maestro/topic/parser/a261218-zmhf-tokenizer-benchmark.md
+.../invoice/.maestro/topic/parser/a261220-3w5m-tokenizer-benchmark.md
 ```
 
 The file is plain markdown with a header; write the report in it. A report is
@@ -68,30 +72,19 @@ read by you by default, so it now waits in your queue:
 
 ```text
 $ maestro queue
-waiting on Ada, computed 2026-12-18T19:56:22+00:00, 1 store
-read  a261218-zmhf  Tokenizer benchmark  invoice
+waiting on Ada, computed 2026-12-20T12:23:26+00:00, 1 store
+read  a261220-3w5m  Tokenizer benchmark  invoice
 ```
 
 ## Read the tracker
 
-`maestro show` lists the topics of the store, and `maestro show <topic>` prints
-the tracker:
+`maestro show` lists topics with a tracker or live artifact. The topic view
+shows active items and counts finished ones.
 
 ```text
 $ maestro show
-parser  tracker  1 live  last change 2026-12-18 19:56
+parser  tracker  1 live  last change 2026-12-20 12:23
 $ maestro show parser
----
-id: a261218-havk
-kind: tracker
-life: living
-reader: all
-serves: parser
-status: open
-created: 2026-12-18
-owner: Ada
-refreshed: 2026-12-18
----
 # Parser rewrite
 
 ## Goals
@@ -104,44 +97,39 @@ R1. the public API does not change
 
 ## Items
 
-#1 done    tokenizer (owner Ada)
-    check: exit 0 at d12ccd135, 0.0 s: bun test tests/tokenizer.test.ts
-    signal: closed on a check never seen failing
-#2 open    parser (owner Ada)
+#2 open    parser (owner Ada) 2026-12-20
+1 done, 0 dropped
 
-## Log
+## Artifacts
+a261220-3w5m  report  waiting  Ada  Tokenizer benchmark
 
-- 2026-12-18T19:56:22+00:00 agent: artifact.new a261218-zmhf report "Tokenizer benchmark"
-- 2026-12-18T19:56:22+00:00 agent: item.state 1 done on the check at d12ccd135
-- 2026-12-18T19:56:22+00:00 agent: check 1 exit 0 at d12ccd135, 0.0 s: bun test tests/tokenizer.test.ts
-- 2026-12-18T19:56:22+00:00 agent: item.add 2 "parser" (owner Ada)
-- 2026-12-18T19:56:21+00:00 agent: item.add 1 "tokenizer" (owner Ada)
-- 2026-12-18T19:56:21+00:00 agent: rule: the public API does not change
-- 2026-12-18T19:56:21+00:00 agent: open "Parser rewrite"
+7 log lines: maestro show parser --log
+maestro show parser <n> for one item, maestro show parser --all for all items
 ```
 
-The `signal` line under item 1 is one of the two signals described in
-[Artifacts and trackers](/concepts/artifacts-and-trackers/#two-signals): the
-check was never seen failing, which is worth a look before you trust it.
+Run `maestro show parser 1` for the full check output tail and the signal
+that this check was never seen failing. Use `maestro show parser --all` to
+include finished items or `maestro show parser --log` for the history.
 
 The store is three plain files in the repository's main checkout:
 
 ```text
 $ find .maestro -type f | sort
-.maestro/topic/parser/a261218-zmhf-tokenizer-benchmark.md
+.maestro/topic/parser/a261220-3w5m-tokenizer-benchmark.md
 .maestro/topic/parser/tracker.log
 .maestro/topic/parser/tracker.md
 ```
 
 ## End the report
 
-Once you have read the report, end it. Maestro asks what to keep:
+Once you have read the report, say what to keep. As the reader and owner,
+record your words with `--said`.
 
 ```text
-$ maestro done a261218-zmhf
-maestro: say what to keep from a261218-zmhf; maestro done a261218-zmhf --keep <file>... or maestro done a261218-zmhf --nothing
-$ maestro done a261218-zmhf --nothing
-.../Trash/a261218-zmhf-tokenizer-benchmark.md
+$ maestro done a261220-3w5m
+maestro: say what to keep from a261220-3w5m; maestro done a261220-3w5m --keep <file>... or maestro done a261220-3w5m --nothing
+$ maestro done a261220-3w5m --nothing --said "I read it"
+.../Trash/a261220-3w5m-tokenizer-benchmark.md
 ```
 
 The file goes to the Trash and the command prints where it went. This run set
@@ -150,7 +138,7 @@ system's own Trash. The queue is empty again:
 
 ```text
 $ maestro queue
-waiting on Ada, computed 2026-12-18T19:56:22+00:00, 1 store
+waiting on Ada, computed 2026-12-20T12:23:26+00:00, 1 store
 nothing waits on Ada
 ```
 

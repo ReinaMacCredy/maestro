@@ -37,7 +37,8 @@ An artifact whose reader is the owner (you) is ended only on the owner's word.
 `maestro queue` lists what waits on you, across every store, and
 `maestro queue --reader <who>` what waits on someone else. The owner is
 `MAESTRO_OWNER`, else the first line of `~/maestro/owner`, else the login
-name.
+name. Every live ephemeral artifact stays in its reader's queue. The queue
+prints the status if it differs from `waiting`.
 
 `maestro overview` writes the same, and more, as one page: the queue,
 initiatives, reference pages and storage of every store, in
@@ -46,14 +47,19 @@ initiatives, reference pages and storage of every store, in
 ## Ending and keeping
 
 ```sh
-maestro done <id> (--keep <file>... | --nothing)
+maestro done <id> (--keep <file>... | --nothing) [--said "<their words>"]
 maestro done <topic> --close (--keep <file>... | --nothing)
 maestro promote <id> [--owner <who>]
 maestro refresh <id> "<what changed>"
 ```
 
 `done` ends an ephemeral artifact and asks what to keep from it.
-`done <topic> --close` ends a whole topic. `promote` makes an ephemeral
+If the reader is the owner, ask first. Record the reply with `--said`.
+The log keeps those words. The overview supplies "read on the overview page"
+in the command the owner can paste.
+
+`done <topic> --close` ends a whole topic. First finish or drop every item
+and end or promote every ephemeral artifact. `promote` makes an ephemeral
 artifact living, and `refresh` records what changed in a living one.
 `maestro sweep` lists what could go and moves nothing.
 
@@ -71,7 +77,9 @@ folder to use instead.
 ## Trackers
 
 A tracker is one initiative: goals, rules, numbered items and a change log.
-The log is kept in an append-only `tracker.log`, rendered to `tracker.md`.
+Maestro appends changes to `tracker.log`. Each write replaces `tracker.md`
+with all items and their full latest notes. Hand edits disappear. Use
+`item`, `rule` and `check` to record changes.
 
 ```sh
 maestro new tracker "<title>" --topic <slug> [--goal "<text>"]...
@@ -84,7 +92,9 @@ maestro check <n> "<command>" --topic <slug>
 ```
 
 An item that waits on an answer is set to `waiting` with `--ask`, and
-`--answer` notes the reply when it leaves that state.
+`--answer` notes the reply when it leaves that state. `item note` and
+`item state` print the number, state and up to 80 characters of the title.
+`item add` and `rule` print only the assigned number or rule ID.
 
 ## Checks
 
@@ -92,6 +102,12 @@ An item that waits on an answer is set to `waiting` with `--ask`, and
 code, the commit and the end of its output. An item is set to `done` only with
 a check that passed at the current commit (HEAD), or with
 `--statement "<what shows it is done>"`.
+
+Quote the whole command. On macOS and Linux, `check` uses Bash with
+`pipefail` when available. A failed stage can fail the check even if the
+last command succeeds. Readers such as `head` or `grep -q` can close a pipe
+early and cause a writer to fail. With `sh` as a fallback or `cmd.exe` on
+Windows, maestro warns that only the last command's exit code is recorded.
 
 ## Two signals
 
@@ -119,10 +135,25 @@ A check that failed, then passed with nothing changed (here `false`, then
 ## Finding things
 
 ```sh
-maestro show [<id>|<topic>]
+maestro show [<id>|<topic>] [--all]
+maestro show <topic> <n>
+maestro show <topic> --log
 maestro search "<words>" [--limit <n>]
-maestro sweep [<topic>] [--all]
+maestro sweep [<topic>] [--all] [--limit <n>]
 ```
 
-`show` with no argument lists the topics of the store; with a topic it prints
-the tracker. `search` looks across stores and prints where each hit lives.
+`show` lists topics with a tracker or a live artifact. Add `--all` to see
+file-only topics too. A file-only topic shows its 20 newest entries.
+
+A topic or tracker ID shows active items, their latest notes up to 200
+characters and live artifacts. Add `--all` for all items and uncut notes.
+Use an item number for dated notes, statements, the latest check's output
+tail and linked artifacts. Use `--log` to read the history newest first.
+
+`search` looks across stores, including closed topics. It lists up to five
+matching topic names first, newest first. It checks tracker history when
+the page misses. Add words or raise `--limit` to explore more results.
+
+`sweep` shows the 20 largest topics or, within one topic, the 20 largest
+unregistered entries. `--all` shows five per store. Set `--limit` to
+choose another count. The last line totals the rest.

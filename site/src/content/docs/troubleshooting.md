@@ -10,6 +10,12 @@ outputs below are real; paths are shortened to `...`.
 
 ## Commands
 
+### Too many arguments
+
+Quote each title, note or command as one argument. For example, use
+`maestro check 1 "cargo test" --topic parser`. Without quotes maestro
+exits 2 before it runs the check.
+
 ### A command needs --topic
 
 ```text
@@ -41,6 +47,12 @@ Run a check that passes at the current commit, then set the state again. A
 check recorded at an earlier commit does not count once HEAD has moved. When
 no command shows the work is done, close it with `--statement`.
 
+### A pipeline failed
+
+Bash `pipefail` reports a failing stage even if the final stage succeeded.
+A reader like `head` or `grep -q` can close the pipe early. Run the check
+without that reader and inspect the tail with `maestro show <topic> <n>`.
+
 ### done asks what to keep
 
 ```text
@@ -49,6 +61,17 @@ maestro: say what to keep from a261218-kb7v; maestro done a261218-kb7v --keep <f
 ```
 
 Name the files to keep with `--keep`, or end it with `--nothing`.
+
+If the owner is the reader, ask first and include `--said "<their words>"`.
+An empty reply leaves the artifact in place.
+
+### A topic will not close
+
+Run `maestro show <topic>` to find unfinished items and live artifacts.
+Set each unfinished item to `done` with a passing check or `--statement`,
+or to `dropped` for abandoned work. End or promote every ephemeral
+artifact, even one marked `ready`. Then retry `done <topic> --close`
+with `--keep` or `--nothing`.
 
 ### maestro update
 

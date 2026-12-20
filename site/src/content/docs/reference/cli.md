@@ -38,18 +38,19 @@ Commands:
                           --answer notes the reply to a waiting item's ask
   maestro rule "<text>" --topic <slug>
   maestro check <n> "<command>" --topic <slug>
-                          run a command at the checkout root and record it
-  maestro done <id> (--keep <file>... | --nothing)
+                          run at checkout root with Bash pipefail if available
+  maestro done <id> (--keep <file>... | --nothing) [--said "<their words>"]
+                          --said is required when the reader is Ada
   maestro done <topic> --close (--keep <file>... | --nothing)
   maestro promote <id> [--owner <who>]
   maestro refresh <id> "<what changed>"
   maestro queue [--reader <who>]      what waits on Ada (or <who>)
-  maestro overview                    one page of every store: the queue,
-                          initiatives, reference pages, storage; written to
-                          ~/maestro/overview.html, opened from a terminal
-  maestro show [<id>|<topic>]
+  maestro overview        queue, initiatives, references and storage across
+                          stores in ~/maestro/overview.html, opened from a terminal
+  maestro show [<id>|<topic>] [--all]    live work by default
+  maestro show <topic> <n> | maestro show <topic> --log
   maestro search "<words>" [--limit <n>]
-  maestro sweep [<topic>] [--all]     list what could go; moves nothing
+  maestro sweep [<topic>] [--all] [--limit <n>]    largest first, moves nothing
   maestro pack <topic> [--item <n>]... [--artifact <id>]... [--to <name>]...
       [--branch] [--plain]
                           items carried to a machine without the store; --to
@@ -61,9 +62,8 @@ Commands:
   maestro open <file.md.enc> | maestro seal <file.open.md>
                           read a sealed pack; encrypt it back for its sender
   maestro migrate [--apply] [--all] [--since YYYY-MM-DD]
-                          from an old install: its SQLite store into files,
-                          its hooks, skills and runtime to the Trash; prints
-                          what it would do unless --apply
+                          preview a move from SQLite to files. --apply moves
+                          old hooks, skills and runtime to the Trash.
 
 --topic may be left out inside a topic folder. Every command takes --home
 and --by <who> (default $MAESTRO_BY, else user@host).
@@ -86,7 +86,7 @@ and --by <who> (default $MAESTRO_BY, else user@host).
 | Path | What it holds |
 |---|---|
 | `.maestro/topic/<slug>/` | A topic of a repository's store, in its main checkout. |
-| `.maestro/old/` | What `maestro migrate` wrote from an old SQLite store. |
+| `.maestro/old/` | Closed trackers and exports from an old SQLite store. |
 | `.maestro-pack/` | Packs committed on a branch by `maestro pack --branch`. |
 | `~/maestro/` | The home store, used outside a repository or with `--home`. |
 | `~/maestro/owner` | The owner's name, on its first non-blank line. |

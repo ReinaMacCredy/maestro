@@ -79,7 +79,7 @@ maestro item add "tokenizer" --topic parser
 maestro check 1 "bun test tests/tokenizer.test.ts" --topic parser
 maestro item state 1 done --topic parser
 maestro new report "Tokenizer benchmark" --topic parser
-maestro show parser              # the tracker: goals, rules, items, log
+maestro show parser              # goals, rules, active items and live artifacts
 maestro queue                    # what waits on you, across every store
 maestro overview                 # the same, and more, as one page
 ```
