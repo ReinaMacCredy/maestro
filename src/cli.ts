@@ -92,7 +92,7 @@ const OPTIONS: Record<string, Record<string, Opt>> = {
   overview: {},
   show: { log: B, all: B },
   search: { limit: S },
-  sweep: { all: B },
+  sweep: { all: B, limit: S },
   pack: { item: { type: "string", multiple: true }, artifact: { type: "string", multiple: true }, branch: B, to: { type: "string", multiple: true }, plain: B },
   key: {},
   open: {},
@@ -208,9 +208,12 @@ export async function main(argv: string[]): Promise<number> {
         out(cmdSearch(store, p.join(" "), limit));
         return 0;
       }
-      case "sweep":
-        out(cmdSweep(store, p[0] ? topicSlug(p[0]) : undefined, !!v.all));
+      case "sweep": {
+        const limit = Number(str("limit") ?? (v.all ? 5 : 20));
+        if (!Number.isInteger(limit) || limit < 1) throw new Fail("sweep needs a positive limit", "maestro sweep [<topic>] --limit <n>", 2);
+        out(cmdSweep(store, p[0] ? topicSlug(p[0]) : undefined, !!v.all, limit));
         return 0;
+      }
       case "pack": {
         const raw = p[0] ?? topicAt(store, cwd);
         if (!raw || p.length > 1) throw new Fail("pack takes one topic", "maestro pack <topic> [--item <n>]... [--artifact <id>]... [--to <name>]... [--branch] [--plain]", 2);

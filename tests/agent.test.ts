@@ -205,3 +205,34 @@ test("search finds superseded notes before and after close", () => {
   expect(closed).toContain("latest lost quokka");
   expect(closed).toEndWith(join("old", "t", "tracker.log"));
 });
+
+test("show counts file-only topics and --all lists them", () => {
+  const { dir, cli } = setup();
+  const loose = join(dir, "..", "plain");
+  mkdirSync(loose);
+  writeFileSync(join(loose, "a"), "x");
+  const shown = ok(cli("show"));
+  expect(shown).not.toContain("plain");
+  expect(shown).toEndWith("1 more topics hold only files: maestro show --all");
+  expect(ok(cli("show", "--all"))).toContain("plain");
+});
+
+test("sweep bounds topics and entries by size and totals the rest", () => {
+  const { dir, cli } = setup();
+  for (let n = 1; n <= 22; n++) {
+    const folder = join(dir, "..", "plain-" + n);
+    mkdirSync(folder);
+    writeFileSync(join(folder, "a"), "x".repeat(n));
+    writeFileSync(join(dir, "file-" + n), "x".repeat(n));
+  }
+  const shown = ok(cli("sweep"));
+  expect(shown.split("\n")[2]).toStartWith("plain-22 ");
+  expect(shown).toEndWith("3 more topics, 6 B total: maestro sweep --limit 23");
+  expect(ok(cli("sweep", "--all"))).toContain("18 more topics");
+  expect(ok(cli("sweep", "--all", "--limit", "7"))).toContain("16 more topics");
+  const entries = ok(cli("sweep", "t"));
+  expect(entries.split("\n")[2]).toStartWith("file-22 ");
+  expect(entries).toEndWith("2 more entries, 3 B total: maestro sweep t --limit 22");
+  expect(ok(cli("sweep", "t", "--limit", "22"))).toMatch(/^file-1 +/m);
+  expect(cli("sweep", "--limit", "0").code).toBe(2);
+});
