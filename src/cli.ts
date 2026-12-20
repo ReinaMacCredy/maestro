@@ -109,6 +109,7 @@ export async function main(argv: string[]): Promise<number> {
     while (args[0] === "--home" || args[0] === "--by") lead.push(...args.splice(0, args[0] === "--by" ? 2 : 1));
     const [cmd, ...rest0] = args;
     const rest = [...rest0, ...lead];
+    if ((cmd === "help" || cmd === "--help" || cmd === "-h") && rest0.length) throw new Fail("help takes no arguments", "maestro help", 2);
     if (!cmd || cmd === "help" || cmd === "--help" || cmd === "-h") return out(help()), 0;
     // hooks an old install left call `maestro hook record` on every prompt until migrate removes them, and a hook exit 2 blocks the prompt
     if (cmd === "hook") return 0;
@@ -128,6 +129,25 @@ export async function main(argv: string[]): Promise<number> {
     const v = parsed.values as Record<string, string | boolean | string[] | undefined>;
     const p = parsed.positionals;
     if (v.help) return out(help()), 0;
+    const atMost = (n: number, usage: string) => {
+      if (p.length > n) throw new Fail("too many arguments", `maestro ${usage}`, 2);
+    };
+    switch (cmd) {
+      case "item":
+        if (p[0] === "add") atMost(2, 'item add "<title>" --topic <slug>');
+        if (p[0] === "note") atMost(3, 'item note <n> "<text>" --topic <slug>');
+        if (p[0] === "state") atMost(3, 'item state <n> <state> --topic <slug>');
+        break;
+      case "rule": atMost(1, 'rule "<text>" --topic <slug>'); break;
+      case "check": atMost(2, 'check <n> "<command>" --topic <slug>'); break;
+      case "done": if (!v.keep) atMost(1, v.close ? "done <topic> --close --nothing" : "done <id> --nothing"); break;
+      case "promote": atMost(1, "promote <id>"); break;
+      case "refresh": atMost(2, 'refresh <id> "<what changed>"'); break;
+      case "queue": atMost(0, "queue [--reader <who>]"); break;
+      case "overview": atMost(0, "overview"); break;
+      case "show": atMost(1, "show <id>|<topic>"); break;
+      case "sweep": atMost(1, "sweep [<topic>]"); break;
+    }
     const cwd = realCwd();
     const store: Store = resolveStore(cwd, !!v.home);
     const by = who(v.by as string | undefined);
