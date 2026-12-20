@@ -87,3 +87,55 @@ test("owner consent is required case-insensitively and recorded verbatim", () =>
 test("generated tracker warns about overwrites below the title", () => {
   expect(read(setup().tracker)).toMatch(/# Trial\nGenerated from tracker.log.*overwritten.*maestro item, rule and check/);
 });
+
+test("show lists the newest plain entries and counts the rest", () => {
+  const { dir, cli } = setup();
+  const loose = join(dir, "..", "loose");
+  mkdirSync(loose);
+  for (let n = 1; n <= 21; n++) {
+    const file = join(loose, n + ".txt");
+    writeFileSync(file, "abc");
+    utimesSync(file, 100000000 + n, 100000000 + n);
+  }
+  const shown = ok(cli("show", "loose"));
+  expect(shown).toContain("21 entries without a maestro header");
+  expect(shown.split("\n")[2]).toMatch(/21.txt.*1973.*3 B/);
+  expect(shown).not.toMatch(/^1\.txt/m);
+  expect(shown).toEndWith("1 more");
+});
+
+test("tracker lists live artifact fields and points to loose files", () => {
+  const { dir, cli, topic } = setup();
+  const id = idOf(ok(topic("new", "report", "Findings")));
+  writeFileSync(join(dir, "plain"), "x");
+  const shown = ok(cli("show", "t"));
+  expect(shown).toContain(id + "  report  waiting  Reina  Findings");
+  expect(shown).toContain("1 entry without a maestro header: maestro sweep t");
+});
+
+test("topic names rank first across open and closed folders with a five-hit cap", () => {
+  const { cli, dir } = setup();
+  for (let n = 1; n <= 6; n++) {
+    const folder = join(dir, "..", "red-blue-" + n);
+    mkdirSync(folder);
+    utimesSync(folder, n, n);
+  }
+  ok(cli("new", "tracker", "Trial", "--topic", "blue-red"));
+  ok(cli("done", "blue-red", "--close", "--nothing"));
+  const hits = ok(cli("search", "blue", "red")).split("\n");
+  expect(hits[0]).toContain("blue-red  tracker, 0 artifacts, 0 files");
+  expect(hits[0]).toEndWith(join("old", "blue-red"));
+  expect(hits[1]).toContain("red-blue-6");
+  expect(hits[4]).toContain("red-blue-3");
+  expect(hits.join("\n")).not.toContain("red-blue-2");
+  expect(ok(cli("search", "red-blue-6"))).toContain("no tracker");
+  expect(ok(cli("search", "red", "--limit", "1"))).toContain("more hits; add words or --limit");
+});
+
+test("queue includes ready status while sweep still counts it", () => {
+  const { topic, cli } = setup();
+  const path = ok(topic("new", "report", "Review", "--reader", "lead"));
+  writeFileSync(path, read(path).replace("status: waiting", "status: ready"));
+  expect(ok(cli("queue", "--reader", "lead"))).toContain(idOf(path) + "  Review  repo  ready");
+  expect(ok(cli("sweep", "t"))).toContain("1 not waited on");
+});

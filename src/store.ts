@@ -208,8 +208,7 @@ export function topics(store: Store): string[] {
 export type TopicScan = { dir: string; tracker: boolean; artifacts: Artifact[]; unregistered: string[] };
 
 /** Reads only the top of a topic and the index.md of its folders; never scratch/ or attachments. */
-export function scanTopic(store: Store, topic: string): TopicScan {
-  const dir = topicDir(store, topic);
+export function scanTopic(store: Store, topic: string, dir = topicDir(store, topic)): TopicScan {
   const scan: TopicScan = { dir, tracker: false, artifacts: [], unregistered: [] };
   if (!existsSync(dir)) return scan;
   for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {

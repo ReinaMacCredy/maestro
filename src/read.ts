@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, sep } from "node:path";
-import { Fail, allStores, findArtifact, fmtSize, home, isId, ownerName, parseHeader, scanStore, scanTopic, sizeOf, stamp, titleOf, topicDir, topics, type Artifact, type Store } from "./store.ts";
+import { Fail, allStores, findArtifact, fmtSize, home, isId, ownerName, parseHeader, scanStore, scanTopic, sizeOf, stamp, titleOf, topicDir, topics, type Artifact, type Store, type TopicScan } from "./store.ts";
 import { readLog, replay, type Check, type State } from "./tracker.ts";
 
 const VERB: Record<string, string> = { decision: "decide", prototype: "try" };
@@ -28,13 +28,13 @@ export type QueueEntry = {
   check?: Check;
 };
 
-/** What waits on reader across the stores: waiting artifacts they read, then for the owner items waiting on them and items with a red check. */
+/** What waits on reader across the stores: live ephemeral artifacts they read, then for the owner items waiting on them and items with a red check. */
 export function queueEntries(stores: Store[], reader: string): QueueEntry[] {
   const entries: QueueEntry[] = [];
   const isReader = (r: string | undefined) => r?.toLowerCase() === reader.toLowerCase();
   for (const store of stores) {
     for (const a of scanStore(store))
-      if (a.fields.life === "ephemeral" && a.fields.status === "waiting" && isReader(a.fields.reader))
+      if (a.fields.life === "ephemeral" && isReader(a.fields.reader))
         entries.push({ type: VERB[a.fields.kind!] ?? "read", title: a.title, store, topic: a.topic, item: servedItem(a), since: stamp(new Date(lstatSync(a.file).mtimeMs)), path: a.file, artifact: a });
     if (!isReader(ownerName())) continue;
     for (const topic of topics(store)) {
@@ -59,7 +59,7 @@ export function queueEntries(stores: Store[], reader: string): QueueEntry[] {
 
 export function cmdQueue(current: Store, reader: string): string {
   const stores = allStores(current);
-  const lines = queueEntries(stores, reader).map((e) => `${e.type}  ${e.artifact?.id ?? `${e.topic}#${e.item}`}  ${e.title}  ${e.store.name}`);
+  const lines = queueEntries(stores, reader).map((e) => `${e.type}  ${e.artifact?.id ?? `${e.topic}#${e.item}`}  ${e.title}  ${e.store.name}${e.artifact && e.artifact.fields.status !== "waiting" ? `  ${e.artifact.fields.status ?? "no status"}` : ""}`);
   const head = `waiting on ${reader}, computed ${stamp()}, ${stores.length} store${stores.length === 1 ? "" : "s"}`;
   return [head, ...(lines.length ? lines : [`nothing waits on ${reader}`])].join("\n");
 }
@@ -89,15 +89,24 @@ export function cmdShow(store: Store, arg: string | undefined): string {
   }
   if (isId(arg)) {
     const t = trackers(store).find((s) => s.id === arg);
-    if (t) return readFileSync(join(topicDir(store, t.topic), "tracker.md"), "utf8").trimEnd();
+    if (t) return cmdShow(store, t.topic);
     const a = findArtifact(store, arg);
     const size = sizeOf(a.root);
     return [...Object.entries(a.fields).map(([k, v]) => `${k}: ${v}`), `title: ${a.title}`, `path: ${a.root}`, `files: ${size.files}, ${fmtSize(size.bytes)}`].join("\n");
   }
   const s = scanTopic(store, arg);
   if (!existsSync(s.dir)) throw new Fail(`no topic or artifact "${arg}" in ${store.dir}`, "maestro show");
-  if (s.tracker) return readFileSync(join(s.dir, "tracker.md"), "utf8").trimEnd();
-  return s.artifacts.length ? artifactRows(s.artifacts).join("\n") : `topic ${arg} has no artifacts`;
+  const n = s.unregistered.length;
+  const count = `${n} ${n === 1 ? "entry" : "entries"} without a maestro header`;
+  if (s.tracker || s.artifacts.length) {
+    const lines = artifactRows(s.artifacts);
+    if (s.tracker) lines.unshift(readFileSync(join(s.dir, "tracker.md"), "utf8").trimEnd());
+    if (n) lines.push(`${count}: maestro sweep ${arg}`);
+    return lines.join("\n");
+  }
+  const entries = s.unregistered.map((name) => ({ name, time: lstatSync(join(s.dir, name)).mtimeMs })).sort((a, b) => b.time - a.time);
+  const rows = entries.slice(0, 20).map(({ name, time }) => [name, day(time), fmtSize(sizeOf(join(s.dir, name)).bytes)]);
+  return [`topic ${arg} has no artifacts`, count, ...table(rows), ...(n > 20 ? [`${n - 20} more`] : [])].join("\n");
 }
 
 type Hit = { from: string; label: string; text: string; path: string; count: number; tier: number };
@@ -139,6 +148,12 @@ export function expand(pattern: string): string[] {
 export function cmdSearch(current: Store, query: string, limit: number): string {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hits: Hit[] = [];
+  const names: Hit[] = [];
+  const nameHit = (from: string, label: string, s: TopicScan) => {
+    if (!count(label.toLowerCase(), words)) return;
+    const text = `${s.tracker ? "tracker" : "no tracker"}, ${s.artifacts.length} artifacts, ${s.unregistered.length} files`;
+    names.push({ from, label, text, path: s.dir, tier: -1, count: newest(s.dir) });
+  };
   const fileHit = (tier: number, from: string, path: string, label?: string) => {
     const text = readFileSync(path, "utf8");
     const n = count(text.toLowerCase(), words);
@@ -149,6 +164,7 @@ export function cmdSearch(current: Store, query: string, limit: number): string 
   for (const store of allStores(current)) {
     for (const t of topics(store)) {
       const s = scanTopic(store, t);
+      nameHit(store.name, t, s);
       if (s.tracker && existsSync(join(s.dir, "tracker.md"))) fileHit(0, store.name, join(s.dir, "tracker.md"));
       for (const a of s.artifacts) fileHit(0, store.name, a.file);
       // Folders that predate maestro hold documents with no header; they stay findable until the owner sweeps them.
@@ -159,7 +175,11 @@ export function cmdSearch(current: Store, query: string, limit: number): string 
       }
     }
     const old = join(store.dir, "old");
-    const exports = existsSync(old) ? [...mdFiles(old), ...readdirSync(old, { withFileTypes: true }).filter((e) => e.isDirectory()).flatMap((e) => mdFiles(join(old, e.name)))] : [];
+    const exports = existsSync(old) ? [...mdFiles(old), ...readdirSync(old, { withFileTypes: true }).filter((e) => e.isDirectory()).flatMap((e) => {
+      const dir = join(old, e.name);
+      if (count(e.name.toLowerCase(), words)) nameHit(`${store.name}/old`, e.name, scanTopic(store, e.name, dir));
+      return mdFiles(dir);
+    })] : [];
     for (const file of exports) {
       let found = 0;
       readFileSync(file, "utf8").split("\n").forEach((line, i) => {
@@ -174,13 +194,15 @@ export function cmdSearch(current: Store, query: string, limit: number): string 
   if (existsSync(sources))
     for (const line of readFileSync(sources, "utf8").split("\n").map((l) => l.trim()).filter(Boolean))
       for (const dir of expand(line)) for (const f of mdFiles(dir)) fileHit(1, "sources", f, basename(f));
+  hits.push(...names.sort((a, b) => b.count - a.count).slice(0, 5));
   if (!hits.length) return `no match for "${query}"`;
   // tiers: documents with a header, memory sources, old exports, loose files; a long log repeats any word more often than the page about it
-  return hits
+  const lines = hits
     .sort((a, b) => a.tier - b.tier || b.count - a.count)
     .slice(0, limit)
-    .map((h) => `${h.from}  ${h.label}  ${h.text}  ${h.path}`)
-    .join("\n");
+    .map((h) => `${h.from}  ${h.label}  ${h.text}  ${h.path}`);
+  if (hits.length > limit) lines.push(`${hits.length - limit} more hits; add words or --limit ${hits.length}`);
+  return lines.join("\n");
 }
 
 function age(ms: number): string {

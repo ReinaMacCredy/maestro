@@ -132,7 +132,7 @@ test("promote, refresh and show keep unknown header keys and log to the topic's 
   const line = [...s.cmd, "|", "bun", counter].map((a) => (a === "|" ? a : `"${a}"`)).join(" ");
   const win = process.platform === "win32";
   const piped = Bun.spawnSync(win ? [process.env.ComSpec || "cmd.exe", "/d", "/s", "/c", `"${line}"`] : ["sh", "-c", line], { cwd: s.cwd, env: s.env, windowsVerbatimArguments: win });
-  expect(Number(piped.stdout.toString().trim())).toBe(Buffer.byteLength(read(trackerMd).trim() + "\n"));
+  expect(Number(piped.stdout.toString().trim())).toBe(Buffer.byteLength(read(trackerMd).trim() + `\n${id}  report  open  Reina  findings\n`));
   ok(run(["new", "brief", "loose", "--topic", "loose"], repo, home));
   expect(ok(run(["show", "loose"], repo, home))).toContain("loose");
   const list = ok(run(["show"], repo, home));
@@ -227,7 +227,7 @@ test("search reads artifacts, trackers, old exports and sources, every word must
   expect(out.some((l) => l.includes("work.md:3") && l.includes("w2 windows flicker"))).toBe(true);
   expect(out.some((l) => l.includes("note.md") && l.includes("PC notes") && l.includes(join(mem, "note.md")))).toBe(true);
   expect(out.some((l) => l.includes("unrelated"))).toBe(false);
-  expect(ok(run(["search", "flicker", "--limit", "2"], repo, home)).split("\n").length).toBe(2);
+  expect(ok(run(["search", "flicker", "--limit", "2"], repo, home)).split("\n")).toEqual([...out.slice(0, 2), "9 more hits; add words or --limit 11"]);
   expect(ok(run(["search", "zzz"], repo, home))).toBe('no match for "zzz"');
 });
 
