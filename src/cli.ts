@@ -90,7 +90,7 @@ const OPTIONS: Record<string, Record<string, Opt>> = {
   refresh: {},
   queue: { reader: S },
   overview: {},
-  show: {},
+  show: { log: B, all: B },
   search: { limit: S },
   sweep: { all: B },
   pack: { item: { type: "string", multiple: true }, artifact: { type: "string", multiple: true }, branch: B, to: { type: "string", multiple: true }, plain: B },
@@ -145,7 +145,10 @@ export async function main(argv: string[]): Promise<number> {
       case "refresh": atMost(2, 'refresh <id> "<what changed>"'); break;
       case "queue": atMost(0, "queue [--reader <who>]"); break;
       case "overview": atMost(0, "overview"); break;
-      case "show": atMost(1, "show <id>|<topic>"); break;
+      case "show":
+        atMost(p[1] && /^[1-9]\d*$/.test(p[1]) && !/^a\d{6}-/.test(p[0]!) ? 2 : 1, "show <topic> [<n>]");
+        if ((v.log && (!p.length || v.all)) || (p[1] && (v.all || v.log))) throw new Fail("choose one show view", "maestro show <topic> [<n>|--log|--all]", 2);
+        break;
       case "sweep": atMost(1, "sweep [<topic>]"); break;
     }
     const cwd = realCwd();
@@ -197,7 +200,7 @@ export async function main(argv: string[]): Promise<number> {
         out(cmdOverview(store));
         return 0;
       case "show":
-        out(cmdShow(store, p[0] && !/^a\d{6}-/.test(p[0]) ? topicSlug(p[0]) : p[0]));
+        out(cmdShow(store, p[0] && !/^a\d{6}-/.test(p[0]) ? topicSlug(p[0]) : p[0], p[1] ? Number(p[1]) : v.log ? "log" : v.all ? "all" : "short"));
         return 0;
       case "search": {
         const limit = Number(str("limit") ?? 20);

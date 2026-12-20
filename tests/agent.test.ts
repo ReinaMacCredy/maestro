@@ -82,6 +82,7 @@ test("owner consent is required case-insensitively and recorded verbatim", () =>
   }
   ok(cli("done", id, "--nothing", "--said", "read it"));
   expect(logLines(log).at(-1)).toMatchObject({ op: "artifact.done", said: "read it" });
+  expect(ok(cli("show", "t", "--log"))).toContain('said "read it"');
 });
 
 test("generated tracker warns about overwrites below the title", () => {
@@ -138,4 +139,55 @@ test("queue includes ready status while sweep still counts it", () => {
   writeFileSync(path, read(path).replace("status: waiting", "status: ready"));
   expect(ok(cli("queue", "--reader", "lead"))).toContain(idOf(path) + "  Review  repo  ready");
   expect(ok(cli("sweep", "t"))).toContain("1 not waited on");
+});
+
+test("compact tracker file keeps full latest notes and points to history", () => {
+  const { topic, tracker, log } = setup();
+  const long = "z".repeat(240);
+  ok(topic("item", "note", "1", long));
+  const page = read(tracker);
+  expect(page).not.toContain("## Log");
+  expect(page).toContain(long);
+  expect(page.trim()).toEndWith(logLines(log).length + " log lines: maestro show t --log");
+});
+
+test("tracker views replay the log, show one item in full or expand all items", () => {
+  const { cli, topic, tracker } = setup();
+  const id = idOf(tracker);
+  const long = "x".repeat(230);
+  ok(topic("item", "note", "1", "before"));
+  ok(topic("item", "note", "1", long));
+  ok(topic("item", "state", "1", "waiting", "--ask", "Ready?"));
+  expect(topic("check", "1", FAIL_3).code).toBe(1);
+  ok(topic("item", "add", "Second"));
+  ok(topic("item", "state", "2", "done", "--statement", "verified"));
+  ok(topic("new", "brief", "Linked", "--for", "1"));
+  ok(topic("new", "report", "Other", "--for", "2"));
+  writeFileSync(tracker, read(tracker) + "\n## Log\nstale");
+  const short = ok(cli("show", "t"));
+  expect(ok(cli("show", id))).toBe(short);
+  for (const text of ["# Trial", "Ready?", "exit 3", "Linked", "Other", "1 done", "x".repeat(200) + "…", "maestro show t --log"]) expect(short).toContain(text);
+  for (const text of ["stale", "before", long, "Second"]) expect(short).not.toContain(text);
+  const one = ok(cli("show", "t", "1"));
+  expect(one).toMatch(/\d{4}-\d\d-\d\d.*before/);
+  for (const text of [long, "Ready?", "failing here", "Linked"]) expect(one).toContain(text);
+  expect(one).not.toContain("Other");
+  expect(ok(cli("show", "t", "2"))).toContain("verified");
+  const all = ok(cli("show", "t", "--all"));
+  expect(all).toContain(long);
+  expect(all).toContain("Second");
+  const history = ok(cli("show", "t", "--log"));
+  expect(history).toContain("before");
+  expect(history.indexOf(long)).toBeLessThan(history.indexOf("before"));
+});
+
+test("search finds superseded notes before and after close", () => {
+  const { topic, cli, tracker } = setup();
+  ok(topic("item", "note", "1", "lost quokka"));
+  ok(topic("item", "note", "1", "replaced"));
+  ok(topic("item", "state", "1", "dropped"));
+  expect(read(tracker)).not.toContain("quokka");
+  expect(ok(cli("search", "lost quokka"))).toContain(join("topic", "t", "tracker.log"));
+  ok(cli("done", "t", "--close", "--nothing"));
+  expect(ok(cli("search", "lost quokka"))).toContain(join("old", "t", "tracker.log"));
 });

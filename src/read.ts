@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, sep } from "node:path";
 import { Fail, allStores, findArtifact, fmtSize, home, isId, ownerName, parseHeader, scanStore, scanTopic, sizeOf, stamp, titleOf, topicDir, topics, type Artifact, type Store, type TopicScan } from "./store.ts";
-import { readLog, replay, type Check, type State } from "./tracker.ts";
+import { logHint, readLog, renderItems, renderLog, replay, type Check, type State } from "./tracker.ts";
 
 const VERB: Record<string, string> = { decision: "decide", prototype: "try" };
 
@@ -79,7 +79,7 @@ function artifactRows(list: Artifact[]): string[] {
   return table(list.map((a) => [a.id, a.fields.kind!, a.fields.status ?? "", a.fields.reader ?? "", a.title]));
 }
 
-export function cmdShow(store: Store, arg: string | undefined): string {
+export function cmdShow(store: Store, arg: string | undefined, view: "short" | "all" | "log" | number = "short"): string {
   if (!arg) {
     const rows = topics(store).map((t) => {
       const s = scanTopic(store, t);
@@ -89,7 +89,7 @@ export function cmdShow(store: Store, arg: string | undefined): string {
   }
   if (isId(arg)) {
     const t = trackers(store).find((s) => s.id === arg);
-    if (t) return cmdShow(store, t.topic);
+    if (t) return cmdShow(store, t.topic, view);
     const a = findArtifact(store, arg);
     const size = sizeOf(a.root);
     return [...Object.entries(a.fields).map(([k, v]) => `${k}: ${v}`), `title: ${a.title}`, `path: ${a.root}`, `files: ${size.files}, ${fmtSize(size.bytes)}`].join("\n");
@@ -98,9 +98,23 @@ export function cmdShow(store: Store, arg: string | undefined): string {
   if (!existsSync(s.dir)) throw new Fail(`no topic or artifact "${arg}" in ${store.dir}`, "maestro show");
   const n = s.unregistered.length;
   const count = `${n} ${n === 1 ? "entry" : "entries"} without a maestro header`;
-  if (s.tracker || s.artifacts.length) {
+  if (s.tracker) {
+    const ops = readLog(s.dir);
+    const tracker = replay(arg, ops);
+    if (!tracker) throw new Fail(`invalid tracker in ${s.dir}`, "check tracker.log");
+    if (view === "log") return renderLog(ops);
+    const lines = [renderItems(tracker, ops, view)];
+    const artifacts = typeof view === "number" ? s.artifacts.filter((a) => servedItem(a) === view) : s.artifacts;
+    if (artifacts.length) lines.push("", "## Artifacts", ...artifactRows(artifacts));
+    if (typeof view !== "number") {
+      if (n) lines.push(`${count}: maestro sweep ${arg}`);
+      lines.push("", logHint(tracker, ops), `maestro show ${arg} <n> for one item, maestro show ${arg} --all for all items`);
+    }
+    return lines.join("\n");
+  }
+  if (typeof view === "number" || view === "log") throw new Fail(`topic ${arg} has no tracker`, "maestro show");
+  if (s.artifacts.length) {
     const lines = artifactRows(s.artifacts);
-    if (s.tracker) lines.unshift(readFileSync(join(s.dir, "tracker.md"), "utf8").trimEnd());
     if (n) lines.push(`${count}: maestro sweep ${arg}`);
     return lines.join("\n");
   }
@@ -161,11 +175,19 @@ export function cmdSearch(current: Store, query: string, limit: number): string 
     const parsed = parseHeader(text);
     hits.push({ from, label: label ?? parsed?.fields.id ?? basename(path), text: titleOf(parsed?.body ?? text) || basename(path), path, count: n, tier });
   };
+  const logHit = (dir: string, from: string, tier: number) => {
+    const path = join(dir, "tracker.log");
+    const ops = readLog(dir);
+    if (!ops.length) return;
+    const n = count((readFileSync(path, "utf8") + "\n" + renderLog(ops)).toLowerCase(), words);
+    if (n) hits.push({ from, label: basename(dir), text: "tracker history", path, tier, count: n });
+  };
   for (const store of allStores(current)) {
     for (const t of topics(store)) {
       const s = scanTopic(store, t);
       nameHit(store.name, t, s);
       if (s.tracker && existsSync(join(s.dir, "tracker.md"))) fileHit(0, store.name, join(s.dir, "tracker.md"));
+      if (s.tracker) logHit(s.dir, store.name, 2);
       for (const a of s.artifacts) fileHit(0, store.name, a.file);
       // Folders that predate maestro hold documents with no header; they stay findable until the owner sweeps them.
       for (const name of s.unregistered) {
@@ -178,6 +200,7 @@ export function cmdSearch(current: Store, query: string, limit: number): string 
     const exports = existsSync(old) ? [...mdFiles(old), ...readdirSync(old, { withFileTypes: true }).filter((e) => e.isDirectory()).flatMap((e) => {
       const dir = join(old, e.name);
       if (count(e.name.toLowerCase(), words)) nameHit(`${store.name}/old`, e.name, scanTopic(store, e.name, dir));
+      logHit(dir, `${store.name}/old`, 2);
       return mdFiles(dir);
     })] : [];
     for (const file of exports) {

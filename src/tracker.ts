@@ -185,19 +185,53 @@ export function render(s: State, ops: Op[]): string {
     owner: s.owner,
     refreshed: s.updated.slice(0, 10),
   });
-  const out = [header + `# ${s.title}`, "Generated from tracker.log. Edits here are overwritten. Change it with maestro item, rule and check.", "", "## Goals", ""];
-  out.push(...(s.goals.length ? s.goals.map((g) => `- ${g}`) : ["(none)"]), "", "## Rules", "");
-  out.push(...(s.rules.length ? s.rules.map((r, i) => `R${i + 1}. ${r}`) : ["(none)"]), "", "## Items", "");
-  if (!s.items.size) out.push("(none)");
+  const text = renderItems(s, ops, "file");
+  return header + text + "\n\n" + logHint(s, ops) + "\n";
+}
+
+export function logHint(s: State, ops: Op[]): string {
+  return `${ops.length} log lines: maestro show ${s.topic} --log`;
+}
+
+export function renderLog(ops: Op[]): string {
+  return [...ops].reverse().map((o) => `- ${o.t} ${o.by}: ${summary(o)}`).join("\n");
+}
+
+export function renderItems(s: State, ops: Op[], view: "file" | "short" | "all" | number): string {
+  const out = [`# ${s.title}`];
+  if (view === "file") out.push("Generated from tracker.log. Edits here are overwritten. Change it with maestro item, rule and check.");
+  if (typeof view === "number") {
+    if (!s.items.has(view)) throw new Fail(`topic ${s.topic} has no item ${view}`, `maestro show ${s.topic}`);
+  } else {
+    out.push("", "## Goals", "");
+    out.push(...(s.goals.length ? s.goals.map((g) => `- ${g}`) : ["(none)"]), "", "## Rules", "");
+    out.push(...(s.rules.length ? s.rules.map((r, i) => `R${i + 1}. ${r}`) : ["(none)"]), "", "## Items", "");
+    if (!s.items.size) out.push("(none)");
+  }
+  let done = 0, dropped = 0;
   for (const it of s.items.values()) {
-    out.push(`#${it.n} ${it.state.padEnd(7)} ${it.title} (owner ${it.owner})`);
+    if (typeof view === "number" && it.n !== view) continue;
+    if (view === "short" && it.state === "done") { done++; continue; }
+    if (view === "short" && it.state === "dropped") { dropped++; continue; }
+    const events = ops.filter((o) => Number(o.n) === it.n);
+    const date = view === "file" ? "" : " " + events.at(-1)!.t.slice(0, 10);
+    out.push(`#${it.n} ${it.state.padEnd(7)} ${it.title} (owner ${it.owner})${date}`);
     if (it.ask) out.push(`    ask: ${it.ask}`);
-    if (it.notes.length) out.push(`    note: ${it.notes.at(-1)}`);
+    if (typeof view === "number" || view === "all") {
+      for (const o of events) {
+        if (o.op === "item.note") out.push(`    note ${o.t.slice(0, 10)}: ${o.text}`);
+        if (o.op === "item.state" && o.statement) out.push(`    statement: ${o.statement}`);
+      }
+    } else if (it.notes.length) {
+      const note = it.notes.at(-1)!;
+      const chars = Array.from(note);
+      out.push(`    note: ${view === "short" && chars.length > 200 ? chars.slice(0, 200).join("") + "…" : note}`);
+    }
     if (it.check) out.push(`    check: ${checkLine(it.check)}`);
-    const signal = signalOf(it, ops);
+    if (typeof view === "number" && it.check) out.push(...it.check.tail.map((line) => `      ${line}`));
+    const signal = signalOf(it, events);
     if (signal) out.push(`    signal: ${signal}`);
   }
-  out.push("", "## Log", "");
-  for (const o of [...ops].reverse()) out.push(`- ${o.t} ${o.by}: ${summary(o)}`);
-  return out.join("\n") + "\n";
+  if (done || dropped) out.push(`${done} done, ${dropped} dropped`);
+  return out.join("\n");
 }

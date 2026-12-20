@@ -123,22 +123,26 @@ test("promote, refresh and show keep unknown header keys and log to the topic's 
   expect(shown).toContain(`id: ${id}`);
   expect(shown).toContain(`path: ${p}`);
   expect(shown).toMatch(/files: 1, \d+ B/);
-  const trackerMd = join(repo, ".maestro", "topic", "t", "tracker.md");
-  writeFileSync(trackerMd, read(trackerMd) + "- padding line, a long log reaches past a pipe buffer\n".repeat(6000));
-  const s = spawnArgs(["show", "t"], repo, home);
+  ok(run(["item", "add", "pipe", "--topic", "t"], repo, home));
+  const note = "a long log reaches past a pipe buffer ".repeat(180);
+  for (let i = 0; i < 12; i++) ok(run(["item", "note", "1", note, "--topic", "t"], repo, home));
+  const args = ["show", "t", "--log"];
+  const expected = run(args, repo, home).out;
+  expect(expected.split(note)).toHaveLength(13);
+  const s = spawnArgs(args, repo, home);
   // a real shell pipe: Bun's own "pipe" stdio does not cut a process that exits early
   const counter = join(home, "count.ts");
   writeFileSync(counter, "let n = 0; for await (const c of Bun.stdin.stream()) n += c.length; console.log(n)");
   const line = [...s.cmd, "|", "bun", counter].map((a) => (a === "|" ? a : `"${a}"`)).join(" ");
   const win = process.platform === "win32";
   const piped = Bun.spawnSync(win ? [process.env.ComSpec || "cmd.exe", "/d", "/s", "/c", `"${line}"`] : ["sh", "-c", line], { cwd: s.cwd, env: s.env, windowsVerbatimArguments: win });
-  expect(Number(piped.stdout.toString().trim())).toBe(Buffer.byteLength(read(trackerMd).trim() + `\n${id}  report  open  Reina  findings\n`));
+  expect(Number(piped.stdout.toString().trim())).toBe(Buffer.byteLength(expected));
   ok(run(["new", "brief", "loose", "--topic", "loose"], repo, home));
   expect(ok(run(["show", "loose"], repo, home))).toContain("loose");
   const list = ok(run(["show"], repo, home));
   expect(list).toMatch(/^t +tracker +1 live/m);
   expect(list).toMatch(/^loose +no tracker +1 live/m);
-});
+}, 30000);
 
 test("done --keep turns a file of a folder artifact into a living ref; keeping a whole single-file artifact names promote", () => {
   const { home, repo } = fixture();

@@ -61,7 +61,7 @@ test("walk 1: loose work, a report with captures and a sub-agent report end in c
   expect(log[1]!.commit).toBe(git(repo, "rev-parse", "HEAD"));
   expect(log[2]).toMatchObject({ op: "artifact.done", id: subId, files: 1 });
   expect(String(log[1]!.t)).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$/);
-  expect(read(join(store, "topic", "common", "tracker.md"))).toContain(id);
+  expect(ok(run(["show", "common", "--log"], repo, home))).toContain(id);
 
   expect(ok(run(["queue"], repo, home))).toContain("nothing waits on Reina");
   const sweep = ok(run(["sweep"], repo, home));
@@ -192,7 +192,9 @@ test("walk 3: a tracker with items, a rule, a failing then passing check and the
   expect(md).toMatch(/#3 waiting +pack/);
   expect(md).toMatch(/#4 doing +cloud \(owner Reina\)\n    note: answer to "which region\?": eu-west, it is closest\n/);
   expect(md).toMatch(/#2 done +overview page/);
-  expect(md.indexOf("item.state 3")).toBeLessThan(md.indexOf("item.add 1"));
+  const history = ok(run(["show", "rebuild", "--log"], repo, home));
+  expect(history).toContain("item.state 3");
+  expect(history.indexOf("item.state 3")).toBeLessThan(history.indexOf("item.add 1"));
 }, 60000);
 
 test("a tracker marks an item closed on a check never seen failing, and a check that failed then passed with nothing changed", () => {
@@ -215,7 +217,7 @@ test("a tracker marks an item closed on a check never seen failing, and a check 
   check("5", PASS);
 
   const md = read(join(repo, ".maestro", "topic", "sig", "tracker.md"));
-  const under = (n: number) => md.slice(md.indexOf(`#${n} `), md.indexOf(`#${n + 1} `) > 0 ? md.indexOf(`#${n + 1} `) : md.indexOf("## Log"));
+  const under = (n: number) => md.slice(md.indexOf(`#${n} `), md.indexOf(`#${n + 1} `) > 0 ? md.indexOf(`#${n + 1} `) : md.length);
   const short = git(repo, "rev-parse", "HEAD").slice(0, 9);
   expect(under(1)).toContain("    signal: closed on a check never seen failing\n");
   expect(under(2)).toContain(`    signal: failed, then passed at ${short} with nothing changed in the tree\n`);
