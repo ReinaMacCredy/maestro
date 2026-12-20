@@ -171,23 +171,29 @@ export function cmdSearch(current: Store, query: string, limit: number): string 
   const fileHit = (tier: number, from: string, path: string, label?: string) => {
     const text = readFileSync(path, "utf8");
     const n = count(text.toLowerCase(), words);
-    if (!n) return;
+    if (!n) return false;
     const parsed = parseHeader(text);
     hits.push({ from, label: label ?? parsed?.fields.id ?? basename(path), text: titleOf(parsed?.body ?? text) || basename(path), path, count: n, tier });
+    return true;
   };
-  const logHit = (dir: string, from: string, tier: number) => {
+  const logHit = (dir: string, from: string, closed: boolean) => {
     const path = join(dir, "tracker.log");
     const ops = readLog(dir);
     if (!ops.length) return;
-    const n = count((readFileSync(path, "utf8") + "\n" + renderLog(ops)).toLowerCase(), words);
-    if (n) hits.push({ from, label: basename(dir), text: "tracker history", path, tier, count: n });
+    const history = renderLog(ops);
+    const n = count((readFileSync(path, "utf8") + "\n" + history).toLowerCase(), words);
+    if (!n) return;
+    const label = basename(dir);
+    const line = history.split("\n").find((l) => count(l.toLowerCase(), words));
+    const text = line ? Array.from(line).slice(0, 120).join("") : "tracker history";
+    hits.push({ from, label, text, path: closed ? path : `maestro show ${label} --log`, tier: 2, count: n });
   };
   for (const store of allStores(current)) {
     for (const t of topics(store)) {
       const s = scanTopic(store, t);
       nameHit(store.name, t, s);
-      if (s.tracker && existsSync(join(s.dir, "tracker.md"))) fileHit(0, store.name, join(s.dir, "tracker.md"));
-      if (s.tracker) logHit(s.dir, store.name, 2);
+      const page = join(s.dir, "tracker.md");
+      if (s.tracker && (!existsSync(page) || !fileHit(0, store.name, page))) logHit(s.dir, store.name, false);
       for (const a of s.artifacts) fileHit(0, store.name, a.file);
       // Folders that predate maestro hold documents with no header; they stay findable until the owner sweeps them.
       for (const name of s.unregistered) {
@@ -197,13 +203,8 @@ export function cmdSearch(current: Store, query: string, limit: number): string 
       }
     }
     const old = join(store.dir, "old");
-    const exports = existsSync(old) ? [...mdFiles(old), ...readdirSync(old, { withFileTypes: true }).filter((e) => e.isDirectory()).flatMap((e) => {
-      const dir = join(old, e.name);
-      if (count(e.name.toLowerCase(), words)) nameHit(`${store.name}/old`, e.name, scanTopic(store, e.name, dir));
-      logHit(dir, `${store.name}/old`, 2);
-      return mdFiles(dir);
-    })] : [];
-    for (const file of exports) {
+    if (!existsSync(old)) continue;
+    const oldFile = (file: string) => {
       let found = 0;
       readFileSync(file, "utf8").split("\n").forEach((line, i) => {
         const n = found < 5 ? count(line.toLowerCase(), words) : 0;
@@ -211,6 +212,17 @@ export function cmdSearch(current: Store, query: string, limit: number): string 
         found++;
         hits.push({ from: `${store.name}/old`, label: `${basename(file)}:${i + 1}`, text: line.trim().slice(0, 120), path: file, count: n, tier: 2 });
       });
+      return found;
+    };
+    for (const file of mdFiles(old)) oldFile(file);
+    for (const e of readdirSync(old, { withFileTypes: true })) {
+      if (!e.isDirectory()) continue;
+      const dir = join(old, e.name);
+      const from = `${store.name}/old`;
+      if (count(e.name.toLowerCase(), words)) nameHit(from, e.name, scanTopic(store, e.name, dir));
+      let matched = false;
+      for (const file of mdFiles(dir)) if (oldFile(file) && basename(file) === "tracker.md") matched = true;
+      if (!matched) logHit(dir, from, true);
     }
   }
   const sources = join(home(), "maestro", "sources");

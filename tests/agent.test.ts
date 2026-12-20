@@ -184,10 +184,24 @@ test("tracker views replay the log, show one item in full or expand all items", 
 test("search finds superseded notes before and after close", () => {
   const { topic, cli, tracker } = setup();
   ok(topic("item", "note", "1", "lost quokka"));
+  ok(topic("item", "note", "1", "latest lost quokka " + "q".repeat(150)));
   ok(topic("item", "note", "1", "replaced"));
   ok(topic("item", "state", "1", "dropped"));
   expect(read(tracker)).not.toContain("quokka");
-  expect(ok(cli("search", "lost quokka"))).toContain(join("topic", "t", "tracker.log"));
+  const current = () => {
+    const match = ok(cli("search", "replaced"));
+    expect(match.split("\n")).toHaveLength(1);
+    expect(match).toEndWith("tracker.md");
+  };
+  current();
+  const hit = ok(cli("search", "lost quokka"));
+  expect(hit).toContain("latest lost quokka");
+  expect(hit.split("  ")[2]).toHaveLength(120);
+  expect(hit).toEndWith("maestro show t --log");
+  expect(ok(cli("search", "lost replaced"))).toContain("tracker history");
   ok(cli("done", "t", "--close", "--nothing"));
-  expect(ok(cli("search", "lost quokka"))).toContain(join("old", "t", "tracker.log"));
+  current();
+  const closed = ok(cli("search", "lost quokka"));
+  expect(closed).toContain("latest lost quokka");
+  expect(closed).toEndWith(join("old", "t", "tracker.log"));
 });
