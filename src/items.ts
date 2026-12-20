@@ -18,6 +18,11 @@ export function head(dir: string | null): string | null {
 
 export type ItemArgs = { owner?: string; statement?: string; ask?: string; answer?: string };
 
+function confirmation(s: State, n: number): string {
+  const it = s.items.get(n)!;
+  return `#${n} ${it.state} ${Array.from(it.title.replace(/[\r\n]+/g, " ")).slice(0, 80).join("")}`;
+}
+
 export function cmdItem(base: Store, topic: string, sub: string | undefined, rest: string[], o: ItemArgs, by: string): string {
   const store = storeForTopic(base, topic);
   if (sub === "add") {
@@ -33,8 +38,8 @@ export function cmdItem(base: Store, topic: string, sub: string | undefined, res
   if (sub === "note") {
     const n = itemNumber(rest[0], `maestro item note <n> "<text>" --topic ${topic}`);
     if (!rest[1]) throw new Fail("item note needs a text", `maestro item note ${n} "<text>" --topic ${topic}`, 2);
-    update(store, topic, by, (s) => (needItem(s, n), [{ op: "item.note", n, text: rest[1] }]));
-    return "";
+    const updated = update(store, topic, by, (s) => (needItem(s, n), [{ op: "item.note", n, text: rest[1] }]));
+    return confirmation(updated, n);
   }
   if (sub === "state") {
     const n = itemNumber(rest[0], `maestro item state <n> <${STATES.join("|")}> --topic ${topic}`);
@@ -44,7 +49,7 @@ export function cmdItem(base: Store, topic: string, sub: string | undefined, res
     if (o.answer !== undefined && (state === "waiting" || !o.answer.trim()))
       throw new Fail(state === "waiting" ? "--answer takes the item out of waiting" : "--answer needs a text", `maestro item state ${n} ${state === "waiting" ? "<open|doing>" : state} --topic ${topic} --answer "<your answer>"`, 2);
     const now = head(store.checkout);
-    update(store, topic, by, (s) => {
+    const updated = update(store, topic, by, (s) => {
       needItem(s, n);
       const it = s!.items.get(n)!;
       const lines: Body[] = [];
@@ -66,7 +71,7 @@ export function cmdItem(base: Store, topic: string, sub: string | undefined, res
       if (o.ask) body.ask = o.ask;
       return [...lines, body];
     });
-    return "";
+    return confirmation(updated, n);
   }
   throw new Fail(`unknown item command "${sub ?? ""}"`, `maestro item add|note|state ... --topic ${topic}`, 2);
 }

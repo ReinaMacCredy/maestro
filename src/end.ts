@@ -61,7 +61,7 @@ export function cmdClose(base: Store, topic: string, keep: string[], nothing: bo
   const active = [...(tracker?.items.values() ?? [])].filter((it) => it.state !== "done" && it.state !== "dropped");
   if (active.length)
     throw new Fail(`topic ${topic} has ${active.length} unfinished items: ${active.slice(0, 5).map((it) => `#${it.n} ${it.state} ${it.title}`).join(", ")}`,
-      `maestro item state <n> done --topic ${topic} or maestro item state <n> dropped --topic ${topic}`);
+      `maestro item state <n> done --statement "<what shows it is done>" --topic ${topic} or maestro item state <n> dropped --topic ${topic}`);
   const waiting = scanTopic(store, topic).artifacts.filter((a) => a.fields.life === "ephemeral");
   if (waiting.length)
     throw new Fail(`topic ${topic} still has live ephemeral artifacts: ${waiting.map((a) => `${a.id} ${a.title}`).join(", ")}`, `maestro done <id> --nothing for each once read, then close again`);

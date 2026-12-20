@@ -58,7 +58,7 @@ test("close protects unfinished work and every live ephemeral artifact", () => {
   const before = read(log);
   const r = close();
   expect(r.code).toBe(1);
-  for (const word of ["6", "First", "Task 2", "Task 3", "Task 5", "item state", "done", "dropped"]) expect(r.err).toContain(word);
+  for (const word of ["6", "First", "Task 2", "Task 3", "Task 5", "item state", "done", "--statement", "dropped"]) expect(r.err).toContain(word);
   expect(r.err).not.toContain("Task 6");
   expect(read(log)).toBe(before);
   for (let n = 1; n <= 6; n++) ok(topic("item", "state", String(n), "dropped"));
@@ -235,4 +235,13 @@ test("sweep bounds topics and entries by size and totals the rest", () => {
   expect(entries).toEndWith("2 more entries, 3 B total: maestro sweep t --limit 22");
   expect(ok(cli("sweep", "t", "--limit", "22"))).toMatch(/^file-1 +/m);
   expect(cli("sweep", "--limit", "0").code).toBe(2);
+});
+
+test("item note and state print one confirmation line with a bounded title", () => {
+  const { topic } = setup();
+  expect(ok(topic("rule", "Keep it"))).toBe("R1");
+  expect(ok(topic("item", "add", "a\nb" + "x".repeat(90)))).toBe("2");
+  expect(ok(topic("item", "state", "1", "doing"))).toBe("#1 doing First");
+  expect(ok(topic("item", "note", "1", "progress"))).toBe("#1 doing First");
+  expect(ok(topic("item", "note", "2", "progress"))).toBe("#2 open a b" + "x".repeat(77));
 });
