@@ -1,5 +1,10 @@
 # Rust-era Maestro data
 
+> Historical recovery notes. The import and promotion commands below belong
+> to the earlier SQLite CLI. Maestro 1.x cannot import these Rust snapshots
+> directly. See the [migration guide](../../site/src/content/docs/guides/migrate.md)
+> for stores that have already moved to the TypeScript SQLite format.
+
 Byte-identical copies of the last Rust-era store on `origin/main` (`ef87d0d4`, 2026-07-08):
 
 - `store.sqlite`: `cards` (936), `card_files` (1370), `receipt_artifacts` (32) — import with `maestro import rust --path legacy/rust/store.sqlite`, then read with `maestro search` and `maestro legacy show <card>`. Add `--promote` to create native work and decisions; the second promoted run creates nothing. Of the 32 receipts, 22 attach to promoted work and 10 whose card no longer exists are skipped and counted.

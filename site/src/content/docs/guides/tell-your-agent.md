@@ -1,30 +1,25 @@
 ---
 title: Tell your agent
-description: The three lines that make a coding agent keep a tracker.
+description: Give a coding agent project context and use tracking when work spans sessions.
 ---
 
-Maestro loads nothing into a session. An agent uses it because your
-instructions say so. Put this in the file your agent reads at the start of a
-session (`AGENTS.md`, `CLAUDE.md`), as it is or in your own words:
+Maestro adds no automatic instructions to a session. If you want to give an
+agent a starting point, adapt this excerpt for your AGENTS.md or CLAUDE.md.
 
 ```markdown
-## Work records
-
-- Work that will not finish in this session gets a tracker: `maestro new tracker "<title>" --topic <slug> --goal "<outcome>"`, one `maestro item add "<piece>" --topic <slug>` per piece, and `maestro rule "<text>" --topic <slug>` for every constraint or decision the owner states that the code does not show. Close a piece with `maestro check <n> "<command>" --topic <slug>`, then `maestro item state <n> done --topic <slug>`.
-- At the start of a session, run `maestro show`, then `maestro show <topic>` for each tracker it lists, before asking what to do: an open tracker holds the goals, the rules and what is left.
-- `maestro help` is the whole reference.
+- When a change depends on a project decision, follow the relevant source, Git history or `maestro why <file>`.
+- Preserve decisions and evidence that another session could not reconstruct. Include the reason, scope and what remains unverified.
+- Use a tracker for work that spans sessions. Resume with `maestro show <topic>`.
 ```
 
-This is the text that was measured in
-[Why 1.0 and what was measured](/why-1-0/). It adds 246 tokens to every
-request in that measurement.
+For example, before moving retry handling into a mobile client, look up the
+service rule with `maestro why src/payment.ts`. Review the original decision
+and check which platforms and revisions the evidence covers. A passing web
+test leaves the mobile question open.
 
-What each line asks for:
+When a decision needs recording, preview it with `maestro record`. Keep
+private material out of files intended for Git. Use a local topic for
+unfinished work and an explicit `--topic` when reading its checks.
 
-- Work that outlasts the session gets a tracker, one item per piece, and a
-  rule for every constraint or decision you state that the code does not
-  show. A piece is closed with a recorded check, then marked done.
-- A new session reads the open trackers before it asks what to do, so the
-  goals, the rules and what is left carry over.
-- `maestro help` is the whole reference, on one page; nothing else needs to be
-  loaded.
+[Project commands and evidence formats](/reference/cli/#knowledge-and-verification)
+· [Original 1.0 measurement](/why-1-0/#original-instructions)

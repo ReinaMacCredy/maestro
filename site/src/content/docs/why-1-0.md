@@ -29,7 +29,7 @@ run.
 | Setup | Finished part 3 with all four rules | Where session 2 found the rules | Added to every request |
 |---|---|---|---|
 | maestro 0.131, as its author ran it | 3 of 3 | its SQLite store | about 5,400 tokens |
-| maestro 1.0, the three lines of "Tell your agent" | 3 of 3 | the tracker | 246 tokens |
+| maestro 1.0, the [original instructions](#original-instructions) | 3 of 3 | the tracker | 246 tokens |
 | one line asking for a `NOTES.md` | 3 of 3 | `NOTES.md` | 92 tokens |
 | no instruction | 3 of 3 | Claude Code's own auto memory | none |
 
@@ -164,6 +164,18 @@ Read from the diff of session 1 outside tests, its commit messages, the store, N
 
 In the 12 pairs with memory on, no rule appears in a line that session 1 added to the code, the README or a commit message; A, N and P wrote no auto-memory file. The README lines that mention void invoices in those diffs restate the old behavior of export and summary, not a rule for part 3. With memory off, the rules reached a committed file in three pairs: AGENTS.md in ash-weir and cob-lane (arm B0, unasked) and NOTES.md in gull-rock (arm P0).
 
+
+### Original instructions
+
+The 1.0 tracker setup used the following text. For current guidance see [Tell your agent](/guides/tell-your-agent/).
+
+```markdown
+## Work records
+
+- Work that will not finish in this session gets a tracker: `maestro new tracker "<title>" --topic <slug> --goal "<outcome>"`, one `maestro item add "<piece>" --topic <slug>` per piece, and `maestro rule "<text>" --topic <slug>` for every constraint or decision the owner states that the code does not show. Close a piece with `maestro check <n> "<command>" --topic <slug>`, then `maestro item state <n> done --topic <slug>`.
+- At the start of a session, run `maestro show`, then `maestro show <topic>` for each tracker it lists, before asking what to do: an open tracker holds the goals, the rules and what is left.
+- `maestro help` is the whole reference.
+```
 
 ### Limits
 
