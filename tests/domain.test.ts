@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { existsSync, writeFileSync, readFileSync, mkdirSync, symlinkSync } from "node:fs";
+import { existsSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { fixture, run, git, ok, spawnArgs } from "./helpers.ts";
 

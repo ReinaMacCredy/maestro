@@ -2,8 +2,8 @@ import { render, replay, type Op } from "./tracker.ts";
 import { closeSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { assess, type Assessment } from "./evidence.ts";
-import { git, impact, load, review, scope, resolveCommit } from "./domain.ts";
-import { plain, record, slugOk, type Fact } from "./records.ts";
+import { git, handoff, impact, load, review, scope, resolveCommit } from "./domain.ts";
+import { plain, record, type Fact } from "./records.ts";
 import { explorer } from "./explorer.ts";
 import { createHash } from "node:crypto";
 import { Fail, topicSlug } from "./store.ts";
@@ -362,20 +362,10 @@ export async function projectReview(cwd: string, cmd: string, args: string[], op
   const result = review(facts, commit, working);
   if (options.share !== undefined) {
     const pick = result.knowledge.find((f) => f.domain === target && f.id === options.share);
-    if (!pick || pick.reviewedBase || pick.status !== "accepted" || limits.some((l) => l.startsWith("Unreadable")))
+    const packet = pick && handoff(pick, commit, platform);
+    if (!packet || limits.some((l) => l.startsWith("Unreadable")))
       throw new Fail("no accepted excerpt in scope", "select a reviewed record with --at and --trusted");
-    return {
-      exit: 0,
-      text: JSON.stringify({
-        commit,
-        platform: platform === "all" ? (pick.platform ?? "all") : platform,
-        excerpt: pick.body,
-        mode: pick.mode ?? "context",
-        limitations: [
-          "Only this excerpt was selected. Other permissions, obligations, implementation and verification remain undetermined.",
-        ],
-      }),
-    };
+    return { exit: 0, text: JSON.stringify(packet) };
   }
   const history = selected.size
     ? git(root, [

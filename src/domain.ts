@@ -102,7 +102,7 @@ export function scope(facts: Fact[], platform: string, limits: string[]): Fact[]
     });
   }
   const active = facts
-    .filter((f) => platform === "all" || !f.platform || f.platform === "all" || f.platform === platform)
+    .filter((f) => !f.platform || f.platform === "all" || f.platform === platform)
     .map((f) => ({ ...f }));
   const id = (f: Fact) => f.domain + "/" + f.id;
   const map = new Map(active.map((f) => [id(f), f]));
@@ -131,17 +131,24 @@ export function scope(facts: Fact[], platform: string, limits: string[]): Fact[]
   const current = accepted.filter((f) => f.status === "accepted" && f.key);
   for (const a of current)
     for (const b of current) {
-      if (
-        a === b ||
-        a.domain !== b.domain ||
-        a.key !== b.key ||
-        (a.platform && b.platform && a.platform !== "all" && b.platform !== "all" && a.platform !== b.platform)
-      )
-        continue;
+      if (a === b || a.domain !== b.domain || a.key !== b.key) continue;
       if (a.body === b.body && a.mode === b.mode) continue;
       a.status = "conflict";
     }
   return active;
+}
+
+export function handoff(f: Fact, commit: string, platform: string) {
+  if (f.reviewedBase || f.status !== "accepted") return;
+  return {
+    commit,
+    platform: platform === "all" ? (f.platform ?? "all") : platform,
+    excerpt: f.body,
+    mode: f.mode ?? "context",
+    limitations: [
+      "Only this excerpt was selected. Other permissions, obligations, implementation and verification remain undetermined.",
+    ],
+  };
 }
 
 export function review(facts: Fact[], commit: string, dirty: boolean) {

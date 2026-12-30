@@ -1,20 +1,20 @@
+import { handoff } from "./domain.ts";
 import type { Review } from "./project.ts";
 import type { Fact } from "./records.ts";
 import { randomBytes } from "node:crypto";
 
 const esc = Bun.escapeHTML;
-const detail = (title: string, body: string, section: string, domain = "", platform = "all", action = "") =>
-  `<details data-section="${esc(section)}" data-domain="${esc(domain)}" data-platform="${esc(platform)}"><summary>${esc(title)}</summary><pre>${esc(body)}</pre>${action}</details>`;
-function card(f: Fact, section: string, index: number, shareable = false) {
+const detail = (title: string, body: string, domain = "", platform = "all", action = "") =>
+  `<details data-domain="${esc(domain)}" data-platform="${esc(platform)}"><summary>${esc(title)}</summary><pre>${esc(body)}</pre>${action}</details>`;
+function card(f: Fact, index: number, shareable = false) {
   const { domain, id, title, kind, platform, status, body, ...fields } = f;
   const extra = Object.entries(fields)
     .map(([k, v]) => k + "   " + (Array.isArray(v) ? v.join(", ") : String(v)))
     .join("\n");
-  const tools = `<footer><button data-edit="${index}">Edit a draft</button>${status === "accepted" && !f.reviewedBase && shareable ? `<button data-share="${index}">Preview handoff</button>` : ""}</footer>`;
+  const tools = `<footer><button data-edit="${index}">Edit a draft</button>${shareable ? `<button data-share="${index}">Preview handoff</button>` : ""}</footer>`;
   return detail(
     `${domain} / ${id}   ·   ${kind}   ·   ${status}   ·   ${platform ?? "all"}\n${title}`,
     body + "\n\n" + extra,
-    section,
     domain,
     platform,
     tools,
@@ -25,22 +25,23 @@ export function explorer(v: Review, verify: boolean) {
   const nonce = randomBytes(16).toString("hex");
   const { lean, fast, robust, learn } = v.verification;
   const facts = [...v.knowledge, ...robust, ...learn];
+  const canShare = !v.working && !v.limits.some((l) => l.startsWith("Unreadable"));
+  const records = facts.map((f) => {
+    const packet = canShare ? handoff(f, v.commit, v.platform) : undefined;
+    return { id: f.id, version: f.version, body: packet ? undefined : f.body, packet };
+  });
   const options = (values: string[]) => values.map((x) => `<option>${esc(x)}</option>`).join("");
   const sections = [
     [
       "Knowledge",
-      v.knowledge.map((f, i) => card(f, "Knowledge", i, !v.working && !v.limits.some((l) => l.startsWith("Unreadable")))).join("") +
-        v.constraints.map((c) => detail("Local " + c.kind + " · tracker.log:" + c.line, c.text, "Knowledge")).join(""),
+      v.knowledge.map((f, i) => card(f, i, !!records[i]?.packet)).join("") +
+        v.constraints.map((c) => detail("Local " + c.kind + " · tracker.log:" + c.line, c.text)).join(""),
       "No project records in this scope. Open Sources to inspect code, tests and documents.",
     ],
     [
       "Verification",
       (v.assessment
-        ? detail(
-            (v.requirement ?? "") + " · " + v.assessment.reason,
-            JSON.stringify({ policy: v.policy, ...v.assessment }, null, 2),
-            "Verification",
-          )
+        ? detail((v.requirement ?? "") + " · " + v.assessment.reason, JSON.stringify({ policy: v.policy, ...v.assessment }, null, 2))
         : "") +
         "<h3>Lean</h3>" +
         lean
@@ -48,7 +49,6 @@ export function explorer(v: Review, verify: boolean) {
             detail(
               l.domain + " / " + l.id + " · " + (l.tests.join(", ") || "No linked test"),
               "Recorded counterexamples: " + (l.counterexamples.join(", ") || "none"),
-              "Verification",
               l.domain,
             ),
           )
@@ -63,30 +63,27 @@ export function explorer(v: Review, verify: boolean) {
                 "\nTotal Δ " +
                 f.elapsedMs +
                 " ms",
-              "Verification",
               f.domain,
             ),
           )
           .join("") || "<p>No comparable pair recorded.</p>") +
         "<h3>Robust</h3>" +
-        robust.map((f, i) => card(f, "Verification", i + v.knowledge.length)).join("") +
+        robust.map((f, i) => card(f, i + v.knowledge.length)).join("") +
         "<h3>Learn</h3>" +
-        learn.map((f, i) => card(f, "Verification", i + v.knowledge.length + robust.length)).join("") +
+        learn.map((f, i) => card(f, i + v.knowledge.length + robust.length)).join("") +
         v.checks
-          .map((c) =>
-            detail("Local item #" + c.item + " · " + c.state + " · exit " + c.exit, JSON.stringify(c, null, 2), "Verification"),
-          )
+          .map((c) => detail("Local item #" + c.item + " · " + c.state + " · exit " + c.exit, JSON.stringify(c, null, 2)))
           .join(""),
       "No linked observations yet.",
     ],
     [
       "History",
-      v.history.map((h) => detail(h.time.slice(0, 10) + "   " + h.title, h.commit + "\n" + h.time, "History")).join(""),
+      v.history.map((h) => detail(h.time.slice(0, 10) + "   " + h.title, h.commit + "\n" + h.time)).join(""),
       "No committed domain history in this snapshot.",
     ],
     [
       "Sources",
-      v.sources.map((s) => detail(s.kind + " · " + s.path + ":" + s.line, s.excerpt, "Sources")).join(""),
+      v.sources.map((s) => detail(s.kind + " · " + s.path + ":" + s.line, s.excerpt)).join(""),
       "No matching source excerpts.",
     ],
   ];
@@ -120,7 +117,7 @@ ${sections.map(([key, content, empty]) => `<section ${key === first ? "" : "hidd
 <dialog><h2></h2><p></p><textarea aria-label="Draft"></textarea><pre></pre><button id="diff">Review diff</button><button id="download">Save draft</button><button id="close">Close</button></dialog>
 </main>
 <script nonce="${nonce}">
-const records=${JSON.stringify(facts.map((f) => ({ id: f.id, body: f.body, mode: f.mode, platform: v.platform === "all" ? f.platform : v.platform, version: f.version }))).replaceAll("<", "\\u003c")};
+const records=${JSON.stringify(records).replaceAll("<", "\\u003c")};
 const commit=${JSON.stringify(v.commit)};
 const all=s=>[...document.querySelectorAll(s)],one=s=>document.querySelector(s);
 const tabs=all("nav button"),sections=all("section"),[domain,platform]=all("select"),search=one("input");
@@ -144,14 +141,14 @@ filter();
 const drafts=new Map(),dialog=one("dialog"),editor=one("textarea"),output=one("dialog pre"),save=one("#download"),diff=one("#diff");
 one("#close").onclick=()=>dialog.close();
 for(const button of all("[data-edit],[data-share]"))button.onclick=()=>{
- const sharing=button.hasAttribute("data-share"),i=button.dataset.edit??button.dataset.share,r=records[i];
+ const sharing=button.hasAttribute("data-share"),i=button.dataset.edit??button.dataset.share,r=records[i],body=r.packet?.excerpt??r.body;
  one("dialog h2").textContent=sharing?"Preview handoff":"Propose a change · "+r.id;
  one("dialog p").textContent=sharing?"Only this excerpt is included. Review it before sharing. Nothing is sent.":"Base "+r.version+" · proposal only";
  editor.hidden=diff.hidden=sharing;save.hidden=true;
- editor.value=sharing?"":drafts.get(i)??r.body;
- output.textContent=sharing?JSON.stringify({commit,platform:r.platform??"all",mode:r.mode??"context",excerpt:r.body,limitations:["Only this excerpt was selected. Other permissions, obligations, implementation and verification remain undetermined."]},null,2):"";
+ editor.value=sharing?"":drafts.get(i)??body;
+ output.textContent=sharing?JSON.stringify(r.packet,null,2):"";
  editor.oninput=()=>{drafts.set(i,editor.value);output.textContent="";save.hidden=true};
- diff.onclick=()=>{output.textContent="- "+r.body.split("\\n").join("\\n- ")+"\\n+ "+editor.value.split("\\n").join("\\n+ ");save.hidden=editor.value===r.body};
+ diff.onclick=()=>{output.textContent="- "+body.split("\\n").join("\\n- ")+"\\n+ "+editor.value.split("\\n").join("\\n+ ");save.hidden=editor.value===body};
  save.onclick=()=>{const a=document.createElement("a");a.download=r.id+"-proposal.md";a.href=URL.createObjectURL(new Blob(["# Proposal · "+r.id+"\\n\\nBase "+commit+" / "+r.version+"\\n\\n"+editor.value],{type:"text/markdown"}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
  dialog.showModal();
 };
