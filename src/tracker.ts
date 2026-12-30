@@ -27,15 +27,19 @@ export function hasTracker(store: Store, topic: string): boolean {
   return existsSync(join(topicDir(store, topic), "tracker.log"));
 }
 
-export function readLog(dir: string): Op[] {
+export function readLog(dir: string, writing = false): Op[] {
   const file = join(dir, "tracker.log");
   if (!existsSync(file)) return [];
   const ops: Op[] = [];
-  for (const line of readFileSync(file, "utf8").split("\n")) {
+  const raw = readFileSync(file, "utf8");
+  const damaged = () => new Fail("tracker.log is incomplete", "recover the log before appending, or use show to inspect readable entries");
+  if (writing && raw && !raw.endsWith("\n")) throw damaged();
+  for (const line of raw.split("\n")) {
     if (!line.trim()) continue;
     try {
       ops.push(JSON.parse(line));
     } catch {
+      if (writing) throw damaged();
       // a torn line from a crashed writer; the rest of the log still holds
     }
   }
@@ -101,7 +105,7 @@ export function update(store: Store, topic: string, by: string, build: (s: State
   const dir = ensureTopic(store, topic);
   const held = lock(dir);
   try {
-    const ops = readLog(dir);
+    const ops = readLog(dir, true);
     const fresh: Op[] = [];
     const add = (b: Body) => {
       const op = { t: stamp(), by, ...b } as Op;

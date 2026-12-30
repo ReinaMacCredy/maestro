@@ -8,9 +8,8 @@ import { cmdOpen, cmdPack, cmdSeal, cmdUnpack } from "./pack.ts";
 import { cmdKey } from "./seal.ts";
 import { cmdOverview } from "./overview.ts";
 
-export const help = (owner = ownerName()) => `maestro: artifacts of work done with agents, kept as plain files.
+export const help = (owner = ownerName()) => `maestro: project knowledge, verification and optional work tracking.
 
-An artifact is a Markdown file or a folder with index.md.
   kinds: tracker, ref (living); brief, report, decision, prototype,
          investigation (ephemeral unless --living)
   ephemeral: waiting until its reader has acted, then ended with done.
@@ -23,6 +22,9 @@ repository, or with --home, ~/maestro. Topics live in <store>/topic/<slug>/;
 scratch/ in a topic is never read. Ended artifacts go to the Trash.
 
 Commands:
+  maestro project [domain] [--trusted <commit>] [--platform <name>] [--json | --html]
+  maestro record <domain> <kind> <id> --stdin [--save]
+  maestro impact --domain <slug> --from <ref> --to <ref> [--json]
   maestro why <text> [--at <ref> | --topic <slug>] [--json | --html | --draft]
   maestro verify <text> [--platform <name>] [--require <id> --policy <blob> --stdin]
   maestro new <kind> "<title>" --topic <slug> [--for <n>] [--living]
@@ -45,8 +47,7 @@ Commands:
   maestro promote <id> [--owner <who>]
   maestro refresh <id> "<what changed>"
   maestro queue [--reader <who>]      what waits on ${owner} (or <who>)
-  maestro overview        queue, initiatives, references and storage across
-                          stores in ~/maestro/overview.html, opened from a terminal
+  maestro overview        queue, initiatives, references and storage across stores
   maestro show [<id>|<topic>] [--all]    live work by default
   maestro show <topic> <n> | maestro show <topic> --log
   maestro search "<words>" [--limit <n>]
@@ -79,9 +80,13 @@ type Opt = { type: "string" | "boolean"; multiple?: boolean };
 const S: Opt = { type: "string" };
 const B: Opt = { type: "boolean" };
 const COMMON = { home: B, by: S, help: B };
+const PROJECT = { at: S, topic: S, platform: S, json: B, html: B, trusted: S };
 const OPTIONS: Record<string, Record<string, Opt>> = {
-  why: { at: S, topic: S, platform: S, json: B, html: B, draft: B },
-  verify: { at: S, topic: S, platform: S, json: B, html: B, require: S, policy: S, stdin: B },
+  project: { ...PROJECT, share: S },
+  record: { stdin: B, save: B },
+  impact: { domain: S, from: S, to: S, platform: S, json: B },
+  why: { ...PROJECT, draft: B },
+  verify: { ...PROJECT, require: S, policy: S, stdin: B },
   new: { topic: S, for: S, living: B, reader: S, owner: S, dir: B, from: S, goal: { type: "string", multiple: true } },
   item: { topic: S, owner: S, statement: S, ask: S, answer: S },
   rule: { topic: S },
@@ -153,7 +158,7 @@ export async function main(argv: string[]): Promise<number> {
       case "sweep": atMost(1, "sweep [<topic>]"); break;
     }
     const cwd = realCwd();
-    if (cmd === "why" || cmd === "verify") {
+    if (["project","impact","record","why","verify"].includes(cmd)) {
       try {
         const { projectReview } = await import("./project.ts");
         const result = await projectReview(cwd, cmd, p, v);

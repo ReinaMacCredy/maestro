@@ -25,7 +25,7 @@ test("why reads a pinned revision in both directions without a store or future s
   const old = ok(cli("why", "retry", "--at", a, "--json"));
   for (const text of [a, "D7.md", "Several clients", "retry.test.ts", "Keep retry protection"]) expect(old).toContain(text);
   for (const text of ["D12", "mobile", "policy.md", "private draft"]) expect(old).not.toContain(text);
-  const now = ok(cli("why", "retry"));
+  const now = ok(cli("why", "retry", "--at", "HEAD"));
   for (const text of [b, "policy.md", "Mobile may", "retry.test.ts"]) expect(now).toContain(text);
   expect(now).not.toContain("private draft");
   expect(ok(cli("why", "missing"))).toContain("No matching");
@@ -83,7 +83,7 @@ test("Explorer escapes repository text and a proposed decision never writes a fi
 
 test("verify requires independent input, exact scope and observed tests, distinguishing conflict from failure", () => {
   const { repo, home, a, b, cli } = project();
-  const args = ["verify", "retry", "--platform", "web", "--require", "duplicate", "--json"];
+  const args = ["verify", "retry", "--at", "HEAD", "--platform", "web", "--require", "duplicate", "--json"];
   expect(cli(...args).code).toBe(3);
   const definition = { id: "duplicate", target: "retry", platform: "web", runner: "mac", cases: ["repeat"] };
   const pin = (value: unknown) => {
@@ -148,6 +148,7 @@ test("a file query follows references back to rationale and history, with worktr
   writeFileSync(join(wt, "handler.ts"), "private change");
   const result = ok(run(["why", "handler.ts", "--topic", "pay"], wt, home));
   expect(result).toContain("from the main topic");
-  expect(result).not.toContain("private change");
+  expect(result).toContain("private change");
+  expect(ok(run(["why", "handler.ts", "--at", "HEAD"], wt, home))).not.toContain("private change");
   expect(cli("why", "handler.ts", "--topic", "machine").code).toBe(2);
 }, 30000);
