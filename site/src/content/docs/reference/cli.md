@@ -7,9 +7,8 @@ description: The maestro help page, the environment variables and the files maes
 command summary for an owner named `Ada`.
 
 ```text
-maestro: artifacts of work done with agents, kept as plain files.
+maestro: project knowledge, verification and optional work tracking.
 
-An artifact is a Markdown file or a folder with index.md.
   kinds: tracker, ref (living); brief, report, decision, prototype,
          investigation (ephemeral unless --living)
   ephemeral: waiting until its reader has acted, then ended with done.
@@ -22,6 +21,9 @@ repository, or with --home, ~/maestro. Topics live in <store>/topic/<slug>/;
 scratch/ in a topic is never read. Ended artifacts go to the Trash.
 
 Commands:
+  maestro project [domain] [--trusted <commit>] [--platform <name>] [--json | --html]
+  maestro record <domain> <kind> <id> --stdin [--save]
+  maestro impact --domain <slug> --from <ref> --to <ref> [--json]
   maestro why <text> [--at <ref> | --topic <slug>] [--json | --html | --draft]
   maestro verify <text> [--platform <name>] [--require <id> --policy <blob> --stdin]
   maestro new <kind> "<title>" --topic <slug> [--for <n>] [--living]
@@ -44,8 +46,7 @@ Commands:
   maestro promote <id> [--owner <who>]
   maestro refresh <id> "<what changed>"
   maestro queue [--reader <who>]      what waits on Ada (or <who>)
-  maestro overview        queue, initiatives, references and storage across
-                          stores in ~/maestro/overview.html, opened from a terminal
+  maestro overview        queue, initiatives, references and storage across stores
   maestro show [<id>|<topic>] [--all]    live work by default
   maestro show <topic> <n> | maestro show <topic> --log
   maestro search "<words>" [--limit <n>]
@@ -69,19 +70,28 @@ Store commands accept --home and --by <who>. Inside a topic, omit --topic.
 
 ## Knowledge and verification
 
-Start in a Git checkout. No tracker or initialization is required.
+Start in a Git checkout with at least one commit. No tracker or initialization is required.
 
 ```sh
+maestro project
+maestro project payments --platform web --html > payments.html
 maestro why "retry"
 maestro why src/items.ts --at HEAD~1 --json
-maestro why "retry" --html > review.html
 maestro why "retry" --draft > proposal.md
 maestro verify "retry" --topic payments
+maestro impact --domain payments --from HEAD~1 --to HEAD --json
 ```
 
-Both commands show sources and verification, with the requested section first.
-They read the committed tree at HEAD by default. Local edits and untracked
-files stay out of the Git results. Pass a commit, branch or tag with `--at`.
+The project view brings knowledge and verification together. Without a domain
+it includes referenced files and up to 25 introductory documents. Use a domain
+for a focused view. An exact file, test, ID or text query can bring up the
+whole related domain. Impact compares record versions, changed source paths
+and the transitive links declared within a domain. It cannot find implicit dependencies.
+
+The default view reads tracked working files, local project records and Git
+history. Use `--at` to limit reads to a commit, branch or tag. Before relying on
+a result, review the snapshot and limits. A working snapshot identifies the
+material read and does not freeze a concurrently changing checkout.
 A path is relative to the repository root. For a supported file you get its
 opening excerpt, changes to that path and literal references to it. Other
 queries match literal text and commit messages. A reference is a lead. Read
@@ -94,6 +104,77 @@ result cannot establish that no rule exists. Use `--json` for structured
 output or `--html` for an offline page with expandable sources. `why --draft`
 prints a Markdown proposal with source locations. Shell redirection creates
 or replaces the output file. Use a fresh private path and review before sharing.
+
+### Keep a decision
+
+Prefer a reference to an existing explanation. When the reason would otherwise
+be lost, preview a new Markdown file with a stable ID. For example, save this
+input as `decision.json` outside your checkout.
+
+```json
+{"title":"One charge per retry","body":"The service must prevent duplicate charges.","mode":"must","key":"dedup","rationale":"Retries can reach a different gateway.","sources":["gateway.ts#L1"]}
+```
+
+```sh
+maestro record payments rule d7 --stdin < decision.json
+maestro record payments rule d7 --stdin --save < decision.json
+maestro why payments/d7
+```
+
+Only `--save` writes `maestro/payments/d7.md`. It never overwrites a
+different file. Review changes in Git. A matching retry is safe. Keep
+private information outside the shared checkout. Existing project documents
+need no conversion. Use lowercase slugs for domain, ID and platform.
+
+Available kinds are `principle`, `goal`, `decision`, `rule`, `architecture`,
+`spec`, `plan`, `rationale`, `observation` and `experiment`. All need a title
+and body. Optional fields include `alternatives`, `owner`, `limitations`,
+`platform`, `sources` (repository paths with optional line or heading anchors)
+and `links` (IDs in this domain). Use a common `key` for mutually exclusive
+claims and `replaces` for an explicit list of earlier IDs with that key.
+Use `may`, `must`, `must-not` or `context` for mode.
+
+### Review and handoff
+
+```sh
+maestro project payments --at HEAD --trusted "$REVIEWED_COMMIT" --html > review.html
+maestro project payments --at HEAD --trusted "$REVIEWED_COMMIT" --platform web --share d7 --json
+```
+
+Supply the full ID of an independently reviewed ancestor **only if the
+project accepts the knowledge in that entire snapshot**. Maestro does not
+authenticate reviewers. Without that pin knowledge is proposed. Edits and
+removals keep the reviewed version visible. Conflicting claims stay visible
+and partial replacements require a platform choice. Supporting files may
+have changed since approval. Inspect the original revision and impact.
+
+Explorer is an offline copy of the permitted input. Filters change the
+display only. A draft download carries a base version for manual comparison.
+Review it against the current file before applying changes. Export a single
+accepted body with `--share` and inspect its contents before sending. The
+full HTML and normal JSON include source data and can contain sensitive text.
+
+### Record verification and lessons
+
+Use the same preview and save commands with `observation`. Replace the
+placeholder with the full tested commit. Link the test to the behavior.
+
+```json
+{"title":"Replay","body":"One duplicate charge","links":["d7"],"test":"repeat","runner":"mac","platform":"web","commit":"FULL_TESTED_COMMIT_ID","source":"CI/184","count":1,"outcome":"fail","condition":"warm","elapsedMs":710,"firstFailureMs":500}
+```
+
+Lean maps checks to records and shows gaps. Robust preserves counterexamples,
+historical results, `setup_error` and `skipped` alongside `pass` and `fail`.
+Reports do not certify requirements. Learn keeps experiments. For example,
+link two observation IDs in baseline and candidate order.
+
+```json
+{"title":"Order checks","body":"Keep both checks.","hypothesis":"Replay first reveals errors sooner.","links":["before","after"],"revisit":"When the runner changes","limitations":"Known regression only"}
+```
+
+Fast displays candidate minus baseline in milliseconds when commit, platform,
+runner, test, count, condition and observed outcome match. Include cache and
+retry conditions. A missing first-failure time stays unknown.
 
 ### Reading an existing topic
 
@@ -173,6 +254,7 @@ in a different case still returns 4. Review `assessment.cases` and
 
 | Path | What it holds |
 |---|---|
+| `maestro/<domain>/<id>.md` | Optional Git project knowledge, observation or experiment. |
 | `.maestro/topic/<slug>/` | A topic of a repository's store, in its main checkout. |
 | `.maestro/old/` | Closed trackers and exports from an old SQLite store. |
 | `.maestro-pack/` | Packs committed on a branch by `maestro pack --branch`. |

@@ -1,9 +1,9 @@
 ---
 title: maestro
-description: The record of work done with coding agents, kept as plain files.
+description: Explore project knowledge and verification with Maestro.
 template: splash
 hero:
-  tagline: Trackers, reports, decisions and reference pages for work done with coding agents, kept as plain markdown files. No database, daemon, hook, skill or plugin.
+  tagline: Find why code exists, which rules apply and what the evidence shows. Keep the reasoning in Git alongside the code.
   actions:
     - text: Install
       link: /getting-started/install/
@@ -13,10 +13,9 @@ hero:
       variant: minimal
 ---
 
-Maestro keeps the record of work done with coding agents as plain files:
-trackers, reports, decisions, prototypes, reference pages. An artifact is a
-markdown file, or a folder with an `index.md`, whose header says what it is
-and who has to read it. Every list is computed by scanning the files.
+Start with `maestro project` in a Git checkout. Use `maestro why` to trace
+a decision and `maestro verify` to inspect the evidence. A tracker is optional.
+[Explore a project and record a decision](/reference/cli/#knowledge-and-verification).
 
 It is a command line tool written in TypeScript. It runs on
 [Bun](https://bun.sh) on macOS, Linux and Windows, and has no dependencies.

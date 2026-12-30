@@ -13,8 +13,12 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 ## [1.1.0] - 2026-12-30
 
-- Find project decisions, source references and tests at a Git revision with `why`.
-  Print a draft, JSON or a self-contained HTML review without creating a tracker.
+- Explore domains, decisions, rules, architecture, plans, experiments and sources
+  through `project`, `why` and the offline Explorer. Tracking is optional.
+- Preview and save Git-backed Markdown with `record`, compare revisions with
+  `impact` and export one scoped excerpt from a reviewed snapshot.
+- Map checks to behavior, compare timings, retain counterexamples and revisit lessons.
+- Stop appends to incomplete tracker logs. Existing stores stay in place.
 - Compare observed cases against an independently pinned policy with `verify`.
   See missing evidence, conflicting results and failures separately.
 - Include an existing local topic on request. Preserve its log, goals and rules,

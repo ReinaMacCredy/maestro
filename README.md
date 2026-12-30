@@ -1,11 +1,10 @@
 # maestro
 
 Maestro helps you find the reasoning behind code and check the evidence for a change.
-It keeps the record of work done with coding agents as plain files:
-trackers, reports, decisions, prototypes, reference pages. An artifact is a
-markdown file, or a folder with an `index.md`, whose header says what it is
-and who has to read it. There is no database, daemon, hook, skill or plugin;
-every list is computed by scanning the files.
+Start with a domain, a file or a test. Keep decisions, business rules,
+architecture and plans alongside their rationale. Follow them to recorded
+checks, counterexamples and experiments. A tracker is optional for work
+that spans sessions. Everything lives in ordinary files and Git history.
 
 It is a command line tool written in TypeScript. It runs on
 [Bun](https://bun.sh) on macOS, Linux and Windows, and has no dependencies.
@@ -38,19 +37,32 @@ mkdir -p ~/maestro && echo "Ada" > ~/maestro/owner
 
 ## Explore a project
 
-From a Git checkout, start with a question or a source path.
+From a Git checkout with a commit, start with the project or a question.
 
 ```sh
+maestro project
 maestro why "retry"
 maestro why src/items.ts --at HEAD --json
-maestro why "retry" --html > review.html
+maestro project payments --html > review.html
 maestro verify "retry" --topic payments
+maestro impact --domain payments --from HEAD~1 --to HEAD
 ```
 
-The first three commands work without a tracker. They search committed
-sources and history at a fixed revision. The last one also reads the
-existing local payments topic, including earlier checks on closed items.
-Keep the generated page private until you review its excerpts.
+Read working files by default or select a revision with `--at`. Only
+`--topic` adds the existing local topic. The offline Explorer lets you
+search Knowledge, Verification, History and Sources and export a draft.
+Keep the page private until you review its excerpts.
+
+To keep a new rule, preview its Markdown and repeat with `--save` to
+create `maestro/payments/d7.md` without overwriting an existing decision.
+
+```sh
+echo '{"title":"Replay","body":"The service must deduplicate retries.","rationale":"A retry may reach a different gateway."}' | maestro record payments rule d7 --stdin
+```
+
+Saving, reviewing and sharing are separate actions. With `--trusted`,
+you specify a reviewed ancestor commit whose knowledge the project accepts.
+Candidate edits remain proposals. No store migration is needed.
 
 Use `why --draft` with a query to print a proposed decision. Use
 `verify --require` with an independently selected policy and trusted

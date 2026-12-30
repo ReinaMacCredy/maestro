@@ -8,7 +8,19 @@ This walk-through runs in a git repository named `invoice` whose one commit hold
 Every output below is what maestro printed; absolute paths are shortened to
 `...` before the repository's folder name, and the timestamps are UTC.
 
-## Start a tracker
+## Explore the project
+
+```sh
+maestro project
+maestro why tests/tokenizer.test.ts --at HEAD
+maestro verify tokenizer --json
+```
+
+These reads work before you create a tracker. See the
+[project guide](/reference/cli/#knowledge-and-verification) to keep a rule,
+review a proposal or compare test evidence.
+
+## Optional work tracking
 
 A tracker is one initiative. Give it a topic, a short slug that names its
 folder, and a goal:
