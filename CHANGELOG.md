@@ -11,6 +11,14 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-30
+
+- Find project decisions, source references and tests at a Git revision with `why`.
+  Print a draft, JSON or a self-contained HTML review without creating a tracker.
+- Compare observed cases against an independently pinned policy with `verify`.
+  See missing evidence, conflicting results and failures separately.
+- Include an existing local topic on request. Preserve its log, goals and rules,
+  including checks on completed items. No store migration is needed.
 - Reject extra arguments before writing. Checks use Bash pipefail when
   available and warn about pipelines on other shells.
 - Require the owner's words with `--said` for artifacts they read. Block

@@ -4,15 +4,12 @@ description: The maestro help page, the environment variables and the files maes
 ---
 
 `maestro help` (also `maestro --help`, `maestro -h`, or `maestro` alone) is the
-whole reference, on one page. This is its output for an owner named `Ada`;
-where it says `Ada`, yours says your owner name.
+command summary for an owner named `Ada`.
 
 ```text
 maestro: artifacts of work done with agents, kept as plain files.
 
-An artifact is a markdown file (or a folder with index.md) whose header says
-what it is: id, kind, life, reader, serves, status. Lists are computed by
-scanning; nothing else is a source.
+An artifact is a Markdown file or a folder with index.md.
   kinds: tracker, ref (living); brief, report, decision, prototype,
          investigation (ephemeral unless --living)
   ephemeral: waiting until its reader has acted, then ended with done.
@@ -25,6 +22,8 @@ repository, or with --home, ~/maestro. Topics live in <store>/topic/<slug>/;
 scratch/ in a topic is never read. Ended artifacts go to the Trash.
 
 Commands:
+  maestro why <text> [--at <ref> | --topic <slug>] [--json | --html | --draft]
+  maestro verify <text> [--platform <name>] [--require <id> --policy <blob> --stdin]
   maestro new <kind> "<title>" --topic <slug> [--for <n>] [--living]
       [--reader <who>] [--owner <who>] [--dir] [--from <path>]
                           create an artifact; prints its path
@@ -65,9 +64,98 @@ Commands:
                           preview a move from SQLite to files. --apply moves
                           old hooks, skills and runtime to the Trash.
 
---topic may be left out inside a topic folder. Every command takes --home
-and --by <who> (default $MAESTRO_BY, else user@host).
+Store commands accept --home and --by <who>. Inside a topic, omit --topic.
 ```
+
+## Knowledge and verification
+
+Start in a Git checkout. No tracker or initialization is required.
+
+```sh
+maestro why "retry"
+maestro why src/items.ts --at HEAD~1 --json
+maestro why "retry" --html > review.html
+maestro why "retry" --draft > proposal.md
+maestro verify "retry" --topic payments
+```
+
+Both commands show sources and verification, with the requested section first.
+They read the committed tree at HEAD by default. Local edits and untracked
+files stay out of the Git results. Pass a commit, branch or tag with `--at`.
+A path is relative to the repository root. For a supported file you get its
+opening excerpt, changes to that path and literal references to it. Other
+queries match literal text and commit messages. A reference is a lead. Read
+the cited source to distinguish a proposal, permission and obligation.
+
+The search covers common documentation, code and test extensions. It skips
+binary content and files over 1 MB, limits history to ten matching commits
+and returns at most 100 excerpts of up to 2,000 characters each. A negative
+result cannot establish that no rule exists. Use `--json` for structured
+output or `--html` for an offline page with expandable sources. `why --draft`
+prints a Markdown proposal with source locations. Shell redirection creates
+or replaces the output file. Use a fresh private path and review before sharing.
+
+### Reading an existing topic
+
+Add `--topic payments` instead of `--at` to include the current local topic
+from the main checkout. This adds the first matching excerpt from each
+top-level Markdown file or folder index, matching titles and notes, all
+tracker goals and rules, and checks for matching items. Use the topic slug
+as the query to see every check. Check commands and output tails stay out
+of this view. Other excerpts may still contain private text.
+
+The log is read in place. Scratch, the generated tracker page, archived
+topics and HOME stores stay outside the query. A damaged record produces
+a warning. Earlier failures remain visible after an item is done. Old
+checks, including remote returns, never decide a requirement. The two
+project commands reject `--home` and `--by` and never update the registry.
+
+### Checking a requirement
+
+For a machine-readable assessment, a trusted caller supplies a policy
+and observed runs separately. Keep the policy in Git, for example in
+`checks/retry.json` on a reviewed base commit.
+
+```json
+{"id":"duplicate","target":"retry","platform":"web","runner":"mac","cases":["repeat"]}
+```
+
+The caller pins the Git blob from the trusted base and selects the **full**
+commit that was actually tested. The policy must be present in the local
+Git object database. A run file looks like this with the two IDs filled in.
+
+```json
+{"runs":[{"id":"duplicate","target":"retry","platform":"web","runner":"mac","policy":"FULL_POLICY_BLOB_ID","commit":"FULL_TESTED_COMMIT_ID","test":"repeat","count":1,"outcome":"pass","source":"CI/42"}]}
+```
+
+```sh
+policy=$(git rev-parse "$TRUSTED_BASE:checks/retry.json")
+maestro verify retry --at "$TESTED_COMMIT" --platform web \
+  --require duplicate --policy "$policy" --stdin --json < runs.json
+```
+
+Keep the policy selection, the CLI itself and the evidence producer under
+independent control. A candidate change must not supply these inputs to a
+merge gate. Maestro compares the data it receives. It does not authenticate
+the sender, inspect a CI service, execute tests, or approve a merge. A
+definition embedded in the run file has no authority. Use a runner label
+that identifies the required environment and configuration. Each observation
+needs a named source, a positive integer test count and a `pass` or `fail`.
+Use `setup_error` for a runner failure. Mismatches are listed separately
+with their zero-based input index. The platform defaults to `all` and must
+match exactly. It never narrows the source search.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | A read completed, or every required case passed with `--require` |
+| 1 | A source or revision could not be read |
+| 2 | Invalid invocation or malformed input packet |
+| 3 | Missing definition, missing applicable evidence or unresolved conflict |
+| 4 | At least one required case definitively failed |
+
+Conflicting outcomes for the same case stay unresolved. A definite failure
+in a different case still returns 4. Review `assessment.cases` and
+`assessment.excluded` for details. A plain read never certifies a change.
 
 ## Environment variables
 

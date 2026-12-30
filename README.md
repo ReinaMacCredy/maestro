@@ -1,6 +1,7 @@
 # maestro
 
-Maestro keeps the record of work done with coding agents as plain files:
+Maestro helps you find the reasoning behind code and check the evidence for a change.
+It keeps the record of work done with coding agents as plain files:
 trackers, reports, decisions, prototypes, reference pages. An artifact is a
 markdown file, or a folder with an `index.md`, whose header says what it is
 and who has to read it. There is no database, daemon, hook, skill or plugin;
@@ -34,6 +35,27 @@ Then tell maestro who you are; without this it uses your login name:
 ```sh
 mkdir -p ~/maestro && echo "Ada" > ~/maestro/owner
 ```
+
+## Explore a project
+
+From a Git checkout, start with a question or a source path.
+
+```sh
+maestro why "retry"
+maestro why src/items.ts --at HEAD --json
+maestro why "retry" --html > review.html
+maestro verify "retry" --topic payments
+```
+
+The first three commands work without a tracker. They search committed
+sources and history at a fixed revision. The last one also reads the
+existing local payments topic, including earlier checks on closed items.
+Keep the generated page private until you review its excerpts.
+
+Use `why --draft` with a query to print a proposed decision. Use
+`verify --require` with an independently selected policy and trusted
+run data to distinguish a pass, a failure and an unresolved question.
+[Examples, evidence format and exit codes](site/src/content/docs/reference/cli.md#knowledge-and-verification).
 
 ## Tell your agent
 
@@ -152,20 +174,35 @@ A sealed return is applied only when a machine the pack was sent to sealed
 it, and only to the items that pack carried. What the encryption does and
 does not give is in [`SECURITY.md`](SECURITY.md).
 
-## Why it looks like this
+## Why Maestro exists
 
-The previous generation of maestro (0.131 and before) was designed around
-older models. It assumed an agent had to be handed a method: work items with
-states and review gates, a workflow document, recipes, seven skills, session
-hooks, an MCP server, and a memory index loaded into every session, all kept
-in a SQLite store. Current models plan, verify and write things down without
-that scaffolding, and every line of it is paid for on every request.
+An agent can trace a retry through the code. It may have no way to discover
+why the service owns duplicate-charge protection, which alternative the team
+rejected, or whether anyone tried the change on a phone.
 
-So 1.0 keeps one thing, the record, and leaves the method to the agent: a
-tracker for work that outlasts a session, files for what a person has to
-read, and three lines of instruction.
+Keep those answers close to the project. A comment, commit or existing
+decision can be enough. When a test passes, record the revision and what
+actually ran. When an experiment fails, keep the result if it could change
+the next decision.
 
-### What was measured
+Earlier versions through 0.131 prescribed a workflow with review gates,
+skills, hooks and session context. Version 1.0 kept the record in plain
+files and left the method to the agent. Version 1.1 lets a reader follow
+that record from a question to the source and check the evidence separately.
+A tracker is optional.
+
+### How to review verification
+
+- **Lean.** Identify the behavior each check protects before dropping it.
+- **Fast.** Measure time to the first useful failure separately from total time.
+- **Robust.** Reproduce the failure and distinguish a broken runner from a
+  failed assertion.
+- **Learn.** Keep the comparison, limitations and conditions for trying again.
+
+These are questions for a review. Maestro does not install a test runner or
+inject a workflow into a session.
+
+### What was measured in 1.0
 
 One task on Claude Opus 5.5 in Claude Code, on 2026-12-19. Session 1 gets a
 three-part job on a small invoice tool, with four accounting rules that the
