@@ -10,9 +10,7 @@ import { cmdOverview } from "./overview.ts";
 
 export const help = (owner = ownerName()) => `maestro: artifacts of work done with agents, kept as plain files.
 
-An artifact is a markdown file (or a folder with index.md) whose header says
-what it is: id, kind, life, reader, serves, status. Lists are computed by
-scanning; nothing else is a source.
+An artifact is a Markdown file or a folder with index.md.
   kinds: tracker, ref (living); brief, report, decision, prototype,
          investigation (ephemeral unless --living)
   ephemeral: waiting until its reader has acted, then ended with done.
@@ -25,6 +23,8 @@ repository, or with --home, ~/maestro. Topics live in <store>/topic/<slug>/;
 scratch/ in a topic is never read. Ended artifacts go to the Trash.
 
 Commands:
+  maestro why <text> [--at <ref> | --topic <slug>] [--json | --html | --draft]
+  maestro verify <text> [--platform <name>] [--require <id> --policy <blob> --stdin]
   maestro new <kind> "<title>" --topic <slug> [--for <n>] [--living]
       [--reader <who>] [--owner <who>] [--dir] [--from <path>]
                           create an artifact; prints its path
@@ -65,8 +65,7 @@ Commands:
                           preview a move from SQLite to files. --apply moves
                           old hooks, skills and runtime to the Trash.
 
---topic may be left out inside a topic folder. Every command takes --home
-and --by <who> (default $MAESTRO_BY, else user@host).`;
+Store commands accept --home and --by <who>. Inside a topic, omit --topic.`;
 
 const AFTER_SWAP = `This is a different maestro now: it keeps plain files instead of a database.
 The commands work, decision and topic are gone, and so are hooks, skills and recipes.
@@ -81,6 +80,8 @@ const S: Opt = { type: "string" };
 const B: Opt = { type: "boolean" };
 const COMMON = { home: B, by: S, help: B };
 const OPTIONS: Record<string, Record<string, Opt>> = {
+  why: { at: S, topic: S, platform: S, json: B, html: B, draft: B },
+  verify: { at: S, topic: S, platform: S, json: B, html: B, require: S, policy: S, stdin: B },
   new: { topic: S, for: S, living: B, reader: S, owner: S, dir: B, from: S, goal: { type: "string", multiple: true } },
   item: { topic: S, owner: S, statement: S, ask: S, answer: S },
   rule: { topic: S },
@@ -152,6 +153,19 @@ export async function main(argv: string[]): Promise<number> {
       case "sweep": atMost(1, "sweep [<topic>]"); break;
     }
     const cwd = realCwd();
+    if (cmd === "why" || cmd === "verify") {
+      try {
+        const { projectReview } = await import("./project.ts");
+        const result = await projectReview(cwd, cmd, p, v);
+        out(result.text);
+        return result.exit;
+      } catch (error) {
+        const failure = error instanceof Fail ? error : new Fail("project source unavailable", "check the selected files and permissions");
+        if (!v.json) throw failure;
+        out(JSON.stringify({ error: failure.code === 2 ? "invalid_usage" : "read_failed", message: failure.what, fix: failure.fix }));
+        return failure.code;
+      }
+    }
     const store: Store = resolveStore(cwd, !!v.home);
     const by = who(v.by as string | undefined);
     const str = (k: string) => v[k] as string | undefined;
