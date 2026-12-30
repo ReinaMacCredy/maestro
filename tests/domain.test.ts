@@ -203,3 +203,14 @@ test("a candidate cannot remove an approved obligation by revising or deleting i
   expect(read("--at", c, "--trusted", a).knowledge[0].body).toBe(protection.body);
   expect(ok(cli("why", "d7", "--trusted", a))).toContain("reviewed base");
 }, 30000);
+
+test("all-platform review reports missing common links once, even without platform-specific records", () => {
+  const { input, read } = scenario();
+  ok(input("decision", "retry", { title: "Retry", body: "Retry once", links: ["missing"] }));
+  const warnings = () => read().limits.filter((l: string) => l.startsWith("Unresolved link from payments/retry"));
+  expect(warnings()).toHaveLength(1);
+  for (const platform of ["web", "mobile"]) {
+    ok(input("goal", platform, { title: platform, body: "Keep retry behavior", platform }));
+  }
+  expect(warnings()).toHaveLength(1);
+});

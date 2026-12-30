@@ -85,13 +85,15 @@ export function scope(facts: Fact[], platform: string, limits: string[]): Fact[]
   if (platform === "all") {
     const platforms = [...new Set(facts.map((f) => f.platform).filter((p): p is string => !!p && p !== "all"))];
     const statuses = new Map<string, Set<string>>();
+    const warnings: string[] = [];
     for (const p of ["", ...platforms]) {
-      for (const f of scope(facts, p, p ? limits : [])) {
+      for (const f of scope(facts, p, p || !platforms.length ? warnings : [])) {
         const values = statuses.get(f.path + ":" + f.version) ?? new Set<string>();
         values.add(f.status);
         statuses.set(f.path + ":" + f.version, values);
       }
     }
+    limits.push(...new Set(warnings));
     return facts.map((f) => {
       const values = statuses.get(f.path + ":" + f.version)!;
       if (values.size === 1) return { ...f, status: [...values][0]! };
