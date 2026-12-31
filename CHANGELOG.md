@@ -11,8 +11,13 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-31
+
 - Install and refresh a short Codex and Claude Code guide. Preview changes with
   `maestro guide`, `maestro guide --remove` or `maestro uninstall` before applying them.
+- Preserve edited instructions and project stores during uninstall. Set
+  `MAESTRO_AGENT_GUIDE=0` to skip automatic setup on install and update.
+- Report unresolved project links once across platform scopes.
 
 ## [1.1.0] - 2026-12-30
 
