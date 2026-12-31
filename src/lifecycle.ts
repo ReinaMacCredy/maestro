@@ -7,7 +7,9 @@ import {
   lstatSync,
   openSync,
   readFileSync,
+  realpathSync,
   renameSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -21,6 +23,7 @@ const current =
 const start = "<!-- maestro:guide -->";
 const created = "<!-- maestro:guide created -->";
 const end = "<!-- /maestro:guide -->";
+const custom = /\bmaestro (project|why|impact|verify|record)\b/i;
 const stat = (p: string) => lstatSync(p, { throwIfNoEntry: false });
 type Output = (line: string) => void;
 
@@ -31,6 +34,31 @@ function directory(path: string) {
     if (dir === home()) break;
   }
   return true;
+}
+
+// Claude Code follows @path up to four files deep and ignores it inside code:
+// https://code.claude.com/docs/en/memory
+function reachable(entry: string, hops: number) {
+  const found = new Map<string, string>();
+  for (let paths = [entry]; paths.length && hops >= 0; hops--) {
+    const next: string[] = [];
+    for (const path of paths) {
+      try {
+        const real = realpathSync(path);
+        const s = statSync(real);
+        if (found.has(real) || !s.isFile() || s.size > 1024 * 1024) continue;
+        const text = readFileSync(real, "utf8");
+        found.set(real, text);
+        const prose = text.replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\1|$(?![\s\S]))/gm, "").replace(/(`+)[^`]+\1/g, "");
+        for (const [, raw] of prose.matchAll(/(?:^|\s)@((?:\\ |[^\s"'])+)/g))
+          next.push(resolve(dirname(path), raw!.replaceAll("\\ ", " ").replace(/^~(?=\/)/, () => home())));
+      } catch {
+        // An import that is missing or unreadable loads nothing.
+      }
+    }
+    paths = next;
+  }
+  return found;
 }
 
 function publish(path: string, before: Buffer | undefined, next: string | null, mode: number) {
@@ -67,8 +95,16 @@ function guide(dir: string, name: string, remove: boolean, apply: boolean, out: 
   const path = join(dir, name);
   const keep = (reason: string) => out(`kept ${path} (${reason})`);
   if (!stat(dir)) return;
-  if (!directory(dir)) return keep("linked or unsupported directory");
   const s = stat(path);
+  const linked = !directory(dir) || s?.isSymbolicLink();
+  const files = reachable(path, name === "CLAUDE.md" ? 4 : 0);
+  if (!linked && s) files.delete(realpathSync(path));
+  const shared = [...files].filter(([, text]) => text.includes(start) || text.includes(created));
+  for (const [file, text] of shared) {
+    if (!remove && text.includes(current)) out(`kept ${file} (guide current, loaded by ${path})`);
+    else out(`kept ${file} (loaded by ${path}; ${remove ? "remove" : "update"} its guide by hand)`);
+  }
+  if (!directory(dir)) return keep("linked or unsupported directory");
   if (s && (!s.isFile() || s.nlink !== 1 || s.size > 1024 * 1024)) return keep("linked, large or non-regular file");
   if (s && !(s.mode & 0o222)) return keep("read-only file");
   const raw = s ? readFileSync(path) : undefined;
@@ -79,7 +115,9 @@ function guide(dir: string, name: string, remove: boolean, apply: boolean, out: 
   let next: string | null;
   if (!markers) {
     if (remove) return;
-    if (/\bmaestro (project|why|impact|verify|record)\b/i.test(text)) return keep("custom instructions");
+    if (shared.length) return;
+    const own = custom.test(text) ? path : [...files].find(([, text]) => custom.test(text))?.[0];
+    if (own) return keep(own === path ? "custom instructions" : "custom instructions in " + own);
     const eol = text.includes("\r\n") || (!text && process.platform === "win32") ? "\r\n" : "\n";
     next = text + (text ? eol + eol : "") + [s ? start : created, current, end, ""].join(eol);
     action = "add";

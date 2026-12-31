@@ -30,6 +30,8 @@ the affected paths. Repeat with `--apply` to make the changes.
 
 Use the same `CODEX_HOME` and `CLAUDE_CONFIG_DIR` as at install time.
 Edited blocks, incomplete markers and linked files are left for manual review.
+When `CLAUDE.md` loads the guide from another file through `@path`, Maestro adds
+no second copy. It prints that file's path so you can update or remove the guide there.
 Deleting the executable or running `bun remove -g maestro` directly bypasses
 guide cleanup. Keep `MAESTRO_AGENT_GUIDE=0` set to skip future automatic additions.
 

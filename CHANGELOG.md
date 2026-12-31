@@ -13,6 +13,8 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 - `why` shows matching decisions and notes from every local topic, open or
   closed, newest first. Pages, drafts and pinned revisions leave them out.
+- `guide` and `uninstall` find a guide that `CLAUDE.md` links to or imports.
+  They print its path, leave the file alone and add no second copy.
 
 ## [1.1.1] - 2026-12-31
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { chmodSync, copyFileSync, linkSync, readdirSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, linkSync, readdirSync, realpathSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixture, git, ok, read, run, spawnArgs } from "./helpers.ts";
 
@@ -239,4 +239,44 @@ test("guide preserves appended instructions, empty files and hard links and can 
   linkSync(file, join(home, "other"));
   ok(cli("guide", "--apply"));
   expect(read(file)).toBe("");
+}, 30000);
+
+test("a guide that CLAUDE.md imports or links to is reported by path, never copied or edited", () => {
+  const { home, repo } = fixture();
+  const dir = join(home, ".claude");
+  const agents = join(home, ".agents");
+  mkdirSync(dir);
+  mkdirSync(agents);
+  const entry = join(dir, "CLAUDE.md");
+  const shared = join(agents, "AGENTS.md");
+  const cli = (...args: string[]) => ok(run(args, repo, home));
+  const old = read(join(scripts, "install.sh")).match(/<!-- maestro:guide -->[\s\S]*?<!-- \/maestro:guide -->/)![0];
+  const text = "# Mine\n\n@rules/first.md\n";
+  mkdirSync(join(dir, "rules"));
+  writeFileSync(join(dir, "rules", "first.md"), "@~/.agents/AGENTS.md\n@../CLAUDE.md\n");
+  writeFileSync(entry, text);
+  writeFileSync(shared, old + "\n");
+  for (const args of [["guide"], ["guide", "--apply"], ["guide", "--remove", "--apply"], ["uninstall", "--apply"]]) {
+    const out = cli(...args);
+    expect(out).toContain(realpathSync(shared));
+    expect(out).toContain("by hand");
+    expect(read(entry)).toBe(text);
+    expect(read(shared)).toBe(old + "\n");
+  }
+  writeFileSync(shared, "Use maestro why sparingly\n");
+  expect(cli("guide", "--apply")).toContain("custom instructions");
+  expect(read(entry)).toBe(text);
+  // Claude Code does not import paths inside code, so those files do not carry the guide.
+  writeFileSync(shared, old + "\n");
+  writeFileSync(entry, "`@~/.agents/AGENTS.md`\n\n```\n@~/.agents/AGENTS.md\n```\n");
+  expect(cli("guide", "--apply")).toContain("applied add");
+  if (!windows) {
+    const linked = join(home, "linked");
+    mkdirSync(linked);
+    symlinkSync(shared, join(linked, "CLAUDE.md"));
+    const out = ok(run(["uninstall", "--apply"], repo, home, { CLAUDE_CONFIG_DIR: linked }));
+    expect(out).toContain(realpathSync(shared));
+    expect(out).toContain("by hand");
+    expect(read(shared)).toBe(old + "\n");
+  }
 }, 30000);

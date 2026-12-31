@@ -72,7 +72,8 @@ maestro uninstall       # remove the guide and the recognized installation
 
 Maestro removes only intact, recognized blocks. It moves a file to Trash
 only when its marker says Maestro created it and removal leaves it empty.
-Review any skipped paths manually. If cleanup fails, resolve the reported
+It prints the path of a guide that `CLAUDE.md` links to or imports and leaves
+that file to you. Review any skipped paths manually. If cleanup fails, resolve the reported
 problem and retry. Project records, stores, keys and the legacy runtime stay in place.
 
 On macOS and Linux the generated launcher and a clean default release
