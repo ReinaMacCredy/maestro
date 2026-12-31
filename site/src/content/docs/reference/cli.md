@@ -246,6 +246,7 @@ in a different case still returns 4. Review `assessment.cases` and
 | `MAESTRO_BY` | maestro | Who is acting, recorded in the tracker's log. `--by <who>` takes precedence; without either, `user@host`. |
 | `MAESTRO_KEY` | maestro | This environment's private key line, made by `maestro key new <name>` on the owner's machine, for an environment that keeps no files. When set, no key file is read or written. |
 | `MAESTRO_TRASH` | maestro | A folder that ended artifacts go to instead of the system's Trash. |
+| `MAESTRO_AGENT_GUIDE` | Both installers | Set to `0` to skip adding agent instructions. |
 | `MAESTRO_REF` | `install.sh`, `install.ps1` | A branch or tag to install instead of the newest release. |
 | `MAESTRO_SOURCE_DIR` | `install.sh` | Where the checkout lives. Default `~/.maestro/source`. |
 | `MAESTRO_REPO` | `install.sh`, `install.ps1` | The git URL to install from. Default the GitHub repository. |

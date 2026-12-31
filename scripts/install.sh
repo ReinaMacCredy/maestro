@@ -9,6 +9,7 @@ case "${1:-}" in
       'usage: install.sh' \
       '  Put a maestro checkout at the newest release and a maestro command on PATH.' \
       '  Run it again to update. An older maestro (0.131 and before) stays as maestro-legacy.' \
+      '  MAESTRO_AGENT_GUIDE 0 skips the Codex and Claude Code guide' \
       '  MAESTRO_REPO        git URL to clone (default: the GitHub repository)' \
       '  MAESTRO_REF         branch or tag to install instead of the newest release' \
       '  MAESTRO_SOURCE_DIR  where the checkout lives (default: ~/.maestro/source)'
@@ -125,3 +126,41 @@ case ":$PATH:" in
   *":$BIN:"*) ;;
   *) printf 'maestro install: add %s to PATH to run maestro\n' "$BIN" ;;
 esac
+
+add_agent_guide() {
+  dir=$1
+  file=$dir/$2
+  case "$dir" in /*) ;; *) return 0 ;; esac
+  [ -d "$dir" ] || return 0
+  if [ -L "$dir" ] || [ -L "$file" ]; then
+    printf 'maestro install: skipped linked path %s\n' "$file"
+    return 0
+  fi
+  if [ -e "$file" ]; then
+    [ -f "$file" ] && [ -r "$file" ] && [ -w "$file" ] || return 0
+    [ -n "$(find "$file" -prune -links 1 -print)" ] || return 0
+    if grep -Ei 'maestro:guide|maestro (project|why|verify|record)([[:space:]]|$)' "$file" >/dev/null; then
+      return 0
+    elif [ "$?" -ne 1 ]; then
+      return 0
+    fi
+  fi
+  (
+    umask 077
+    prefix=''
+    if [ -s "$file" ]; then prefix='\n\n'; fi
+    {
+      printf '%b' "$prefix"
+      cat <<'GUIDE'
+<!-- maestro:guide -->
+Use `maestro why <file>` or `maestro project <domain>` for context, `maestro impact` for revision changes and `maestro verify <query>` for reported evidence. Check sources and scope. Preview missing decisions or lessons with `maestro record`. Save only authorized, shareable material. See `maestro help`.
+<!-- /maestro:guide -->
+GUIDE
+    } >> "$file"
+  ) && printf 'maestro install: added agent guide to %s\n' "$file"
+}
+
+if [ "${MAESTRO_AGENT_GUIDE:-1}" != 0 ] && [ -f "$SOURCE/src/project.ts" ]; then
+  add_agent_guide "${CODEX_HOME:-$HOME/.codex}" AGENTS.md || printf 'maestro install: could not add Codex guide\n' >&2
+  add_agent_guide "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" CLAUDE.md || printf 'maestro install: could not add Claude guide\n' >&2
+fi

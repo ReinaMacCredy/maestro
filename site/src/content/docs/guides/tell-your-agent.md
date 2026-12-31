@@ -3,13 +3,18 @@ title: Tell your agent
 description: Give a coding agent project context and use tracking when work spans sessions.
 ---
 
-Maestro adds no automatic instructions to a session. If you want to give an
-agent a starting point, adapt this excerpt for your AGENTS.md or CLAUDE.md.
+The installers add a short guide to `~/.codex/AGENTS.md` and
+`~/.claude/CLAUDE.md` when the corresponding configuration directory exists.
+They leave repository files alone. Start a new session to pick up the guide.
+No hook runs and no project records are loaded automatically.
+
+Set `MAESTRO_AGENT_GUIDE=0` to skip this step. For manual setup, add the
+following block to the instructions your agent reads.
 
 ```markdown
-- When a change depends on a project decision, follow the relevant source, Git history or `maestro why <file>`.
-- Preserve decisions and evidence that another session could not reconstruct. Include the reason, scope and what remains unverified.
-- Use a tracker for work that spans sessions. Resume with `maestro show <topic>`.
+<!-- maestro:guide -->
+Use `maestro why <file>` or `maestro project <domain>` for context, `maestro impact` for revision changes and `maestro verify <query>` for reported evidence. Check sources and scope. Preview missing decisions or lessons with `maestro record`. Save only authorized, shareable material. See `maestro help`.
+<!-- /maestro:guide -->
 ```
 
 For example, before moving retry handling into a mobile client, look up the

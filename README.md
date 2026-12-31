@@ -150,12 +150,18 @@ A normal read can succeed with missing evidence. With `--require`, exit 0 means 
 
 ## Working with an agent
 
-Maestro adds no hooks, background process or automatic session context. If your agent reads `AGENTS.md` or `CLAUDE.md`, adapt these lines to your project.
+The installers add a short guide to `~/.codex/AGENTS.md` and
+`~/.claude/CLAUDE.md` when the corresponding configuration directory exists.
+They leave repository files alone. Start a new session to pick up the guide.
+No hook runs and no project records are loaded automatically.
+
+Set `MAESTRO_AGENT_GUIDE=0` to skip this step. For manual setup, add the
+following block to the instructions your agent reads.
 
 ```markdown
-- When a change depends on a project decision, follow the relevant source, Git history or `maestro why <file>`.
-- Preserve decisions and evidence that another session could not reconstruct. Include the reason, scope and what remains unverified.
-- Use a tracker for work that spans sessions. Resume with `maestro show <topic>`.
+<!-- maestro:guide -->
+Use `maestro why <file>` or `maestro project <domain>` for context, `maestro impact` for revision changes and `maestro verify <query>` for reported evidence. Check sources and scope. Preview missing decisions or lessons with `maestro record`. Save only authorized, shareable material. See `maestro help`.
+<!-- /maestro:guide -->
 ```
 
 ### Optional work tracking

@@ -13,7 +13,7 @@ curl -fsSL https://raw.githubusercontent.com/ReinaMacCredy/maestro/main/scripts/
 ```
 
 The script keeps a checkout in `~/.maestro/source` and puts a `maestro`
-command in `~/.local/bin`. It ends with one line, in one of these forms:
+command in `~/.local/bin`. It reports the checkout status as follows.
 
 - a first install: `maestro <release> (<commit>) installed at <checkout>`
 - nothing new: `maestro <release> (<commit>) is up to date`
@@ -28,6 +28,7 @@ If `~/.local/bin` is not on your `PATH`, it also prints
 usage: install.sh
   Put a maestro checkout at the newest release and a maestro command on PATH.
   Run it again to update. An older maestro (0.131 and before) stays as maestro-legacy.
+  MAESTRO_AGENT_GUIDE 0 skips the Codex and Claude Code guide
   MAESTRO_REPO        git URL to clone (default: the GitHub repository)
   MAESTRO_REF         branch or tag to install instead of the newest release
   MAESTRO_SOURCE_DIR  where the checkout lives (default: ~/.maestro/source)
@@ -45,6 +46,22 @@ This script installs with `bun add -g`. It reads `MAESTRO_REF` (a branch or
 tag instead of the newest release) and `MAESTRO_REPO`; `MAESTRO_SOURCE_DIR`
 applies only to the shell script. If Bun's global bin folder is not on your
 `PATH`, the script says so.
+
+## Agent instructions
+
+With Maestro 1.1 or later, these installers append a [short guide](/guides/tell-your-agent/)
+to `AGENTS.md` in the Codex config directory and `CLAUDE.md` in the Claude Code
+config directory. They look for `~/.codex` and `~/.claude` by default and
+respect absolute `CODEX_HOME` and `CLAUDE_CONFIG_DIR` paths. Each directory
+must already exist. Linked files and directories are skipped. The installers
+leave existing guide markers and custom guidance mentioning `maestro project`,
+`why`, `verify` or `record` alone.
+
+To skip the guide, set `export MAESTRO_AGENT_GUIDE=0` in your shell or
+`$env:MAESTRO_AGENT_GUIDE = '0'` in PowerShell before installation.
+This also works for updates. To remove a previously installed guide, delete
+only the block between `<!-- maestro:guide -->` and `<!-- /maestro:guide -->`,
+including both markers. Keep the opt-out set for future installs.
 
 ## Tell maestro who you are
 

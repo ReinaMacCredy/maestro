@@ -1,13 +1,17 @@
 # maestro
 
-A small CLI that manages artifacts of work done with agents, as plain files:
-no database, daemon, hooks or plugins, and no installer inside the CLI.
-TypeScript on Bun.
+Maestro is a TypeScript CLI on Bun for project knowledge, verification and
+optional work tracking. It uses plain files and Git. No daemon, session hooks
+or installer inside the CLI.
 
 Layout:
 
 - `bin/maestro.ts` is the entry; it only calls `main` in `src/cli.ts`.
 - `src/cli.ts`: argument parsing, dispatch, the help page.
+- `src/project.ts` resolves project queries. `src/domain.ts` handles scope,
+  history comparisons and handoff. `src/records.ts` reads and writes project
+  Markdown. `src/evidence.ts` assesses supplied observations.
+  `src/explorer.ts` renders the offline project view.
 - `src/store.ts`: store resolution (git common dir, `--home`), the
   `~/maestro/stores` list, the owner's name (`MAESTRO_OWNER`, then
   `~/maestro/owner`, then the login name), slugs, artifact headers, scanning,
@@ -33,7 +37,10 @@ Layout:
 - `scripts/install.sh`: the whole install and update path on macOS and
   Linux, shell only: a checkout at the newest release and a shim in
   `~/.local/bin`. `scripts/install.ps1` is the Windows one: `bun add -g` at
-  the newest release. It ships only
+  the newest release. Both installers add the same short guide once to
+  existing agent config directories unless MAESTRO_AGENT_GUIDE=0. Keep
+  the guide in sync with the README and test with a temporary HOME.
+  The CLI ships only
   what is in the checkout, so nothing a user needs may live outside `bin/`
   and `src/`. Releases of this line are tagged `1.2.3`, without a `v`: the
   old maestro's updater follows `v*` tags, and its users move only when they
