@@ -9,6 +9,15 @@ const windows = process.platform === "win32";
 test("installers give existing agents the same short guide once and preserve personal instructions", () => {
   const { home, repo } = fixture();
   const { env } = spawnArgs([], repo, home);
+  if (windows) {
+    // PowerShell resolves extensionless commands such as git through PATHEXT.
+    for (const key of ["SystemRoot", "windir", "PSModulePath", "PATHEXT"]) {
+      const value = process.env[key];
+      if (value) env[key] = value;
+    }
+    env.PATHEXT ||= ".COM;.EXE;.BAT;.CMD";
+    env.TEMP = env.TMP = env.APPDATA = env.LOCALAPPDATA = home;
+  }
   const source = join(repo, "src");
   mkdirSync(source);
   writeFileSync(join(source, "project.ts"), "");
