@@ -65,6 +65,13 @@ Use `maestro why <file>` or `maestro project <domain>` for context, `maestro imp
 }
 
 if ($env:MAESTRO_AGENT_GUIDE -ne '0' -and $ref -notmatch '^v?0\.|^1\.0\.') {
+  $installed = Join-Path $bin 'maestro.exe'
+  if ((Test-Path -LiteralPath $installed) -and ((& $installed help) -match 'maestro guide ')) {
+    & $installed guide --apply
+    if ($LASTEXITCODE -ne 0) { Fail 'guide update incomplete' 'retry with maestro guide --apply' }
+    return
+  }
+  # 1.1.0 predates the guide command.
   $codexDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE '.codex' }
   $claudeDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
   Add-MaestroGuide $codexDir 'AGENTS.md'

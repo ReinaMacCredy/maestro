@@ -12,6 +12,8 @@ Layout:
   history comparisons and handoff. `src/records.ts` reads and writes project
   Markdown. `src/evidence.ts` assesses supplied observations.
   `src/explorer.ts` renders the offline project view.
+- `src/lifecycle.ts`: agent guide updates and uninstall. Preview by default,
+  preserve user edits and stores, and apply only with `--apply`.
 - `src/store.ts`: store resolution (git common dir, `--home`), the
   `~/maestro/stores` list, the owner's name (`MAESTRO_OWNER`, then
   `~/maestro/owner`, then the login name), slugs, artifact headers, scanning,

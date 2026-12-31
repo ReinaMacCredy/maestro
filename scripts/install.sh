@@ -93,19 +93,23 @@ NEW="$(git -C "$SOURCE" rev-parse --short=8 HEAD)"
 
 mkdir -p "$BIN"
 SHIM="$BIN/maestro"
+if [ -L "$SHIM" ] || { [ -e "$SHIM" ] && [ ! -f "$SHIM" ]; }; then
+  fail "refusing to replace linked or non-regular $SHIM"
+fi
 LEGACY=""
 if [ -f "$SHIM" ] && [ -d "$HOME/.maestro/runtime/src/kernel" ] && grep -q '\.maestro/runtime' "$SHIM"; then
   # The shim of 0.131 and before runs the copy in ~/.maestro/runtime (src/kernel
   # is the old code; an old update from a branch checkout leaves this maestro
   # there instead). Keep the old one reachable: its stores are still in SQLite
   # until maestro migrate has run.
-  [ -e "$BIN/maestro-legacy" ] || cp "$SHIM" "$BIN/maestro-legacy"
+  [ -L "$BIN/maestro-legacy" ] || [ -e "$BIN/maestro-legacy" ] || cp "$SHIM" "$BIN/maestro-legacy"
   LEGACY=1
 fi
 quoted="$(printf '%s' "$SOURCE/bin/maestro.ts" | sed "s/'/'\\\\''/g")"
-printf '#!/bin/sh\nexec bun '"'"'%s'"'"' "$@"\n' "$quoted" > "$SHIM.tmp"
-chmod +x "$SHIM.tmp"
-mv "$SHIM.tmp" "$SHIM"
+tmp="$(mktemp "$BIN/.maestro.XXXXXXXX")"
+printf '#!/bin/sh\nexec bun '"'"'%s'"'"' "$@"\n' "$quoted" > "$tmp"
+chmod 755 "$tmp"
+mv "$tmp" "$SHIM"
 
 if [ -n "$FRESH" ] || [ -n "$LEGACY" ]; then
   printf 'maestro %s (%s) installed at %s\n' "$REF" "$NEW" "$SOURCE"
@@ -127,6 +131,12 @@ case ":$PATH:" in
   *) printf 'maestro install: add %s to PATH to run maestro\n' "$BIN" ;;
 esac
 
+if [ "${MAESTRO_AGENT_GUIDE:-1}" != 0 ] && [ -f "$SOURCE/src/lifecycle.ts" ]; then
+  "$SHIM" guide --apply || fail "guide update incomplete; retry with maestro guide --apply."
+  exit 0
+fi
+
+# 1.1.0 predates the guide command.
 add_agent_guide() {
   dir=$1
   file=$dir/$2

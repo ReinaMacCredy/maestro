@@ -14,7 +14,6 @@ export const help = (owner = ownerName()) => `maestro: project knowledge, verifi
          investigation (ephemeral unless --living)
   ephemeral: waiting until its reader has acted, then ended with done.
   living: has an owner and a refreshed date; tracker and ref always are.
-A tracker is one initiative: goals, rules, numbered items, a change log.
 An artifact whose reader is ${owner} is ended only on ${owner}'s word.
 
 Store: .maestro/ of the main checkout (worktrees share it); outside a
@@ -62,6 +61,7 @@ Commands:
   maestro key [add <name> <public key> | new <name>]   keys and recipients
   maestro open <file.md.enc> | maestro seal <file.open.md>
                           read a sealed pack; encrypt it back for its sender
+  maestro guide [--remove] [--apply]  |  maestro uninstall [--apply]
   maestro migrate [--apply] [--all] [--since YYYY-MM-DD]
                           preview a move from SQLite to files. --apply moves
                           old hooks, skills and runtime to the Trash.
@@ -104,6 +104,8 @@ const OPTIONS: Record<string, Record<string, Opt>> = {
   open: {},
   seal: {},
   unpack: { branch: B },
+  guide: { apply: B, remove: B },
+  uninstall: { apply: B },
   migrate: { apply: B, all: B, since: S },
 };
 
@@ -135,6 +137,11 @@ export async function main(argv: string[]): Promise<number> {
     const v = parsed.values as Record<string, string | boolean | string[] | undefined>;
     const p = parsed.positionals;
     if (v.help) return out(help()), 0;
+    if (cmd === "guide" || cmd === "uninstall") {
+      if (p.length || v.home || v.by !== undefined) throw new Fail("unexpected argument", `maestro ${cmd} [--apply]`, 2);
+      const { lifecycle } = await import("./lifecycle.ts");
+      return lifecycle(cmd, !!v.remove, !!v.apply, out);
+    }
     const atMost = (n: number, usage: string) => {
       if (p.length > n) throw new Fail("too many arguments", `maestro ${usage}`, 2);
     };

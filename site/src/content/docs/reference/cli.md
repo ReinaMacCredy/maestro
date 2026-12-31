@@ -13,7 +13,6 @@ maestro: project knowledge, verification and optional work tracking.
          investigation (ephemeral unless --living)
   ephemeral: waiting until its reader has acted, then ended with done.
   living: has an owner and a refreshed date; tracker and ref always are.
-A tracker is one initiative: goals, rules, numbered items, a change log.
 An artifact whose reader is Ada is ended only on Ada's word.
 
 Store: .maestro/ of the main checkout (worktrees share it); outside a
@@ -61,6 +60,7 @@ Commands:
   maestro key [add <name> <public key> | new <name>]   keys and recipients
   maestro open <file.md.enc> | maestro seal <file.open.md>
                           read a sealed pack; encrypt it back for its sender
+  maestro guide [--remove] [--apply]  |  maestro uninstall [--apply]
   maestro migrate [--apply] [--all] [--since YYYY-MM-DD]
                           preview a move from SQLite to files. --apply moves
                           old hooks, skills and runtime to the Trash.

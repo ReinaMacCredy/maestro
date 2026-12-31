@@ -53,15 +53,36 @@ With Maestro 1.1 or later, these installers append a [short guide](/guides/tell-
 to `AGENTS.md` in the Codex config directory and `CLAUDE.md` in the Claude Code
 config directory. They look for `~/.codex` and `~/.claude` by default and
 respect absolute `CODEX_HOME` and `CLAUDE_CONFIG_DIR` paths. Each directory
-must already exist. Linked files and directories are skipped. The installers
-leave existing guide markers and custom guidance mentioning `maestro project`,
-`why`, `verify` or `record` alone.
+must already exist. Linked files and directories are skipped. Custom instructions are preserved.
 
-To skip the guide, set `export MAESTRO_AGENT_GUIDE=0` in your shell or
-`$env:MAESTRO_AGENT_GUIDE = '0'` in PowerShell before installation.
-This also works for updates. To remove a previously installed guide, delete
-only the block between `<!-- maestro:guide -->` and `<!-- /maestro:guide -->`,
-including both markers. Keep the opt-out set for future installs.
+Set `MAESTRO_AGENT_GUIDE=0` before installing or updating to skip automatic
+setup. This leaves any existing guide in place.
+
+## Remove the guide or uninstall
+
+Check `maestro help` for the guide command. The 1.1.0 release predates it.
+Use the same configuration paths as during setup. Preview first, then repeat
+the chosen command with `--apply`.
+
+```sh
+maestro guide           # add or update only the guide
+maestro guide --remove  # remove only the guide
+maestro uninstall       # remove the guide and the recognized installation
+```
+
+Maestro removes only intact, recognized blocks. It moves a file to Trash
+only when its marker says Maestro created it and removal leaves it empty.
+Review any skipped paths manually. If cleanup fails, resolve the reported
+problem and retry. Project records, stores, keys and the legacy runtime stay in place.
+
+On macOS and Linux the generated launcher and a clean default release
+checkout go to Trash. Custom or modified checkouts stay on disk. On Windows
+Maestro asks Bun to remove the recognized global package.
+
+Deleting the launcher or removing the package directly bypasses cleanup.
+For older releases, remove the intact guide between the opening
+`<!-- maestro:guide -->` and closing `<!-- /maestro:guide -->` markers,
+including both markers. Check for personal edits first.
 
 ## Tell maestro who you are
 
