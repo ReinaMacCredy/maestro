@@ -49,12 +49,13 @@ function fromPage(path: string, raw: string, changed: string): Passage[] {
   return found;
 }
 
-/** Passages about query in the main checkout's topics, open and closed. Trackers and pages named as decisions come first, then the newest. */
+/** Passages closest to query in the main checkout's topics, open and closed. Pages named as decisions come first, then trackers, then the newest. */
 export function localNotes(root: string, query: string, limits: string[]) {
   const owner = dirname(resolve(root, git(root, ["rev-parse", "--git-common-dir"]).trimEnd()));
   const isFile = /\/[^/\s]+\.\w+$/.test(query);
-  const words = (isFile ? basename(query) : query).toLowerCase().split(/\s+/);
-  const matches: Passage[] = [];
+  const words = [...new Set((isFile ? basename(query) : query).toLowerCase().split(/[\s,;?!"()]+/).filter(Boolean))];
+  let matches: Passage[] = [];
+  let most = Math.max(1, Math.ceil(words.length / 2));
   let unreadable = 0;
   let files = 0;
   const entries = (path: string) => {
@@ -76,7 +77,10 @@ export function localNotes(root: string, query: string, limits: string[]) {
         for (const p of all) {
           const text = p.text.toLowerCase();
           const near = (dir + " " + p.context + " " + text).toLowerCase();
-          if (words.some((w) => text.includes(w)) && words.every((w) => near.includes(w))) matches.push(p);
+          const n = words.some((w) => text.includes(w)) ? words.filter((w) => near.includes(w)).length : 0;
+          if (n > most) matches = [];
+          if (n >= most) matches.push(p);
+          most = Math.max(most, n);
         }
       } catch {
         unreadable++;
@@ -86,7 +90,7 @@ export function localNotes(root: string, query: string, limits: string[]) {
   read(".maestro/topic", 2);
   read(".maestro/old", 2);
   if (unreadable) limits.push(unreadable + " local files could not be read safely.");
-  const kept = (p: Passage) => Number(/decision|tracker/i.test(basename(p.path)));
+  const kept = (p: Passage) => (/decision/i.test(basename(p.path)) ? 2 : Number(/tracker/i.test(basename(p.path))));
   matches.sort((a, b) => kept(b) - kept(a) || b.at.localeCompare(a.at));
   const perFile = new Map<string, number>();
   const shown = matches
@@ -96,7 +100,9 @@ export function localNotes(root: string, query: string, limits: string[]) {
       return n <= PER_FILE;
     })
     .slice(0, SHOWN);
-  if (files && matches.length === shown.length) limits.push("Local notes match only when every word is present. Try fewer words, or the language they were written in.");
+  if (shown.length && most < words.length)
+    limits.push("No local note has every word. These are the closest, with " + most + " of " + words.length + " words.");
+  else if (files && matches.length === shown.length) limits.push("Local notes match only when every word is present. Try fewer words, or the language they were written in.");
   if (shown.length) limits.push("Local notes from " + owner + " are outside Git. A newer one may replace an older one. Check who decided.");
   if (matches.length > shown.length)
     limits.push(matches.length - shown.length + ' more local passages match. Add words, or run maestro search "' + query + '".');

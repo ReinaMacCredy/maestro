@@ -12,7 +12,10 @@ TypeScript-on-Bun line and continues the existing version sequence.
 ## [Unreleased]
 
 - `why` shows matching decisions and notes from every local topic, open or
-  closed, newest first. Pages, drafts and pinned revisions leave them out.
+  closed, with pages named as decisions first. When no note has every word,
+  it shows the closest ones. Pages and pinned revisions leave local notes out.
+- The agent guide says what a code search cannot find, and `why` prints no
+  empty sections.
 - `guide` and `uninstall` find a guide that `CLAUDE.md` links to or imports.
   They print its path, leave the file alone and add no second copy.
 

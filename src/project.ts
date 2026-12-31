@@ -516,33 +516,27 @@ function summary(v: Review, verify: boolean) {
         ] as const
       ).flatMap((k) => (f[k] ? [k + " · " + f[k]] : [])),
     ]);
-  const knowledge = ["\nKnowledge", ...records(v.knowledge), ...v.constraints.map((c) => c.kind + " · " + c.text)];
+  const section = (title: string, lines: string[]) => (verify || lines.length ? [title, ...lines] : []);
+  const knowledge = section("\nKnowledge", [...records(v.knowledge), ...v.constraints.map((c) => c.kind + " · " + c.text)]);
   const { lean, fast, robust, learn } = v.verification;
-  const evidence = [
-    "\nVerification",
-    v.assessment ? JSON.stringify(v.assessment) : "No requirement assessed.",
-    "Lean",
-    ...lean.map((l) => l.domain + "/" + l.id + " · " + (l.tests.join(", ") || "no recorded test")),
-    "Fast",
-    ...fast.map((f) => JSON.stringify(f)),
-    "Robust",
-    ...records(robust),
-    "Learn",
-    ...records(learn),
+  const evidence = section("\nVerification", [
+    ...(v.assessment ? [JSON.stringify(v.assessment)] : verify ? ["No requirement assessed."] : []),
+    ...section("Lean", lean.map((l) => l.domain + "/" + l.id + " · " + (l.tests.join(", ") || "no recorded test"))),
+    ...section("Fast", fast.map((f) => JSON.stringify(f))),
+    ...section("Robust", records(robust)),
+    ...section("Learn", records(learn)),
     ...v.checks.map(
       (c) =>
         `tracker.log:${c.line} #${c.item} · ${c.state} · ${c.time} · ${c.provenance} exit ${c.exit} · ${c.commit ?? "unknown revision"} · ${c.applicability}`,
     ),
-  ];
+  ]);
   return [
     v.target + " · " + v.commit + " · " + v.platform,
     v.snapshot,
     ...v.limits,
     ...(verify ? [...evidence, ...knowledge] : [...knowledge, ...evidence]),
-    "\nHistory",
-    ...v.history.map((h) => h.commit + " " + h.title),
-    "\nSources",
-    ...v.sources.map((s) => s.kind + " · " + s.path + ":" + s.line + "\n" + s.excerpt),
+    ...section("\nHistory", v.history.map((h) => h.commit + " " + h.title)),
+    ...section("\nSources", v.sources.map((s) => s.kind + " · " + s.path + ":" + s.line + "\n" + s.excerpt)),
     !v.sources.length && !v.knowledge.length ? "No matching sources." : "",
   ]
     .join("\n")

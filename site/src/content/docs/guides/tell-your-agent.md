@@ -13,7 +13,7 @@ following block to the instructions your agent reads.
 
 ```markdown
 <!-- maestro:guide -->
-Use `maestro why <file>` or `maestro project <domain>` for context, `maestro impact` for changes and `maestro verify <query>` for reported evidence. Check sources and scope. Preview missing decisions with `maestro record`. Save only authorized, shareable material. See `maestro help`.
+Code shows what was built, not what was decided, tried or rejected, and a code search misses it. `maestro why <file or topic>` finds it, looks and behavior included. `maestro verify <topic>` shows what the evidence covers. Check sources and scope. Preview missing decisions with `maestro record`. Save only authorized, shareable material. See `maestro help`.
 <!-- /maestro:guide -->
 ```
 

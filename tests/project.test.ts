@@ -97,6 +97,12 @@ test("why finds decisions kept in any local topic, newest first, without publish
   const scan = ok(cli("why", "QR sign-in"));
   expect(scan).toContain("One tap on the old device,");
   expect(scan).not.toContain("Unrelated pick");
+  const close = ok(cli("why", "desktop QR sign-in scan?"));
+  expect(close).toContain("One tap on the old device,");
+  expect(close).toContain("closest");
+  expect(close).not.toContain("Unrelated pick");
+  expect(close).not.toContain("No requirement assessed.");
+  expect(ok(cli("why", "missing sign-in elsewhere"))).toContain("No matching sources.");
   mkdirSync(join(repo, "tests"));
   git(repo, "mv", "retry.test.ts", "tests/retry.test.ts");
   git(repo, "commit", "-qm", "Move");
