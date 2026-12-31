@@ -22,6 +22,8 @@ scratch/ in a topic is never read. Ended artifacts go to the Trash.
 Commands:
   maestro project [domain] [--trusted <commit>] [--platform <name>] [--json | --html]
   maestro record <domain> <kind> <id> --stdin [--save]
+                          JSON with title, body and optional rationale, mode,
+                          links, sources; prints a preview without --save
   maestro why <text> [--at <ref> | --topic <slug>] [--json | --html]
   maestro verify <text> [--platform <name>] [--require <id> --policy <blob> --stdin]
   maestro new <kind> "<title>" --topic <slug> [--for <n>] [--living]
@@ -79,7 +81,8 @@ a result, review the snapshot and limits. A working snapshot identifies the
 material read and does not freeze a concurrently changing checkout.
 A path is relative to the repository root. For a supported file you get its
 opening excerpt, changes to that path and literal references to it. Other
-queries match literal text and commit messages. A reference is a lead. Read
+queries match literal text and commit messages. When no project record holds
+the query as written, the records with the most of its words are shown. A reference is a lead. Read
 the cited source to distinguish a proposal, permission and obligation.
 
 The search covers common documentation, code and test extensions. It skips

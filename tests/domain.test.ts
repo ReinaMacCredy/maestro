@@ -51,9 +51,25 @@ test("project records round trip across all knowledge kinds with no tracker, no 
   expect(read("--at", a, "--trusted", a).knowledge.every((x: any) => x.status === "accepted")).toBe(true);
   expect(ok(cli("why", "service.ts", "--json"))).toContain("Clients share");
   expect(ok(cli("project"))).toContain("payments");
+  for (const words of ["double charges retry", "gateway-clients", "duplicate charges?"]) {
+    const found = ok(cli("why", words));
+    expect(found).toContain("payments/d7");
+    expect(ok(cli("verify", words))).toContain("payments/d7");
+    expect(found.includes("No project record has every word")).toBe(words.startsWith("double"));
+  }
+  expect(ok(cli("why", "charge logo colors today"))).toContain("No matching sources.");
   expect(existsSync(join(home, "maestro"))).toBe(false);
   expect(existsSync(join(repo, ".maestro"))).toBe(false);
   expect(input("rule", "../oops", protection).code).toBe(2);
+  for (const [data, reason] of [
+    [{ ...protection, mode: "should" }, "mode must be may, must, must-not or context"],
+    [{ ...protection, reason: "x" }, 'unknown field "reason"'],
+    [{ title: "x" }, "body must be"],
+    [{ ...protection, sources: "service.ts" }, "sources must be a list"],
+  ] as const)
+    expect(input("rule", "d8", data).err).toContain(reason);
+  expect(input("note", "d8", protection).err).toContain("kind must be one of principle");
+  expect(input("observation", "d8", { title: "x", body: "y", test: "t" }).err).toContain("an observation needs");
   if (process.platform !== "win32") {
     const x = scenario();
     symlinkSync(x.home, join(x.repo, "maestro"));

@@ -28,6 +28,9 @@ Added and changed:
 - `why` shows matching decisions and notes from every local topic, open or
   closed, with pages named as decisions first. When no note has every word,
   it shows the closest ones. Pages and pinned revisions leave local notes out.
+- `why` and `verify` find project records by their words. Before, a record had to
+  hold the whole query as written.
+- `record` says which field is wrong and what it accepts.
 - The agent guide says what a code search cannot find, and `why` prints no
   empty sections.
 - `guide` and `uninstall` find a guide that `CLAUDE.md` links to or imports.

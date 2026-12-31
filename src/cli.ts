@@ -21,6 +21,8 @@ scratch/ in a topic is never read. Ended artifacts go to the Trash.
 Commands:
   maestro project [domain] [--trusted <commit>] [--platform <name>] [--json | --html]
   maestro record <domain> <kind> <id> --stdin [--save]
+                          JSON with title, body and optional rationale, mode,
+                          links, sources; prints a preview without --save
   maestro why <text> [--at <ref> | --topic <slug>] [--json | --html]
   maestro verify <text> [--platform <name>] [--require <id> --policy <blob> --stdin]
   maestro new <kind> "<title>" --topic <slug> [--for <n>] [--living]

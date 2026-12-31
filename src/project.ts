@@ -296,6 +296,24 @@ function localTopic(root: string, view: Review, topic: string) {
       view.checks.push({ ...check, state: states.get(check.item) ?? "unknown" });
 }
 
+/** Records holding the most words of a query that no record has as written, at least half of them. */
+function closest(all: Fact[], query: string, limits: string[]) {
+  // short words such as "is" are inside too many others
+  const words = [...new Set(query.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2))];
+  let most = Math.max(1, Math.ceil(words.length / 2));
+  let found: Fact[] = [];
+  for (const f of all) {
+    const text = [f.domain, f.id, f.title, f.body, f.rationale, f.key, f.test, f.platform].join(" ").toLowerCase();
+    const n = words.filter((w) => text.includes(w)).length;
+    if (n > most) found = [];
+    if (n >= most) found.push(f);
+    most = Math.max(most, n);
+  }
+  if (found.length && most < words.length)
+    limits.push("No project record has every word. These are the closest, with " + most + " of " + words.length + " words.");
+  return found;
+}
+
 export async function projectReview(cwd: string, cmd: string, args: string[], options: Options) {
   const root = git(cwd, ["rev-parse", "--show-toplevel"]).trimEnd();
   if (!root || options.home || options.by !== undefined)
@@ -333,7 +351,7 @@ export async function projectReview(cwd: string, cmd: string, args: string[], op
   const all = load(root, commit, working, trusted, limits);
   const domains = [...new Set(all.map((f) => f.domain))];
   const search = target.toLowerCase();
-  const matched =
+  let matched =
     cmd === "project" && !whole
       ? all.filter((f) => f.domain === target)
       : all.filter(
@@ -345,6 +363,7 @@ export async function projectReview(cwd: string, cmd: string, args: string[], op
             f.sources?.some((p) => p.split("#")[0] === target) ||
             [f.title, f.body, f.rationale, f.key, f.test].some((s) => s?.toLowerCase().includes(search)),
         );
+  if (!matched.length && cmd !== "project" && !target.includes("/")) matched = closest(all, search, limits);
   const selected = new Set(matched.map((f) => f.domain));
   const relevant = all.filter((f) => selected.has(f.domain));
   const facts = scope(relevant, platform, limits);

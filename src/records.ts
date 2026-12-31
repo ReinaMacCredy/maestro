@@ -60,7 +60,7 @@ export type Fact = Entry & { path: string; version: string; status: string; revi
 export function slugOk(s: unknown): s is string {
   return typeof s === "string" && /^[a-z0-9][a-z0-9-]*$/.test(s) && topicSlug(s) === s;
 }
-const invalid = () => new Fail("invalid project record", "use record <domain> <kind> <id> --stdin with JSON title and body", 2);
+const invalid = (why: string) => new Fail("invalid project record: " + why, "use record <domain> <kind> <id> --stdin with JSON title and body", 2);
 const text = (s: unknown): s is string => typeof s === "string" && !!s.trim() && !/[\0\x1b]/.test(s);
 const fields = [
   "title",
@@ -83,27 +83,29 @@ const fields = [
   "observedAt",
   "method",
 ];
+const modes = ["may", "must", "must-not", "context"];
+const outcomes = ["pass", "fail", "setup_error", "skipped"];
+const numbers = ["elapsedMs", "firstFailureMs", "count"];
+const lists = ["sources", "links", "replaces"];
 function entry(domain: string, kind: string, id: string, value: unknown): Entry {
-  if (!slugOk(domain) || !slugOk(id) || !kinds.some((k) => k === kind) || !value || typeof value !== "object" || Array.isArray(value))
-    throw invalid();
+  if (!slugOk(domain) || !slugOk(id)) throw invalid("domain and id must be lowercase words joined by hyphens");
+  if (!kinds.some((k) => k === kind)) throw invalid("kind must be one of " + kinds.join(", "));
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw invalid("the input must be a JSON object");
   for (const [key, v] of Object.entries(value)) {
     if (fields.includes(key)) {
-      if (!text(v)) throw invalid();
-    } else if (["elapsedMs", "firstFailureMs", "count"].includes(key)) {
-      if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 0) throw invalid();
-    } else if (["sources", "links", "replaces"].includes(key)) {
-      if (!Array.isArray(v) || !v.every(key === "sources" ? text : slugOk) || new Set(v).size !== v.length) throw invalid();
-    } else throw invalid();
+      if (!text(v)) throw invalid(key + " must be non-empty text");
+    } else if (numbers.includes(key)) {
+      if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 0) throw invalid(key + " must be a whole number, 0 or more");
+    } else if (lists.includes(key)) {
+      if (!Array.isArray(v) || !v.every(key === "sources" ? text : slugOk) || new Set(v).size !== v.length)
+        throw invalid(key + " must be a list of different " + (key === "sources" ? "paths" : "record IDs in this domain"));
+    } else throw invalid("unknown field " + JSON.stringify(key) + ", use " + [...fields, ...numbers, ...lists].join(", "));
   }
   const e = { ...value, domain, kind, id } as Entry;
-  if (
-    !text(e.title) ||
-    !text(e.body) ||
-    /[\r\n]/.test(e.title) ||
-    (e.mode && !["may", "must", "must-not", "context"].includes(e.mode))
-  )
-    throw invalid();
-  if (e.platform && !slugOk(e.platform)) throw invalid();
+  if (!text(e.title) || /[\r\n]/.test(e.title)) throw invalid("title must be one line of text");
+  if (!text(e.body)) throw invalid("body must be non-empty text");
+  if (e.mode && !modes.includes(e.mode)) throw invalid("mode must be may, must, must-not or context");
+  if (e.platform && !slugOk(e.platform)) throw invalid("platform must be lowercase words joined by hyphens");
   if (
     e.kind === "observation" &&
     (!e.test ||
@@ -112,12 +114,12 @@ function entry(domain: string, kind: string, id: string, value: unknown): Entry 
       !e.commit ||
       !/^([a-f0-9]{40}|[a-f0-9]{64})$/.test(e.commit) ||
       e.count === undefined ||
-      !["pass", "fail", "setup_error", "skipped"].includes(e.outcome ?? ""))
+      !outcomes.includes(e.outcome ?? ""))
   )
-    throw invalid();
+    throw invalid("an observation needs test, source, runner, count, a full commit ID, and outcome " + outcomes.join(", "));
   if (e.firstFailureMs !== undefined && (e.outcome !== "fail" || e.elapsedMs === undefined || e.firstFailureMs > e.elapsedMs))
-    throw invalid();
-  if (e.kind === "experiment" && (!e.hypothesis || !e.revisit)) throw invalid();
+    throw invalid("firstFailureMs needs outcome fail and an elapsedMs that is not smaller");
+  if (e.kind === "experiment" && (!e.hypothesis || !e.revisit)) throw invalid("an experiment needs hypothesis and revisit");
   return e;
 }
 
@@ -127,9 +129,9 @@ function markdown(e: Entry) {
 }
 export function parseRecord(path: string, raw: string) {
   const m = /^# ([^\n]+)\n\n```maestro\n([\s\S]*?)\n```\n\n([\s\S]+)$/.exec(raw.replaceAll("\r\n", "\n"));
-  if (!m) throw invalid();
+  if (!m) throw invalid("the file does not have the record layout");
   const { domain, id, kind, ...meta } = JSON.parse(m[2]!);
-  if (path !== `maestro/${domain}/${id}.md`) throw invalid();
+  if (path !== `maestro/${domain}/${id}.md`) throw invalid("the path does not match its domain and id");
   return entry(domain, kind, id, { ...meta, title: m[1], body: m[3]!.trim() });
 }
 
@@ -157,16 +159,16 @@ export function plain(root: string, path: string, limit = 1000000): string {
 }
 
 export async function record(root: string, args: string[], save: boolean) {
-  if (args.length !== 3) throw invalid();
+  if (args.length !== 3) throw invalid("give a domain, a kind and an id");
   let data: unknown;
   try {
     data = JSON.parse(await Bun.stdin.text());
   } catch {
-    throw invalid();
+    throw invalid("stdin is not JSON");
   }
   const e = entry(args[0]!, args[1]!, args[2]!, data);
   const content = markdown(e);
-  if (Buffer.byteLength(content) > 1000000) throw invalid();
+  if (Buffer.byteLength(content) > 1000000) throw invalid("it is over 1 MB");
   if (!save) return content;
   let dir = root;
   for (const name of ["maestro", e.domain]) {
