@@ -1,5 +1,5 @@
 import { Fail } from "./store.ts";
-import { type Fact, parseRecord, plain, slugOk } from "./records.ts";
+import { type Fact, parseRecord, plain } from "./records.ts";
 import { createHash } from "node:crypto";
 
 export function git(cwd: string, args: string[], noMatch = false): string {
@@ -212,37 +212,4 @@ export function review(facts: Fact[], commit: string, dirty: boolean) {
     ];
   });
   return { knowledge, verification: { lean, fast, robust, learn } };
-}
-export function impact(root: string, from: string, to: string, domain: string, platform: string) {
-  if (!slugOk(domain) || !from || !to)
-    throw new Fail("choose a domain and two revisions", "maestro impact --domain payments --from A --to B", 2);
-  const limits: string[] = [];
-  const before = resolveCommit(root, from),
-    after = resolveCommit(root, to);
-  const set = (sha: string) =>
-    new Map(
-      scope(
-        load(root, sha, false, undefined, limits).filter((f) => f.domain === domain),
-        platform,
-        limits,
-      ).map((f) => [f.id, f]),
-    );
-  const a = set(before),
-    b = set(after);
-  const added = [...b.keys()].filter((k) => !a.has(k)),
-    removed = [...a.keys()].filter((k) => !b.has(k));
-  const changed = [...a.keys()].filter((k) => b.has(k) && a.get(k)!.version !== b.get(k)!.version);
-  const unchanged = [...a.keys()].filter((k) => a.get(k)!.version === b.get(k)?.version);
-  const files = git(root, ["diff", "--no-ext-diff", "--no-textconv", "--name-only", "--no-renames", "-z", before, after, "--"]).split(
-    "\0",
-  );
-  const touched = new Set([...added, ...removed, ...changed]);
-  const records = [...a.values(), ...b.values()];
-  for (const f of records) if (f.sources?.some((path) => files.includes(path.split("#")[0]!))) touched.add(f.id);
-  for (let size = -1; size !== touched.size;) {
-    size = touched.size;
-    for (const f of records) if ([...(f.links ?? []), ...(f.replaces ?? [])].some((k) => touched.has(k))) touched.add(f.id);
-  }
-  limits.push("Only declared links and source paths were checked. Review changes before inferring policy.");
-  return { domain, platform, from: before, to: after, added, removed, changed, unchanged, affected: [...touched], limits };
 }

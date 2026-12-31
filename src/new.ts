@@ -49,7 +49,7 @@ export function adopt(src: string, topicDir: string, fields: Fields, title: stri
   return join(folder, "index.md");
 }
 
-export function newFields(id: string, kind: string, topic: string, n: number | undefined, living: boolean, reader?: string, owner?: string): Fields {
+function newFields(id: string, kind: string, topic: string, n: number | undefined, living: boolean, reader?: string, owner?: string): Fields {
   return {
     id,
     kind,

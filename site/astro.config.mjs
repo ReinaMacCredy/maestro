@@ -37,7 +37,6 @@ export default defineConfig({
           label: 'Guides',
           items: [
             { label: 'Tell your agent', slug: 'guides/tell-your-agent' },
-            { label: 'Work on another machine', slug: 'guides/another-machine' },
             { label: 'Coming from 0.131', slug: 'guides/migrate' },
           ],
         },

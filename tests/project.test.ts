@@ -110,18 +110,16 @@ test("why finds decisions kept in any local topic, newest first, without publish
   const wt = join(repo, ".maestro", "worktree", "other");
   git(repo, "worktree", "add", "--detach", wt, "HEAD");
   expect(ok(run(["why", "brand logo"], wt, home))).toContain("mark 04A");
-  for (const flags of [["--at", "HEAD"], ["--html"], ["--draft"]]) expect(ok(cli("why", "brand logo", ...flags))).not.toContain("04A");
+  for (const flags of [["--at", "HEAD"], ["--html"]]) expect(ok(cli("why", "brand logo", ...flags))).not.toContain("04A");
   expect(ok(cli("verify", "brand logo"))).not.toContain("04A");
 }, 30000);
 
-test("Explorer escapes repository text and a proposed decision never writes a file", () => {
-  const { cli, b, repo } = project();
+test("Explorer escapes repository text and writes no file", () => {
+  const { cli, repo } = project();
   const html = ok(cli("why", "retry", "--html"));
   expect(html).toContain("&lt;script&gt;");
   expect(html).not.toContain("<script>alert(1)");
   expect(html).toContain("<details");
-  const draft = ok(cli("why", "retry", "--draft"));
-  for (const t of [b, "Proposed", "Rationale", "Verification", "D12.md"]) expect(draft).toContain(t);
   expect(git(repo, "status", "--porcelain")).toBe("");
   expect(cli("why", "retry", "--json", "--html").code).toBe(2);
 }, 30000);

@@ -9,7 +9,7 @@ Layout:
 - `bin/maestro.ts` is the entry; it only calls `main` in `src/cli.ts`.
 - `src/cli.ts`: argument parsing, dispatch, the help page.
 - `src/project.ts` resolves project queries. `src/domain.ts` handles scope,
-  history comparisons and handoff. `src/records.ts` reads and writes project
+  review status and handoff. `src/records.ts` reads and writes project
   Markdown. `src/evidence.ts` assesses supplied observations.
   `src/explorer.ts` renders the offline project view. `src/notes.ts` finds
   passages in local topics for `why`.
@@ -24,12 +24,7 @@ Layout:
   `tracker.md`.
 - `src/new.ts`, `src/items.ts`, `src/end.ts`, `src/read.ts`: the commands
   (`new`; `item`, `rule`, `check`; `done`, `promote`, `refresh`;
-  `queue`, `show`, `search`, `sweep`).
-- `src/pack.ts`: `pack` and `unpack`, a tracker's items carried to a machine
-  without the store and the Return block applied back.
-- `src/seal.ts`: sealed packs (`pack --to`, `key`, `open`, `seal`): the
-  envelope, built from `node:crypto` only. The comment at its top is the
-  specification; change the two together.
+  `queue`, `show`, `search`).
 - `src/overview.ts`: `overview`, the page data computed from every store and
   filled into `src/overview.html`, the built page (committed, never edited by
   hand).

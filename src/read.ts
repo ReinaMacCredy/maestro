@@ -112,7 +112,7 @@ export function cmdShow(store: Store, arg: string | undefined, view: "short" | "
     const artifacts = typeof view === "number" ? s.artifacts.filter((a) => servedItem(a) === view) : s.artifacts;
     if (artifacts.length) lines.push("", "## Artifacts", ...artifactRows(artifacts));
     if (typeof view !== "number") {
-      if (n) lines.push(`${count}: maestro sweep ${arg}`);
+      if (n) lines.push(`${count} in ${s.dir}`);
       lines.push("", logHint(tracker, ops), `maestro show ${arg} <n> for one item, maestro show ${arg} --all for all items`);
     }
     return lines.join("\n");
@@ -120,7 +120,7 @@ export function cmdShow(store: Store, arg: string | undefined, view: "short" | "
   if (typeof view === "number" || view === "log") throw new Fail(`topic ${arg} has no tracker`, "maestro show");
   if (s.artifacts.length) {
     const lines = artifactRows(s.artifacts);
-    if (n) lines.push(`${count}: maestro sweep ${arg}`);
+    if (n) lines.push(`${count} in ${s.dir}`);
     return lines.join("\n");
   }
   const entries = s.unregistered.map((name) => ({ name, time: lstatSync(join(s.dir, name)).mtimeMs })).sort((a, b) => b.time - a.time);
@@ -200,7 +200,7 @@ export function cmdSearch(current: Store, query: string, limit: number): string 
       const page = join(s.dir, "tracker.md");
       if (s.tracker && (!existsSync(page) || !fileHit(0, store.name, page))) logHit(s.dir, store.name, false);
       for (const a of s.artifacts) fileHit(0, store.name, a.file);
-      // Folders that predate maestro hold documents with no header; they stay findable until the owner sweeps them.
+      // Folders that predate maestro hold documents with no header; they stay findable.
       for (const name of s.unregistered) {
         const path = join(s.dir, name);
         const inside = lstatSync(path).isDirectory() ? readdirSync(path, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(name, e.name)) : [name];
@@ -243,66 +243,4 @@ export function cmdSearch(current: Store, query: string, limit: number): string 
     .map((h) => `${h.from}  ${h.label}  ${h.text}  ${h.path}`);
   if (hits.length > limit) lines.push(`${hits.length - limit} more hits; add words or --limit ${hits.length}`);
   return lines.join("\n");
-}
-
-function age(ms: number): string {
-  const m = (Date.now() - ms) / 60000;
-  if (m < 60) return `${Math.floor(m)}m`;
-  if (m < 1440) return `${Math.floor(m / 60)}h`;
-  return `${Math.floor(m / 1440)}d`;
-}
-
-/** Ephemeral artifacts nobody is waiting on: status left waiting, or the item they serve is done or dropped. */
-function notWaited(store: Store, list: Artifact[]): number {
-  const states = new Map<string, State | null>();
-  return list.filter((a) => {
-    if (a.fields.life !== "ephemeral") return false;
-    if (a.fields.status !== "waiting") return true;
-    const [t, n] = (a.fields.serves ?? "").split("#");
-    if (!t || !n) return false;
-    if (!states.has(t)) states.set(t, replay(t, readLog(topicDir(store, t))));
-    const item = states.get(t)?.items.get(Number(n));
-    return item?.state === "done" || item?.state === "dropped";
-  }).length;
-}
-
-export function cmdSweep(current: Store, topic: string | undefined, all: boolean, limit: number): string {
-  const out: string[] = [];
-  for (const store of all ? allStores(current) : [current]) {
-    out.push(`${store.name}: ${store.dir}`);
-    const names = topic ? [topic] : topics(store);
-    if (topic && !existsSync(topicDir(store, topic))) {
-      out.push(`no topic ${topic}`);
-      continue;
-    }
-    const largest = (list: string[], dir: string, kind: string, row: (name: string, bytes: number) => string[]) => {
-      const sorted = list.map((name) => ({ name, bytes: sizeOf(join(dir, name)).bytes })).sort((a, b) => b.bytes - a.bytes);
-      out.push(...table(sorted.slice(0, limit).map(({ name, bytes }) => row(name, bytes))));
-      const rest = sorted.slice(limit);
-      if (rest.length) {
-        const total = rest.reduce((sum, r) => sum + r.bytes, 0);
-        out.push(`${rest.length} more ${kind}, ${fmtSize(total)} total: maestro sweep${topic ? " " + topic : ""}${all ? " --all" : ""} --limit ${list.length}`);
-      }
-    };
-    largest(names, join(store.dir, "topic"), "topics", (t, bytes) => {
-      const s = scanTopic(store, t);
-      const scratch = join(s.dir, "scratch");
-      return [
-        t,
-        s.tracker ? "tracker" : "no tracker",
-        `${s.artifacts.length} live`,
-        `${notWaited(store, s.artifacts)} not waited on`,
-        `${s.unregistered.length} unregistered`,
-        `newest ${day(newest(s.dir))}`,
-        `total ${fmtSize(bytes)}`,
-        `scratch ${existsSync(scratch) ? fmtSize(sizeOf(scratch).bytes) : "none"}`,
-      ];
-    });
-    if (topic) {
-      const s = scanTopic(store, topic);
-      if (!s.unregistered.length) out.push("no unregistered entries");
-      else largest(s.unregistered, s.dir, "entries", (name, bytes) => [name, age(lstatSync(join(s.dir, name)).mtimeMs), fmtSize(bytes)]);
-    }
-  }
-  return out.join("\n");
 }

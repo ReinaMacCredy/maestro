@@ -81,7 +81,7 @@ maestro verify "retry"
 
 `project` opens with project records and introductory documents. `why` looks for matching source excerpts, related records and Git history. `verify` puts evidence first. A search hit is a lead. Open the original before treating it as a rule.
 
-By default you see tracked working files and local project records. Use `--at` to read a fixed Git revision. `why` also shows matching notes and decisions from every local topic, open or closed, newest first. They are outside Git, so `--at`, `--html` and `--draft` leave them out. Every word must match, so retry with fewer or different words. Add `--topic payments` instead to include notes and recorded checks from one local topic.
+By default you see tracked working files and local project records. Use `--at` to read a fixed Git revision. `why` also shows matching notes and decisions from every local topic, open or closed. When no note has every word, it shows the closest ones. They are outside Git, so `--at` and `--html` leave them out. Add `--topic payments` instead to include notes and recorded checks from one local topic.
 
 For a searchable offline page, redirect the output to a fresh private file and open it in a browser.
 
@@ -117,11 +117,10 @@ This creates `maestro/payments/d7.md`. A different record at the same path block
 A decision that mobile **may** coordinate retries can coexist with the rule that the service **must** prevent duplicate charges. Give independent claims separate keys. Use `replaces` for explicit supersession within a key and `platform` for exceptions.
 
 ```sh
-maestro impact --domain payments --from HEAD~1 --to HEAD
 maestro project payments --at HEAD --trusted "$REVIEWED_COMMIT" --platform web
 ```
 
-`impact` follows declared links and changed source paths between two revisions. For `--trusted`, supply the full SHA of an independently reviewed ancestor whose knowledge the project accepts. Without that pin, knowledge is proposed. If a candidate changes or removes a reviewed rule, you can still see the reviewed version. Maestro cannot authenticate who approved it.
+For `--trusted`, supply the full SHA of an independently reviewed ancestor whose knowledge the project accepts. Without that pin, knowledge is proposed. If a candidate changes or removes a reviewed rule, you can still see the reviewed version. Maestro cannot authenticate who approved it.
 
 ## Verification
 
@@ -146,7 +145,7 @@ maestro verify retry --at "$TESTED_COMMIT" --platform web \
 
 A normal read can succeed with missing evidence. With `--require`, exit 0 means every required case passed, 3 means unresolved and 4 means a definite failure. Maestro evaluates supplied observations. You control the runner, the policy and the merge decision.
 
-[Record formats, example runs, handoff and exit codes](site/src/content/docs/reference/cli.md#knowledge-and-verification)
+[Record formats, example runs and exit codes](site/src/content/docs/reference/cli.md#knowledge-and-verification)
 
 ## Working with an agent
 
@@ -204,9 +203,7 @@ maestro show payments
 
 Trackers and references stay until retired. Temporary reports, briefs, decisions, prototypes and investigations wait for their reader. When you end one with `maestro done`, unkept files go to the system Trash. Use `MAESTRO_OWNER` or `~/maestro/owner` to override your login name.
 
-To carry selected work to another machine, use `maestro pack` and `maestro unpack`. A plain pack committed to a branch stays in Git history. Use `--to` for an encrypted pack and keep private keys out of the repository.
-
-[Artifacts and trackers](site/src/content/docs/concepts/artifacts-and-trackers.md) · [Packs and keys](site/src/content/docs/guides/another-machine.md) · [Security model](SECURITY.md)
+[Artifacts and trackers](site/src/content/docs/concepts/artifacts-and-trackers.md) · [Security model](SECURITY.md)
 
 ## What we measured in 1.0
 

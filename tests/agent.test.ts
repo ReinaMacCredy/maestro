@@ -24,7 +24,7 @@ test("surplus words fail before a command runs or writes", () => {
     expect(r.code).toBe(2);
     expect(r.err).toContain("maestro " + args[0]);
   }
-  for (const args of [["done", id, id, "--nothing"], ["show", "t", "b"], ["promote", id, "b"], ["refresh", id, "a", "b"], ["queue", "a"], ["sweep", "t", "b"], ["overview", "a"], ["help", "a"]])
+  for (const args of [["done", id, id, "--nothing"], ["show", "t", "b"], ["promote", id, "b"], ["refresh", id, "a", "b"], ["queue", "a"], ["overview", "a"], ["help", "a"]])
     expect(cli(...args).code).toBe(2);
   expect(read(log)).toBe(before);
   expect(existsSync(file)).toBe(true);
@@ -111,7 +111,7 @@ test("tracker lists live artifact fields and points to loose files", () => {
   writeFileSync(join(dir, "plain"), "x");
   const shown = ok(cli("show", "t"));
   expect(shown).toContain(id + "  report  waiting  Reina  Findings");
-  expect(shown).toContain("1 entry without a maestro header: maestro sweep t");
+  expect(shown).toContain("1 entry without a maestro header in " + dir);
 });
 
 test("topic names rank first across open and closed folders with a five-hit cap", () => {
@@ -133,12 +133,11 @@ test("topic names rank first across open and closed folders with a five-hit cap"
   expect(ok(cli("search", "red", "--limit", "1"))).toContain("more hits; add words or --limit");
 });
 
-test("queue includes ready status while sweep still counts it", () => {
+test("queue includes ready status", () => {
   const { topic, cli } = setup();
   const path = ok(topic("new", "report", "Review", "--reader", "lead"));
   writeFileSync(path, read(path).replace("status: waiting", "status: ready"));
   expect(ok(cli("queue", "--reader", "lead"))).toContain(idOf(path) + "  Review  repo  ready");
-  expect(ok(cli("sweep", "t"))).toContain("1 not waited on");
 });
 
 test("compact tracker file keeps full latest notes and points to history", () => {
@@ -215,26 +214,6 @@ test("show counts file-only topics and --all lists them", () => {
   expect(shown).not.toContain("plain");
   expect(shown).toEndWith("1 more topics hold only files: maestro show --all");
   expect(ok(cli("show", "--all"))).toContain("plain");
-});
-
-test("sweep bounds topics and entries by size and totals the rest", () => {
-  const { dir, cli } = setup();
-  for (let n = 1; n <= 22; n++) {
-    const folder = join(dir, "..", "plain-" + n);
-    mkdirSync(folder);
-    writeFileSync(join(folder, "a"), "x".repeat(n));
-    writeFileSync(join(dir, "file-" + n), "x".repeat(n));
-  }
-  const shown = ok(cli("sweep"));
-  expect(shown.split("\n")[2]).toStartWith("plain-22 ");
-  expect(shown).toEndWith("3 more topics, 6 B total: maestro sweep --limit 23");
-  expect(ok(cli("sweep", "--all"))).toContain("18 more topics");
-  expect(ok(cli("sweep", "--all", "--limit", "7"))).toContain("16 more topics");
-  const entries = ok(cli("sweep", "t"));
-  expect(entries.split("\n")[2]).toStartWith("file-22 ");
-  expect(entries).toEndWith("2 more entries, 3 B total: maestro sweep t --limit 22");
-  expect(ok(cli("sweep", "t", "--limit", "22"))).toMatch(/^file-1 +/m);
-  expect(cli("sweep", "--limit", "0").code).toBe(2);
 });
 
 test("item note and state print one confirmation line with a bounded title", () => {

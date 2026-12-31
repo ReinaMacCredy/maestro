@@ -17,7 +17,13 @@ function scenario() {
     return { code: p.exitCode!, out: p.stdout.toString(), err: p.stderr.toString() };
   };
   const read = (...args: string[]) => JSON.parse(ok(cli("project", "payments", "--json", ...args)));
-  return { cli, commit, input, read, repo, home };
+  // the handoffs of d7 that the page offers
+  const packets = (at: string, trusted: string) => {
+    const page = ok(cli("project", "payments", "--at", at, "--trusted", trusted, "--html"));
+    const records = JSON.parse(page.match(/^const records=(.*);$/m)![1]!);
+    return records.filter((r: any) => r.id === "d7" && r.packet).map((r: any) => r.packet);
+  };
+  return { cli, commit, input, read, repo, home, packets };
 }
 const protection = {
   title: "Prevent duplicates",
@@ -57,7 +63,7 @@ test("project records round trip across all knowledge kinds with no tracker, no 
 }, 30000);
 
 test("scoped history preserves independent obligations, conflicts, draft and private handoff boundaries", () => {
-  const { read, input, commit, cli, repo } = scenario();
+  const { read, input, commit, cli, repo, packets } = scenario();
   writeFileSync(join(repo, "service.ts"), "v1");
   ok(input("rule", "d7", protection));
   const a = commit("Start payments");
@@ -78,10 +84,7 @@ test("scoped history preserves independent obligations, conflicts, draft and pri
   expect(m.knowledge[0].mode).toBe("may");
   expect(JSON.stringify(read("--at", a))).not.toContain("Mobile may");
   expect(cli("project", "payments", "--at", a, "--trusted", b).code).toBe(1);
-  const impact = JSON.parse(ok(cli("impact", "--domain", "payments", "--from", a, "--to", b, "--json")));
-  expect(impact.added).toContain("d12");
-  expect(impact.unchanged).toContain("d7");
-  const packet = ok(cli("project", "payments", "--at", b, "--trusted", b, "--share", "d7", "--json"));
+  const packet = JSON.stringify(packets(b, b));
   expect(packet).toContain("limitations");
   for (const needle of ["Mobile", "d12", "PRIVATE-PROPOSAL", "service.ts"]) expect(packet).not.toContain(needle);
   ok(input("rule", "other", { ...protection, body: "Delegate to clients.", platform: "mobile" }));
@@ -90,7 +93,7 @@ test("scoped history preserves independent obligations, conflicts, draft and pri
   expect(read("--trusted", c, "--platform", "web").knowledge.find((x: any) => x.id === "d7").status).toBe("accepted");
   ok(input("rule", "replacement", { ...protection, platform: "mobile", replaces: ["d7", "other"] }));
   const d = commit("Resolve on mobile only");
-  expect(cli("project", "payments", "--at", d, "--trusted", d, "--share", "d7", "--json").code).toBe(1);
+  expect(packets(d, d)).toEqual([]);
   expect(read("--trusted", d, "--platform", "mobile").knowledge.find((x: any) => x.id === "d7").status).toBe("superseded");
   expect(read("--trusted", d, "--platform", "web").knowledge.find((x: any) => x.id === "d7").status).toBe("accepted");
 }, 30000);
@@ -144,7 +147,7 @@ test("Lean maps behavior, Fast compares like runs, Robust retains counterexample
   expect(read("--at", b).verification.robust[0].applicability).toBe("historical");
 }, 30000);
 
-test("working sources, revision history and impact use actual inputs, not just HEAD", () => {
+test("working sources and revision history use actual inputs, not just HEAD", () => {
   const { repo, cli, commit, input } = scenario();
   writeFileSync(join(repo, "service.ts"), "retry old");
   ok(input("rule", "d7", protection));
@@ -153,8 +156,6 @@ test("working sources, revision history and impact use actual inputs, not just H
   expect(ok(cli("why", "retry"))).toContain("retry revised");
   expect(ok(cli("why", "retry", "--at", a))).not.toContain("retry revised");
   const b = commit("Tune retries");
-  const diff = JSON.parse(ok(cli("impact", "--from", a, "--to", b, "--domain", "payments", "--json")));
-  expect(diff.affected).toEqual(["d7"]);
   const view = JSON.parse(ok(cli("project", "payments", "--at", b, "--json")));
   expect(view.history.some((e: any) => e.commit === a)).toBe(true);
   expect(view.sources.some((s: any) => s.excerpt.includes("retry revised"))).toBe(true);
@@ -188,7 +189,7 @@ test("project landing shows existing documentation and referenced code", () => {
 });
 
 test("a candidate cannot remove an approved obligation by revising or deleting its file", () => {
-  const { repo, input, commit, read, cli } = scenario();
+  const { repo, input, commit, read, cli, packets } = scenario();
   ok(input("rule", "d7", protection));
   const a = commit("Approve obligation");
   const path = join(repo, "maestro/payments/d7.md");
@@ -197,7 +198,7 @@ test("a candidate cannot remove an approved obligation by revising or deleting i
   const facts = read("--at", b, "--trusted", a).knowledge;
   expect(facts.find((f: any) => f.status === "accepted")?.body).toBe(protection.body);
   expect(facts.find((f: any) => f.status === "proposed")?.body).toContain("skip");
-  expect(cli("project", "payments", "--at", b, "--trusted", a, "--share", "d7", "--json").code).toBe(1);
+  expect(packets(b, a)).toEqual([]);
   git(repo, "mv", "maestro/payments/d7.md", "archived.md");
   const c = commit("Move rule");
   expect(read("--at", c, "--trusted", a).knowledge[0].body).toBe(protection.body);

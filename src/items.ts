@@ -124,7 +124,7 @@ export async function cmdCheck(base: Store, topic: string, rawN: string | undefi
     process.stderr.write("maestro: no pipefail available. The recorded exit code is that of the last command only.\n");
   const shell = win ? [process.env.ComSpec || "cmd.exe", "/d", "/s", "/c", `"${cmd}"`] : bash ? [bash, "-o", "pipefail", "-c", cmd] : ["sh", "-c", cmd];
   const t0 = performance.now();
-  // this machine's private key stays with maestro: the command's output lands in tracker.log
+  // 1.1.0 kept its private key here, and the command's output lands in tracker.log
   const env = { ...process.env };
   delete env.MAESTRO_KEY;
   const proc = Bun.spawn(shell, { cwd: root, env, stdin: "inherit", stdout: "pipe", stderr: "pipe", windowsVerbatimArguments: win });

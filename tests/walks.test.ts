@@ -64,15 +64,10 @@ test("walk 1: loose work, a report with captures and a sub-agent report end in c
   expect(ok(run(["show", "common", "--log"], repo, home))).toContain(id);
 
   expect(ok(run(["queue"], repo, home))).toContain("nothing waits on Reina");
-  const sweep = ok(run(["sweep"], repo, home));
-  const line = sweep.split("\n").find((l) => l.startsWith("win-tab-flicker"));
-  expect(line).toContain("no tracker");
-  expect(line).toContain("0 live");
-  expect(line).toContain("scratch 5.0 KB");
   expect(readdirSync(join(store, "topic", "win-tab-flicker"))).toEqual(["scratch"]);
 }, 30000);
 
-test("walk 2: a headerless file is seen by sweep and adopted with --from", () => {
+test("walk 2: a headerless file is counted by show and adopted with --from", () => {
   const { home, repo } = fixture();
   const topic = join(repo, ".maestro", "topic", "x");
   ok(run(["new", "brief", "first brief", "--topic", "x"], repo, home));
@@ -82,11 +77,7 @@ test("walk 2: a headerless file is seen by sweep and adopted with --from", () =>
   mkdirSync(join(topic, "dump"));
   writeFileSync(join(topic, "dump", "data.csv"), "a,b\n");
 
-  const all = ok(run(["sweep"], repo, home));
-  expect(all.split("\n").find((l) => l.startsWith("x "))).toContain("2 unregistered");
-  const one = ok(run(["sweep", "x"], repo, home));
-  expect(one).toMatch(/notes\.md\s+3d\s+21 B/);
-  expect(one).toContain("dump");
+  expect(ok(run(["show", "x"], repo, home))).toContain("2 entries without a maestro header in " + topic);
 
   const adopted = ok(run(["new", "report", "agent notes", "--topic", "x", "--from", join(topic, "notes.md")], repo, home));
   expect(existsSync(join(topic, "notes.md"))).toBe(false);
@@ -107,7 +98,7 @@ test("walk 2: a headerless file is seen by sweep and adopted with --from", () =>
   const outside = run(["new", "report", "o", "--topic", "x", "--from", join(repo, ".gitignore")], repo, home);
   expect(outside.code).toBe(1);
 
-  expect(ok(run(["sweep", "x"], repo, home))).toContain("no unregistered entries");
+  expect(ok(run(["show", "x"], repo, home))).not.toContain("without a maestro header");
 }, 30000);
 
 test("walk 3: a tracker with items, a rule, a failing then passing check and the done rule", () => {

@@ -11,6 +11,20 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-31
+
+Removed, because agents did not use them or can do the work without them:
+
+- `pack`, `unpack`, `key`, `open` and `seal`. A sealed `.md.enc` file opens only
+  with 1.1.0, which `MAESTRO_REF=1.1.0` installs. Keep `~/maestro/key` while you
+  still have such files.
+- `impact`. Use `git diff` with `project --at` on each revision.
+- `sweep`. `show` says how many loose files a topic has and where they are.
+- `why --draft` and `project --share`. The `--html` page still edits drafts and
+  previews the handoff of one accepted record.
+
+Added and changed:
+
 - `why` shows matching decisions and notes from every local topic, open or
   closed, with pages named as decisions first. When no note has every word,
   it shows the closest ones. Pages and pinned revisions leave local notes out.
@@ -18,9 +32,6 @@ TypeScript-on-Bun line and continues the existing version sequence.
   empty sections.
 - `guide` and `uninstall` find a guide that `CLAUDE.md` links to or imports.
   They print its path, leave the file alone and add no second copy.
-
-## [1.1.1] - 2026-12-31
-
 - Install and refresh a short Codex and Claude Code guide. Preview changes with
   `maestro guide`, `maestro guide --remove` or `maestro uninstall` before applying them.
 - Preserve edited instructions and project stores during uninstall. Set

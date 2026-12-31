@@ -2,7 +2,7 @@ import { render, replay, type Op } from "./tracker.ts";
 import { closeSync, fstatSync, lstatSync, openSync, readFileSync, readdirSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { assess, type Assessment } from "./evidence.ts";
-import { git, handoff, impact, load, review, scope, resolveCommit } from "./domain.ts";
+import { git, load, review, scope, resolveCommit } from "./domain.ts";
 import { plain, record, type Fact } from "./records.ts";
 import { explorer } from "./explorer.ts";
 import { localNotes } from "./notes.ts";
@@ -304,17 +304,6 @@ export async function projectReview(cwd: string, cmd: string, args: string[], op
     if (!options.stdin) throw new Fail("record needs JSON on stdin", "maestro record <domain> <kind> <id> --stdin", 2);
     return { text: await record(root, args, !!options.save), exit: 0 };
   }
-  if (cmd === "impact") {
-    if (args.length) throw new Fail("impact takes flags only", "maestro impact --from A --to B --domain payments", 2);
-    const diff = impact(
-      root,
-      String(options.from ?? ""),
-      String(options.to ?? ""),
-      String(options.domain ?? ""),
-      String(options.platform ?? "all"),
-    );
-    return { text: JSON.stringify(diff, null, options.json ? 0 : 2), exit: 0 };
-  }
   const whole = cmd === "project" && !args.length;
   const target = whole ? "All domains" : args[0]?.trim();
   const topic = options.topic as string | undefined;
@@ -327,8 +316,7 @@ export async function projectReview(cwd: string, cmd: string, args: string[], op
     !platform.trim() ||
     !ref ||
     [target, platform, ref, requirement ?? ""].some((s) => /[\x00-\x1f\x7f]/.test(s)) ||
-    (options.share !== undefined && (!options.json || !options.at || topic !== undefined || whole)) ||
-    [options.html, options.json, options.draft].filter(Boolean).length > 1 ||
+    (options.html && options.json) ||
     (topic !== undefined && (options.at !== undefined || topic === "machine" || !topic || topicSlug(topic) !== topic)) ||
     (requirement !== undefined && !requirement.trim()) ||
     ((options.stdin || options.policy !== undefined) && !requirement)
@@ -361,13 +349,6 @@ export async function projectReview(cwd: string, cmd: string, args: string[], op
   const relevant = all.filter((f) => selected.has(f.domain));
   const facts = scope(relevant, platform, limits);
   const result = review(facts, commit, working);
-  if (options.share !== undefined) {
-    const pick = result.knowledge.find((f) => f.domain === target && f.id === options.share);
-    const packet = pick && handoff(pick, commit, platform);
-    if (!packet || limits.some((l) => l.startsWith("Unreadable")))
-      throw new Fail("no accepted excerpt in scope", "select a reviewed record with --at and --trusted");
-    return { exit: 0, text: JSON.stringify(packet) };
-  }
   const history = selected.size
     ? git(root, [
         "--literal-pathspecs",
@@ -449,36 +430,13 @@ export async function projectReview(cwd: string, cmd: string, args: string[], op
     }
   }
   if (topic) localTopic(root, view, topic);
-  // a page or a draft gets passed on, so private notes enter those only through --topic
-  else if (cmd === "why" && working && !options.html && !options.draft) view.sources.unshift(...localNotes(root, target, view.limits));
-  const draft = () =>
-    [
-      `# ${target}`,
-      "",
-      "Proposed · base " + commit,
-      view.snapshot,
-      ...view.knowledge.map((f) => [f.path, f.version, f.status].join(" · ")),
-      "",
-      "## Decision",
-      "",
-      "## Rationale",
-      "",
-      "## Alternatives and scope",
-      "",
-      "## Verification",
-      "",
-      "## Sources to review",
-      ...view.sources.filter((s) => s.kind !== "local").map((s) => "    " + JSON.stringify([s.path, s.line])),
-      "",
-      "Review sources, authority and scope before adopting this proposal.",
-    ].join("\n");
+  // a page gets passed on, so private notes enter it only through --topic
+  else if (cmd === "why" && working && !options.html) view.sources.unshift(...localNotes(root, target, view.limits));
   const text = options.json
     ? JSON.stringify(view)
-    : options.draft
-      ? draft()
-      : options.html
-        ? explorer(view, cmd === "verify")
-        : summary(view, cmd === "verify");
+    : options.html
+      ? explorer(view, cmd === "verify")
+      : summary(view, cmd === "verify");
   return { text, exit: view.assessment?.exit ?? 0 };
 }
 

@@ -61,7 +61,6 @@ in the command the owner can paste.
 `done <topic> --close` ends a whole topic. First finish or drop every item
 and end or promote every ephemeral artifact. `promote` makes an ephemeral
 artifact living, and `refresh` records what changed in a living one.
-`maestro sweep` lists what could go and moves nothing.
 
 ## Where the files are
 
@@ -139,7 +138,6 @@ maestro show [<id>|<topic>] [--all]
 maestro show <topic> <n>
 maestro show <topic> --log
 maestro search "<words>" [--limit <n>]
-maestro sweep [<topic>] [--all] [--limit <n>]
 ```
 
 `show` lists topics with a tracker or a live artifact. Add `--all` to see
@@ -153,7 +151,3 @@ tail and linked artifacts. Use `--log` to read the history newest first.
 `search` looks across stores, including closed topics. It lists up to five
 matching topic names first, newest first. It checks tracker history when
 the page misses. Add words or raise `--limit` to explore more results.
-
-`sweep` shows the 20 largest topics or, within one topic, the 20 largest
-unregistered entries. `--all` shows five per store. Set `--limit` to
-choose another count. The last line totals the rest.

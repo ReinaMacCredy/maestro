@@ -10,8 +10,14 @@ test("help is one page that states the model, the Reina rule and the commands of
   expect(ok(run(["--help"], repo, home))).toBe(page);
   expect(page.split("\n").length).toBeLessThan(60);
   expect(page).toContain("An artifact whose reader is Reina is ended only on Reina's word.");
-  for (const c of ["new", "item", "rule", "check", "done", "promote", "refresh", "queue", "show", "search", "sweep", "pack", "unpack", "overview", "migrate", "key", "open", "seal"]) expect(page).toContain(`maestro ${c}`);
-  for (const flag of ["--to <name>", "--plain", "--said", "--log", "sweep [<topic>] [--all] [--limit <n>]", "pipefail"]) expect(page).toContain(flag);
+  for (const c of ["new", "item", "rule", "check", "done", "promote", "refresh", "queue", "show", "search", "overview", "migrate"]) expect(page).toContain(`maestro ${c}`);
+  for (const flag of ["--said", "--log", "pipefail"]) expect(page).toContain(flag);
+  for (const c of ["impact", "sweep", "pack", "unpack", "key", "open", "seal"]) {
+    expect(page).not.toContain(`maestro ${c}`);
+    expect(run([c], repo, home).code).toBe(2);
+  }
+  expect(run(["why", "x", "--draft"], repo, home).code).toBe(2);
+  expect(run(["project", "x", "--share", "d7"], repo, home).code).toBe(2);
   expect(existsSync(join(home, "maestro"))).toBe(false);
 });
 
@@ -71,7 +77,6 @@ test("usage errors exit 2 and name a command that works", () => {
   expect(noTopic.err).toBe('maestro: new needs --topic; maestro new report "x" --topic <slug>\n');
   expect(run(["new", "memo", "x", "--topic", "t"], repo, home).code).toBe(2);
   expect(run(["bogus", "t"], repo, home).code).toBe(2);
-  expect(run(["pack", "t"], repo, home).code).toBe(1);
   expect(run(["new", "report", "x", "--topic", "t", "--bogus"], repo, home).code).toBe(2);
   expect(run(["new", "report", "x", "--topic", "NUL"], repo, home).code).toBe(2);
   const owner = run(["new", "report", "x", "--topic", "t", "--owner", "me"], repo, home);

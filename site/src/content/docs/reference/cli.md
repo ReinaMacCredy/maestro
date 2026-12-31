@@ -22,8 +22,7 @@ scratch/ in a topic is never read. Ended artifacts go to the Trash.
 Commands:
   maestro project [domain] [--trusted <commit>] [--platform <name>] [--json | --html]
   maestro record <domain> <kind> <id> --stdin [--save]
-  maestro impact --domain <slug> --from <ref> --to <ref> [--json]
-  maestro why <text> [--at <ref> | --topic <slug>] [--json | --html | --draft]
+  maestro why <text> [--at <ref> | --topic <slug>] [--json | --html]
   maestro verify <text> [--platform <name>] [--require <id> --policy <blob> --stdin]
   maestro new <kind> "<title>" --topic <slug> [--for <n>] [--living]
       [--reader <who>] [--owner <who>] [--dir] [--from <path>]
@@ -49,17 +48,6 @@ Commands:
   maestro show [<id>|<topic>] [--all]    live work by default
   maestro show <topic> <n> | maestro show <topic> --log
   maestro search "<words>" [--limit <n>]
-  maestro sweep [<topic>] [--all] [--limit <n>]    largest first, moves nothing
-  maestro pack <topic> [--item <n>]... [--artifact <id>]... [--to <name>]...
-      [--branch] [--plain]
-                          items carried to a machine without the store; --to
-                          encrypts them for that machine (.md.enc); --branch
-                          commits them to .maestro-pack/, with --to or --plain
-  maestro unpack <file> | maestro unpack --branch [<ref>]
-                          apply the Return block of a pack that came back
-  maestro key [add <name> <public key> | new <name>]   keys and recipients
-  maestro open <file.md.enc> | maestro seal <file.open.md>
-                          read a sealed pack; encrypt it back for its sender
   maestro guide [--remove] [--apply]  |  maestro uninstall [--apply]
   maestro migrate [--apply] [--all] [--since YYYY-MM-DD]
                           preview a move from SQLite to files. --apply moves
@@ -77,16 +65,13 @@ maestro project
 maestro project payments --platform web --html > payments.html
 maestro why "retry"
 maestro why src/items.ts --at HEAD~1 --json
-maestro why "retry" --draft > proposal.md
 maestro verify "retry" --topic payments
-maestro impact --domain payments --from HEAD~1 --to HEAD --json
 ```
 
 The project view brings knowledge and verification together. Without a domain
 it includes referenced files and up to 25 introductory documents. Use a domain
 for a focused view. An exact file, test, ID or text query can bring up the
-whole related domain. Impact compares record versions, changed source paths
-and the transitive links declared within a domain. It cannot find implicit dependencies.
+whole related domain.
 
 The default view reads tracked working files, local project records and Git
 history. Use `--at` to limit reads to a commit, branch or tag. Before relying on
@@ -101,9 +86,9 @@ The search covers common documentation, code and test extensions. It skips
 binary content and files over 1 MB, limits history to ten matching commits
 and returns at most 100 excerpts of up to 2,000 characters each. A negative
 result cannot establish that no rule exists. Use `--json` for structured
-output or `--html` for an offline page with expandable sources. `why --draft`
-prints a Markdown proposal with source locations. Shell redirection creates
-or replaces the output file. Use a fresh private path and review before sharing.
+output or `--html` for an offline page with expandable sources. Shell
+redirection creates or replaces the output file. Use a fresh private path and
+review before sharing.
 
 ### Keep a decision
 
@@ -138,7 +123,6 @@ Use `may`, `must`, `must-not` or `context` for mode.
 
 ```sh
 maestro project payments --at HEAD --trusted "$REVIEWED_COMMIT" --html > review.html
-maestro project payments --at HEAD --trusted "$REVIEWED_COMMIT" --platform web --share d7 --json
 ```
 
 Supply the full ID of an independently reviewed ancestor **only if the
@@ -146,13 +130,13 @@ project accepts the knowledge in that entire snapshot**. Maestro does not
 authenticate reviewers. Without that pin knowledge is proposed. Edits and
 removals keep the reviewed version visible. Conflicting claims stay visible
 and partial replacements require a platform choice. Supporting files may
-have changed since approval. Inspect the original revision and impact.
+have changed since approval. Inspect the original revision.
 
 Explorer is an offline copy of the permitted input. Filters change the
 display only. A draft download carries a base version for manual comparison.
-Review it against the current file before applying changes. Export a single
-accepted body with `--share` and inspect its contents before sending. The
-full HTML and normal JSON include source data and can contain sensitive text.
+Review it against the current file before applying changes. "Preview handoff"
+shows a single accepted body to copy. Inspect it before sending. The full HTML
+and JSON include source data and can contain sensitive text.
 
 ### Record verification and lessons
 
@@ -185,7 +169,7 @@ Trackers and pages named as decisions come first, then the newest, with at
 most 4 passages per file and 20 in all.
 
 These notes are outside Git. They appear in the text and `--json` output, so
-review it before sharing. `--at`, `--html` and `--draft` leave them out.
+review it before sharing. `--at` and `--html` leave them out.
 Maestro does not judge which passage is a decision or who made it.
 
 ### Reading an existing topic
@@ -256,7 +240,6 @@ in a different case still returns 4. Review `assessment.cases` and
 |---|---|---|
 | `MAESTRO_OWNER` | maestro | The owner's name. Without it, the first non-blank line of `~/maestro/owner`, else the login name. |
 | `MAESTRO_BY` | maestro | Who is acting, recorded in the tracker's log. `--by <who>` takes precedence; without either, `user@host`. |
-| `MAESTRO_KEY` | maestro | This environment's private key line, made by `maestro key new <name>` on the owner's machine, for an environment that keeps no files. When set, no key file is read or written. |
 | `MAESTRO_TRASH` | maestro | A folder that ended artifacts go to instead of the system's Trash. |
 | `MAESTRO_AGENT_GUIDE` | Both installers | Set to `0` to skip adding agent instructions. |
 | `MAESTRO_REF` | `install.sh`, `install.ps1` | A branch or tag to install instead of the newest release. |
@@ -270,11 +253,8 @@ in a different case still returns 4. Review `assessment.cases` and
 | `maestro/<domain>/<id>.md` | Optional Git project knowledge, observation or experiment. |
 | `.maestro/topic/<slug>/` | A topic of a repository's store, in its main checkout. |
 | `.maestro/old/` | Closed trackers and exports from an old SQLite store. |
-| `.maestro-pack/` | Packs committed on a branch by `maestro pack --branch`. |
 | `~/maestro/` | The home store, used outside a repository or with `--home`. |
 | `~/maestro/owner` | The owner's name, on its first non-blank line. |
-| `~/maestro/key` | This machine's private key, made on first use. |
-| `~/maestro/recipients` | The machines added with `maestro key add` or `maestro key new`, one `<name> <public key>` a line. |
 | `~/maestro/overview.html` | The page `maestro overview` writes. |
 | `~/.maestro/source` | The checkout `install.sh` keeps. |
 

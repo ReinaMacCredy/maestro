@@ -26,7 +26,6 @@ CI runs the same two commands on Linux, macOS and Windows, and
   group of commands (`cli.ts` parses and holds the help page).
 - `src/migrate.ts` is the only file that reads SQLite, for stores of
   maestro 0.131 and earlier.
-- `src/seal.ts` is the encryption of packs.
 - `ui/` builds the single page `maestro overview` writes; its built template
   is committed, and a test fails when it is stale.
 - `scripts/install.sh` and `scripts/install.ps1` are the whole install and

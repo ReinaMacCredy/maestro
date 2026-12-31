@@ -3,9 +3,7 @@ import { Fail, INSTALL_LINE, ownerName, realCwd, resolveStore, topicAt, topicSlu
 import { cmdNew } from "./new.ts";
 import { cmdCheck, cmdItem, cmdRule } from "./items.ts";
 import { cmdClose, cmdDone, cmdPromote, cmdRefresh } from "./end.ts";
-import { cmdQueue, cmdSearch, cmdShow, cmdSweep } from "./read.ts";
-import { cmdOpen, cmdPack, cmdSeal, cmdUnpack } from "./pack.ts";
-import { cmdKey } from "./seal.ts";
+import { cmdQueue, cmdSearch, cmdShow } from "./read.ts";
 import { cmdOverview } from "./overview.ts";
 
 export const help = (owner = ownerName()) => `maestro: project knowledge, verification and optional work tracking.
@@ -23,8 +21,7 @@ scratch/ in a topic is never read. Ended artifacts go to the Trash.
 Commands:
   maestro project [domain] [--trusted <commit>] [--platform <name>] [--json | --html]
   maestro record <domain> <kind> <id> --stdin [--save]
-  maestro impact --domain <slug> --from <ref> --to <ref> [--json]
-  maestro why <text> [--at <ref> | --topic <slug>] [--json | --html | --draft]
+  maestro why <text> [--at <ref> | --topic <slug>] [--json | --html]
   maestro verify <text> [--platform <name>] [--require <id> --policy <blob> --stdin]
   maestro new <kind> "<title>" --topic <slug> [--for <n>] [--living]
       [--reader <who>] [--owner <who>] [--dir] [--from <path>]
@@ -50,17 +47,6 @@ Commands:
   maestro show [<id>|<topic>] [--all]    live work by default
   maestro show <topic> <n> | maestro show <topic> --log
   maestro search "<words>" [--limit <n>]
-  maestro sweep [<topic>] [--all] [--limit <n>]    largest first, moves nothing
-  maestro pack <topic> [--item <n>]... [--artifact <id>]... [--to <name>]...
-      [--branch] [--plain]
-                          items carried to a machine without the store; --to
-                          encrypts them for that machine (.md.enc); --branch
-                          commits them to .maestro-pack/, with --to or --plain
-  maestro unpack <file> | maestro unpack --branch [<ref>]
-                          apply the Return block of a pack that came back
-  maestro key [add <name> <public key> | new <name>]   keys and recipients
-  maestro open <file.md.enc> | maestro seal <file.open.md>
-                          read a sealed pack; encrypt it back for its sender
   maestro guide [--remove] [--apply]  |  maestro uninstall [--apply]
   maestro migrate [--apply] [--all] [--since YYYY-MM-DD]
                           preview a move from SQLite to files. --apply moves
@@ -82,10 +68,9 @@ const B: Opt = { type: "boolean" };
 const COMMON = { home: B, by: S, help: B };
 const PROJECT = { at: S, topic: S, platform: S, json: B, html: B, trusted: S };
 const OPTIONS: Record<string, Record<string, Opt>> = {
-  project: { ...PROJECT, share: S },
+  project: PROJECT,
   record: { stdin: B, save: B },
-  impact: { domain: S, from: S, to: S, platform: S, json: B },
-  why: { ...PROJECT, draft: B },
+  why: PROJECT,
   verify: { ...PROJECT, require: S, policy: S, stdin: B },
   new: { topic: S, for: S, living: B, reader: S, owner: S, dir: B, from: S, goal: { type: "string", multiple: true } },
   item: { topic: S, owner: S, statement: S, ask: S, answer: S },
@@ -98,12 +83,6 @@ const OPTIONS: Record<string, Record<string, Opt>> = {
   overview: {},
   show: { log: B, all: B },
   search: { limit: S },
-  sweep: { all: B, limit: S },
-  pack: { item: { type: "string", multiple: true }, artifact: { type: "string", multiple: true }, branch: B, to: { type: "string", multiple: true }, plain: B },
-  key: {},
-  open: {},
-  seal: {},
-  unpack: { branch: B },
   guide: { apply: B, remove: B },
   uninstall: { apply: B },
   migrate: { apply: B, all: B, since: S },
@@ -162,10 +141,9 @@ export async function main(argv: string[]): Promise<number> {
         atMost(p[1] && /^[1-9]\d*$/.test(p[1]) && !/^a\d{6}-/.test(p[0]!) ? 2 : 1, "show <topic> [<n>]");
         if ((v.log && (!p.length || v.all)) || (p[1] && (v.all || v.log))) throw new Fail("choose one show view", "maestro show <topic> [<n>|--log|--all]", 2);
         break;
-      case "sweep": atMost(1, "sweep [<topic>]"); break;
     }
     const cwd = realCwd();
-    if (["project","impact","record","why","verify"].includes(cmd)) {
+    if (["project","record","why","verify"].includes(cmd)) {
       try {
         const { projectReview } = await import("./project.ts");
         const result = await projectReview(cwd, cmd, p, v);
@@ -234,37 +212,12 @@ export async function main(argv: string[]): Promise<number> {
         out(cmdSearch(store, p.join(" "), limit));
         return 0;
       }
-      case "sweep": {
-        const limit = Number(str("limit") ?? (v.all ? 5 : 20));
-        if (!Number.isInteger(limit) || limit < 1) throw new Fail("sweep needs a positive limit", "maestro sweep [<topic>] --limit <n>", 2);
-        out(cmdSweep(store, p[0] ? topicSlug(p[0]) : undefined, !!v.all, limit));
-        return 0;
-      }
-      case "pack": {
-        const raw = p[0] ?? topicAt(store, cwd);
-        if (!raw || p.length > 1) throw new Fail("pack takes one topic", "maestro pack <topic> [--item <n>]... [--artifact <id>]... [--to <name>]... [--branch] [--plain]", 2);
-        const list = (k: string) => (v[k] as string[] | undefined) ?? [];
-        out(cmdPack(store, topicSlug(raw), { items: list("item"), artifacts: list("artifact"), branch: !!v.branch, to: list("to"), plain: !!v.plain }, by, cwd));
-        return 0;
-      }
-      case "key":
-        out(cmdKey(p));
-        return 0;
-      case "open":
-      case "seal":
-        if (p.length !== 1) throw new Fail(`${cmd} takes one file`, cmd === "open" ? "maestro open <file.md.enc>" : "maestro seal <file.open.md>", 2);
-        out(cmd === "open" ? cmdOpen(p[0]!, cwd) : cmdSeal(p[0]!, cwd));
-        return 0;
       case "migrate": {
         if (p.length) throw new Fail("migrate takes no directory", "run maestro migrate inside the repository, with --home for ~/maestro, or with --all", 2);
         // loaded here so that no other command loads bun:sqlite
         const { cmdMigrate } = await import("./migrate.ts");
         return cmdMigrate(store, { apply: !!v.apply, all: !!v.all, since: str("since") }, by, out);
       }
-      case "unpack":
-        if (p.length > 1) throw new Fail("unpack takes one pack file, or one ref with --branch", "maestro unpack <file> or maestro unpack --branch [<ref>]", 2);
-        out(cmdUnpack(store, v.branch ? undefined : p[0], v.branch ? (p[0] ?? "HEAD") : undefined, by, cwd));
-        return 0;
     }
     return 0;
   } catch (e) {
