@@ -176,6 +176,18 @@ Fast displays candidate minus baseline in milliseconds when commit, platform,
 runner, test, count, condition and observed outcome match. Include cache and
 retry conditions. A missing first-failure time stays unknown.
 
+### Local notes in `why`
+
+`why` also reads the main checkout's local topics, open and archived. It
+returns the passages that hold every word of the query, counting the topic
+name and headings above them. For a file path it looks for the file's name.
+Trackers and pages named as decisions come first, then the newest, with at
+most 4 passages per file and 20 in all.
+
+These notes are outside Git. They appear in the text and `--json` output, so
+review it before sharing. `--at`, `--html` and `--draft` leave them out.
+Maestro does not judge which passage is a decision or who made it.
+
 ### Reading an existing topic
 
 Add `--topic payments` instead of `--at` to include the current local topic

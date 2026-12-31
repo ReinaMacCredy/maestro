@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, symlinkSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fixture, git, ok, run, spawnArgs, FAIL_3, PASS } from "./helpers.ts";
 
@@ -67,6 +67,45 @@ test("topic evidence preserves failures after closure, redacts output and leaves
     symlinkSync(home, join(repo, ".maestro", "topic", "escape"));
     expect(cli("why", "retry", "--topic", "escape").code).toBe(1);
   }
+}, 30000);
+
+test("why finds decisions kept in any local topic, newest first, without publishing them", () => {
+  const { cli, repo, home } = project();
+  const dir = dirname(ok(cli("new", "tracker", "Brand", "--topic", "brand")));
+  const topic = (...args: string[]) => cli(...args, "--topic", "brand");
+  ok(topic("item", "add", "Logo"));
+  const log = join(dir, "tracker.log");
+  const note = (t: string, text: string) =>
+    appendFileSync(log, JSON.stringify({ t: t + "T10:00:00+07:00", by: "x", op: "item.note", n: 1, text }) + "\n");
+  note("2026-12-31", "Reina picked mark 04A; it replaces the Cassiopeia logo");
+  note("2026-12-26", "Reina picked the Cassiopeia logo");
+  mkdirSync(join(repo, ".maestro", "topic", "nav"));
+  writeFileSync(
+    join(repo, ".maestro", "topic", "nav", "DECISIONS.md"),
+    "# Phone\n\n## Sign-in\n- 2026-12-24 One tap on the old device,\n  after the QR scan.\n- 2026-12-24 Unrelated pick.\n\nretry.test.ts keeps the 30 s delay for slow gateways.\n",
+  );
+  mkdirSync(join(repo, ".maestro", "old", "shipped"), { recursive: true });
+  writeFileSync(join(repo, ".maestro", "old", "shipped", "tracker.md"), "Closed with the Orion logo rejected.\n");
+  mkdirSync(join(dir, "scratch"));
+  writeFileSync(join(dir, "scratch", "note.md"), "logo hidden");
+
+  const logo = ok(cli("why", "brand logo"));
+  expect(logo.indexOf("mark 04A")).toBeGreaterThan(-1);
+  expect(logo.indexOf("mark 04A")).toBeLessThan(logo.indexOf("Reina picked the Cassiopeia"));
+  expect(logo).not.toContain("hidden");
+  expect(ok(cli("why", "orion logo"))).toContain("Orion logo rejected");
+  const scan = ok(cli("why", "QR sign-in"));
+  expect(scan).toContain("One tap on the old device,");
+  expect(scan).not.toContain("Unrelated pick");
+  mkdirSync(join(repo, "tests"));
+  git(repo, "mv", "retry.test.ts", "tests/retry.test.ts");
+  git(repo, "commit", "-qm", "Move");
+  expect(ok(cli("why", "tests/retry.test.ts"))).toContain("30 s delay");
+  const wt = join(repo, ".maestro", "worktree", "other");
+  git(repo, "worktree", "add", "--detach", wt, "HEAD");
+  expect(ok(run(["why", "brand logo"], wt, home))).toContain("mark 04A");
+  for (const flags of [["--at", "HEAD"], ["--html"], ["--draft"]]) expect(ok(cli("why", "brand logo", ...flags))).not.toContain("04A");
+  expect(ok(cli("verify", "brand logo"))).not.toContain("04A");
 }, 30000);
 
 test("Explorer escapes repository text and a proposed decision never writes a file", () => {

@@ -81,7 +81,7 @@ maestro verify "retry"
 
 `project` opens with project records and introductory documents. `why` looks for matching source excerpts, related records and Git history. `verify` puts evidence first. A search hit is a lead. Open the original before treating it as a rule.
 
-By default you see tracked working files and local project records. Use `--at` to read a fixed Git revision. Add `--topic payments` instead to include notes and recorded checks from an existing local topic.
+By default you see tracked working files and local project records. Use `--at` to read a fixed Git revision. `why` also shows matching notes and decisions from every local topic, open or closed, newest first. They are outside Git, so `--at`, `--html` and `--draft` leave them out. Every word must match, so retry with fewer or different words. Add `--topic payments` instead to include notes and recorded checks from one local topic.
 
 For a searchable offline page, redirect the output to a fresh private file and open it in a browser.
 

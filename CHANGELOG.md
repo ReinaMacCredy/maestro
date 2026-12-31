@@ -11,6 +11,9 @@ TypeScript-on-Bun line and continues the existing version sequence.
 
 ## [Unreleased]
 
+- `why` shows matching decisions and notes from every local topic, open or
+  closed, newest first. Pages, drafts and pinned revisions leave them out.
+
 ## [1.1.1] - 2026-12-31
 
 - Install and refresh a short Codex and Claude Code guide. Preview changes with

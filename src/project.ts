@@ -5,6 +5,7 @@ import { assess, type Assessment } from "./evidence.ts";
 import { git, handoff, impact, load, review, scope, resolveCommit } from "./domain.ts";
 import { plain, record, type Fact } from "./records.ts";
 import { explorer } from "./explorer.ts";
+import { localNotes } from "./notes.ts";
 import { createHash } from "node:crypto";
 import { Fail, topicSlug } from "./store.ts";
 
@@ -448,6 +449,8 @@ export async function projectReview(cwd: string, cmd: string, args: string[], op
     }
   }
   if (topic) localTopic(root, view, topic);
+  // a page or a draft gets passed on, so private notes enter those only through --topic
+  else if (cmd === "why" && working && !options.html && !options.draft) view.sources.unshift(...localNotes(root, target, view.limits));
   const draft = () =>
     [
       `# ${target}`,
